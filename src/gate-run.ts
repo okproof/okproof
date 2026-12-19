@@ -26,7 +26,7 @@ import { pullRequestNumber } from './github.js';
 import { CRITERIA_OVERRIDE_LABEL } from './criteria-diff.js';
 import { TEST_CHANGE_OVERRIDE_LABEL } from './tamper.js';
 import { committedLedgerProblem, gatePolicy, requireBaseProblem } from './gate-policy.js';
-import { requireNewTestsOn, retaggedLines, retaggedProblems, retaggedTests } from './retagged.js';
+import { mappedClaimLines, mappedClaimProblems, mappedClaimsGained, requireNewTestsOn, retaggedLines, retaggedProblems, retaggedTests } from './retagged.js';
 import { phantomProblems, phantomResults, readTestsList, type TestsList } from './tests-list.js';
 import { wideClaimLines, wideClaims, WIDE_CLAIM_NOTE_ABOVE } from './wide-claims.js';
 
@@ -268,8 +268,9 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   const extraNotes: string[] = [];
   if (criteriaRoot && criteriaBase) {
     const re = retaggedTests(criteriaRoot, criteriaBase);
-    extraNotes.push(...retaggedLines(re.found), ...re.notes.map((n) => `okproof: ${n}`));
-    if (requireNewTestsOn(a.requireNewTestsForNewClaims)) extraProblems.push(...retaggedProblems(re.found));
+    const mapped = a.dirs.flatMap((d) => mappedClaimsGained(criteriaRoot, criteriaBase, proofDirRelative(criteriaRoot, d)));
+    extraNotes.push(...retaggedLines(re.found), ...mappedClaimLines(mapped), ...re.notes.map((n) => `okproof: ${n}`));
+    if (requireNewTestsOn(a.requireNewTestsForNewClaims)) extraProblems.push(...retaggedProblems(re.found), ...mappedClaimProblems(mapped));
   } else if (requireNewTestsOn(a.requireNewTestsForNewClaims)) {
     extraProblems.push('--require-new-tests-for-new-claims needs --base: a retagged test is found by comparing the test files with the base branch.');
   }

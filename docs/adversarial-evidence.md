@@ -48,6 +48,7 @@ change that needs a reviewer:
 - `verify-*.json`, `diff-*.json` or `revert-*.json` added or changed in a proof folder. Remove the committed file.
 - any change to `quarantine.json` (a pull request could otherwise quarantine its own failing tests).
 - a `repro/<id>.json` removed or changed (a pull request could otherwise drop a confirmed refutation). Adding a new repro file is allowed.
+- `holdout.lock.json` removed or changed (a pull request could otherwise drop the holdout criteria, see [holdout-criteria.md](holdout-criteria.md)). Adding one is allowed.
 
 A reviewer approves any of these with the `okproof-criteria-change` label (or `--allow-criteria-change`). Line endings alone are not a change.
 

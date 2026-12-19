@@ -16,7 +16,7 @@ import { prepareOutcomes } from './prepare.js';
 import type { TagScope } from './tag-scope.js';
 import { parseProof, readJsonFileSafe, readProofFileSafe } from './proof.js';
 import { applyVerifyFile, readVerifyFile } from './verify/ledger.js';
-import { assessMetas } from './build-identity.js';
+import { assessMetas, incompleteRunWarning } from './build-identity.js';
 import { readAdversarialDetailed, type EvidenceLevel } from './evidence.js';
 
 export type ResultsFormat = 'junit' | 'ctrf';
@@ -82,6 +82,8 @@ export async function ledgersFromResults(dir: string, results: string | string[]
   const results_sha256 = loaded.digest;
   const run = opts.run ?? runIdentity();
   const assessed = await assessMetas(loaded.metas);
+  const incomplete = incompleteRunWarning(assessed);
+  if (incomplete) opts.report?.(incomplete);
   const ledgers: Ledger[] = [];
   for (const name of await proofNames(dir)) {
     const read = await readProofFileSafe(join(dir, name));

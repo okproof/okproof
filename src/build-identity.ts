@@ -177,6 +177,15 @@ interface EntryLike {
 }
 
 /**
+ * The line to print when the run looks incomplete. An incomplete run only turns untested criteria into partial, so
+ * without this line a cut-off report that lost a failing result would read as met with nothing said.
+ */
+export function incompleteRunWarning(run: RunAssessment | undefined): string | undefined {
+  if (!run?.partial?.partial) return undefined;
+  return `warning: the test results look incomplete: ${run.partial.reasons.join('; ')}. A failing result may be missing; re-run the tests before trusting a met criterion.`;
+}
+
+/**
  * Applies a run assessment to ledger entries in place: a failed build check turns every
  * criterion into wrong-build; an incomplete run turns criteria with no evidence into partial.
  */

@@ -16,6 +16,8 @@ interface CtrfTest {
   duration?: number;
   flaky?: boolean;
   retries?: number;
+  /** Earlier attempts of this test (CTRF retryAttempts). A pass with any earlier attempt passed only on retry. */
+  retryAttempts?: unknown;
   filePath?: string;
   suite?: unknown;
   attachments?: CtrfAttachment[];
@@ -25,7 +27,7 @@ interface CtrfTest {
 function statusOf(t: CtrfTest): string {
   switch (t.status) {
     case 'passed':
-      return t.flaky === true || (t.retries ?? 0) > 0 ? 'flaky' : 'passed';
+      return t.flaky === true || (t.retries ?? 0) > 0 || (Array.isArray(t.retryAttempts) && t.retryAttempts.length > 0) ? 'flaky' : 'passed';
     case 'failed':
       return 'failed';
     case 'skipped':

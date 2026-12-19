@@ -48,5 +48,15 @@ export function danglingTags(outcomes: TestOutcome[], known: Set<string>): Dangl
 
 /** One warning line per dangling tag. Warnings only: a stray tag never fails the gate by itself. */
 export function danglingWarnings(tags: DanglingTag[]): string[] {
-  return tags.map((t) => `warning: a test claims criterion ${t.id}, which no proof file lists (typo, or a deleted criterion?): ${t.tests[0]}${t.tests.length > 1 ? ` (+${t.tests.length - 1} more)` : ''}`);
+  return tags.map((t) => `warning: a test claims criterion ${t.id}, which no proof file lists (typo, or a deleted criterion?): ${plain(t.tests[0] ?? '')}${t.tests.length > 1 ? ` (+${t.tests.length - 1} more)` : ''}`);
+}
+
+/** A test title comes from the pull request: line breaks become spaces and other control characters (ESC) become "?", in the JSON output too. */
+function plain(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    const code = ch.codePointAt(0) ?? 0;
+    out += code === 9 || code === 10 || code === 13 ? ' ' : code < 32 || (code >= 127 && code <= 159) ? '?' : ch;
+  }
+  return out;
 }
