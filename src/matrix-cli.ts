@@ -1,4 +1,5 @@
 // `okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only]`
+import { errorMessage } from './errors.js';
 import { proofDirs, takeSwitch, takeValues } from './args.js';
 import { buildMatrix, renderMatrixJson, renderMatrixText, writeMatrixHtml, type MatrixOptions } from './matrix.js';
 
@@ -31,7 +32,7 @@ export async function runMatrixCommand(list: string[], format: string | undefine
     else console.log(renderMatrixText(m));
     return ro.on || m.ok ? 0 : 1;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }

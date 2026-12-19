@@ -1,7 +1,9 @@
 // Command-line handlers for `okproof diff` and `okproof revert-check`.
+import { errorMessage } from './errors.js';
 import { runDifferential } from './differential.js';
 import { runRevertCheck } from './revert.js';
 import { runMutate } from './mutate-run.js';
+import { runRedFirst } from './red-first.js';
 
 interface Parsed {
   values: Map<string, string>;
@@ -54,7 +56,7 @@ export async function runDiffCommand(list: string[], format: string | undefined)
     if (!r.ok) console.error('okproof diff: some criteria are not proven by this change (not-differential, regressed or failing).');
     return r.ok ? 0 : 1;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }
@@ -76,6 +78,20 @@ export async function runRevertCommand(list: string[], format: string | undefine
       log: (l) => console.log(l),
     });
     if (!r.ok) console.error('okproof revert-check: some criteria are uncovered: their tests do not exercise the change.');
+    return r.ok ? 0 : 1;
+  } catch (e) {
+    console.error(errorMessage(e));
+    return 2;
+  }
+}
+
+/** okproof red-first: returns the exit code (0 every criterion red-first or pre, 1 some are not, 2 could not run). */
+export async function runRedFirstCommand(list: string[], format: string | undefined): Promise<number> {
+  try {
+    const p = parse(list, ['base', 'test', 'results', 'format', 'issue', 'timeout'], ['inherit-env'], 'red-first');
+    if (p.switches.has('inherit-env')) process.env.OKPROOF_INHERIT_ENV = '1';
+    const r = await runRedFirst({ ...common(p, 'red-first', format), log: (l) => console.log(l) });
+    if (!r.ok) console.error('okproof red-first: some criteria were not seen failing on the base commit and passing on HEAD.');
     return r.ok ? 0 : 1;
   } catch (e) {
     console.error((e as Error).message);

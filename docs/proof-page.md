@@ -1,0 +1,32 @@
+# Proof page
+
+`okproof page` writes one static HTML file for a repository: for each issue, its criteria as rows and the runs as
+columns, so the history of every criterion's verdict across pull requests reads at a glance.
+
+```sh
+npx okproof page --out proof.html --title "acme/shop proof" runs/1/ledger-142.json runs/2/ledger-142.json
+npx okproof page .okproof          # every ledger-*.json in a folder, by name
+```
+
+Pass ledgers oldest first (a folder contributes its files sorted by name). A dash in a cell means the criterion was not
+in that run. Verdicts are copied from the ledgers, never re-judged.
+
+## No hosting
+
+The output is a single file with inline CSS, no script and no external asset, under a Content-Security-Policy that allows
+nothing else. Keep it as a CI artifact, commit it, or copy it to any static host (GitHub Pages, an object store). History
+is whatever ledgers you feed in: keep earlier ledgers as CI artifacts or on a branch and pass them in order.
+
+## Verifying
+
+The page ends with the sha256 of every ledger file it was built from. Check a file with `sha256sum ledger-142.json`, and a
+ledger signed by the Action with `gh attestation verify ledger-142.json --repo owner/name`. The page itself is not signed.
+
+## Private repositories
+
+The page shows criterion text and test titles. Treat it like the repository: publish it only where the repository's
+readers are allowed to see it.
+
+## Not built
+
+A hosted service, and a history store beyond the ledger files you keep.

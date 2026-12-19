@@ -1,0 +1,116 @@
+// okproof page: one static HTML proof page for a repository, built from its ledgers. For each issue it shows the
+// criteria as rows and the runs (oldest first) as columns, so the history of every criterion's verdict across pull
+// requests reads at a glance, and it lists the sha256 of every ledger file so each one can be verified (`sha256sum`
+// against the listed digest, and `gh attestation verify` for the signed ledger). No hosting: the output is one file
+// with inline CSS, no script and no external asset; publish it wherever static files are served, or keep it as a CI artifact.
+import { createHash } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { MAX_RESULTS_BYTES } from './junit.js';
+import { readFileCapped } from './proof.js';
+import { safeWriteFile } from './safe-write.js';
+import { validateLedger, type Ledger } from './ledger.js';
+import { CSS, esc } from './report.js';
+
+export interface PageRun {
+  label: string;
+  ledger: Ledger;
+  /** sha256 (hex) of the ledger file's bytes. */
+  sha256: string;
+}
+
+const cell = (verdict: string | undefined): string => (verdict === undefined ? '<td class="mute">-</td>' : `<td class="${esc(verdict)}">${esc(verdict)}</td>`);
+
+export function buildProofPage(runs: PageRun[], opts: { title?: string } = {}): string {
+  const title = opts.title ?? 'okproof proof page';
+  const byIssue = new Map<string, PageRun[]>();
+  for (const r of runs) byIssue.set(r.ledger.issue, [...(byIssue.get(r.ledger.issue) ?? []), r]);
+  const sections = [...byIssue.entries()].map(([issue, list]) => {
+    const latest = list[list.length - 1]!;
+    const ids: string[] = [];
+    const text = new Map<string, string>();
+    for (const r of list) for (const e of r.ledger.entries) if (!text.has(e.id)) { ids.push(e.id); text.set(e.id, e.text); }
+    for (const e of latest.ledger.entries) text.set(e.id, e.text);
+    const head = list.map((r) => `<th>${esc(r.label)}</th>`).join('');
+    const rows = ids
+      .map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(text.get(id))}</td>${list.map((r) => cell(r.ledger.entries.find((e) => e.id === id)?.verdict)).join('')}</tr>`)
+      .join('');
+    const state = latest.ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>';
+    return `<section><h2>#${esc(issue)} ${esc(latest.ledger.title)} ${state}</h2><div class="wrap"><table><thead><tr><th>Criterion</th><th>Text</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  });
+  const digests = runs.map((r) => `<tr><td>${esc(r.label)}</td><td>#${esc(r.ledger.issue)}</td><td><code>${esc(r.sha256)}</code></td></tr>`).join('');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>${esc(title)}</title><style>${CSS}</style></head><body>
+<h1>${esc(title)}</h1>
+<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${byIssue.size} issue${byIssue.size === 1 ? '' : 's'}; runs oldest first. Static file: no scripts, no external assets. Verdicts are copied from the ledgers, not re-judged. A dash means the criterion was not in that run.</p>
+${sections.join('\n')}
+<h2>Verify the ledgers</h2>
+<p class="mute">Each ledger file can be checked against its digest with <code>sha256sum</code>; a ledger signed by the Action can be checked with <code>gh attestation verify &lt;ledger&gt; --repo &lt;owner/repo&gt;</code>.</p>
+<div class="wrap"><table><thead><tr><th>Run</th><th>Issue</th><th>sha256</th></tr></thead><tbody>${digests}</tbody></table></div>
+</body></html>
+`;
+}
+
+/** Reads ledger files (a directory contributes its ledger-*.json files, by name), keeping each file's sha256. Order given is order shown. */
+export async function readPageRuns(inputs: string[]): Promise<PageRun[]> {
+  const files: string[] = [];
+  for (const p of inputs) {
+    if (p.endsWith('.json')) files.push(p);
+    else files.push(...(await readdir(p)).filter((n) => n.startsWith('ledger-') && n.endsWith('.json')).sort().map((n) => join(p, n)));
+  }
+  const runs: PageRun[] = [];
+  for (const f of files) {
+    const read = await readFileCapped(f, MAX_RESULTS_BYTES);
+    if ('skipped' in read) throw new Error(`${f} ${read.skipped}; refusing to read it.`);
+    let doc: unknown;
+    try {
+      doc = JSON.parse(read.text);
+    } catch (e) {
+      throw new Error(`${f} is not valid JSON: ${(e as Error).message}`);
+    }
+    const checked = validateLedger(doc);
+    if (!checked.ok) throw new Error(`${f} is not a valid okproof ledger: ${checked.problems.slice(0, 3).join('; ')}`);
+    runs.push({ label: f.split(String.fromCharCode(92)).join('/').split('/').slice(-2).join('/'), ledger: checked.ledger, sha256: createHash('sha256').update(read.text).digest('hex') });
+  }
+  return runs;
+}
+
+/** okproof page [--out file.html] [--title text] <ledger.json|dir>... */
+export async function runPageCommand(argv: string[]): Promise<number> {
+  const usage = 'Usage: okproof page [--out file.html] [--title text] <ledger.json|dir>... (oldest first)';
+  let out = 'okproof-proof-page.html';
+  let title: string | undefined;
+  const inputs: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === '--out') out = argv[++i] ?? '';
+    else if (a.startsWith('--out=')) out = a.slice(6);
+    else if (a === '--title') title = argv[++i];
+    else if (a.startsWith('--title=')) title = a.slice(8);
+    else if (a.startsWith('--')) {
+      console.error(`Unknown option ${a}. ${usage}`);
+      return 2;
+    } else inputs.push(a);
+  }
+  if (out === '' || inputs.length === 0) {
+    console.error(usage);
+    return 2;
+  }
+  const runs = await readPageRuns(inputs);
+  if (runs.length === 0) {
+    console.error('No ledger files found.');
+    return 2;
+  }
+  try {
+    await safeWriteFile(out, buildProofPage(runs, { title }));
+  } catch (e) {
+    const message = (e as Error).message;
+    if (!message.startsWith('Refusing to write')) throw e;
+    console.error(message);
+    return 2;
+  }
+  console.log(`Wrote ${out} (${runs.length} ledger${runs.length === 1 ? '' : 's'}).`);
+  return 0;
+}

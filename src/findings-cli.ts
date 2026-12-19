@@ -1,5 +1,7 @@
 // `okproof verify-findings <file>`: see verify-findings.ts and docs/review-findings.md.
-import { readFile, writeFile } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { safeWriteFile } from './safe-write.js';
+import { readFile } from 'node:fs/promises';
 import { parseArgs } from './argv.js';
 import { DEFAULT_BLOCKING, isBlocking, isSeverityName, parseFindings, renderFindingsJson, renderFindingsMarkdown, verifyFindings, type VerifyFindingsOptions } from './verify-findings.js';
 import type { Action } from './verify/actions.js';
@@ -18,7 +20,7 @@ export async function runVerifyFindingsCli(list: string[], log: (l: string) => v
   try {
     p = parseArgs(list, { valued: ['base', 'url', 'blocking-severity', 'cwd', 'fuzz', 'json-out', 'md-out'], bool: ['allow-commands', 'json'] });
   } catch (e) {
-    console.error(`${(e as Error).message} ${USAGE}`);
+    console.error(`${errorMessage(e)} ${USAGE}`);
     return 2;
   }
   const file = p.positional[0];
@@ -40,7 +42,7 @@ export async function runVerifyFindingsCli(list: string[], log: (l: string) => v
   try {
     findings = parseFindings(await readFile(file, 'utf8'), file);
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
   const opts: VerifyFindingsOptions = {
@@ -57,8 +59,8 @@ export async function runVerifyFindingsCli(list: string[], log: (l: string) => v
   const md = renderFindingsMarkdown(results, sev);
   const jsonOut = p.values.get('json-out');
   const mdOut = p.values.get('md-out');
-  if (jsonOut) await writeFile(jsonOut, json);
-  if (mdOut) await writeFile(mdOut, md);
+  if (jsonOut) await safeWriteFile(jsonOut, json);
+  if (mdOut) await safeWriteFile(mdOut, md);
   log(p.switches.has('json') ? json : md.trimEnd());
   return results.some((r) => isBlocking(r, sev)) ? 1 : 0;
 }

@@ -3,6 +3,7 @@
 // worktree at HEAD, and re-runs the tests per mutant. A criterion whose tests
 // let a mutant survive in a file it depends on is weakly-covered. Zero tokens:
 // no model. The caller's tree is never touched; the worktree is always removed.
+import { safeWriteFile } from './safe-write.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { criteriaHash } from './verify/ledger.js';
@@ -233,7 +234,7 @@ export async function runMutate(opts: MutateOptions): Promise<MutateResult> {
       criteria,
     };
     const path = join(dirAbs, `mutate-${proof.issue}.json`);
-    await writeFile(path, JSON.stringify(file, null, 2) + '\n');
+    await safeWriteFile(path, JSON.stringify(file, null, 2) + '\n');
     written.push(file);
     outFiles.push(path);
     say(`#${proof.issue} ${proof.title}`);

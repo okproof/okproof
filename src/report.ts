@@ -5,6 +5,7 @@
 // interpolated value goes through esc(). With several ledgers (for example the artifacts of
 // earlier runs, given oldest first) the report shows a history per issue; with one it shows
 // that run.
+import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
 import { readFileCapped } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
@@ -117,7 +118,7 @@ export async function readRuns(inputs: string[]): Promise<ReportRun[]> {
     try {
       doc = JSON.parse(read.text);
     } catch (e) {
-      throw new Error(`${f} is not valid JSON: ${(e as Error).message}`);
+      throw new Error(`${f} is not valid JSON: ${errorMessage(e)}`);
     }
     const checked = validateLedger(doc);
     if (!checked.ok) throw new Error(`${f} is not a valid okproof ledger: ${checked.problems.slice(0, 3).join('; ')}`);
@@ -151,7 +152,7 @@ export async function runReportCommand(argv: string[]): Promise<number> {
   try {
     await safeWriteFile(out, buildReportHtml(runs));
   } catch (e) {
-    const message = (e as Error).message;
+    const message = errorMessage(e);
     if (!message.startsWith('Refusing to write')) throw e;
     console.error(message);
     return 2;

@@ -13,10 +13,12 @@
 //
 // A repro command is only run with allowCommands (--allow-commands): a findings file is
 // untrusted input and must not be able to run code by default.
+import { errorMessage } from './errors.js';
 import { scrubEnv } from './scrub-env.js';
 import { readFile } from 'node:fs/promises';
 import { lstatSync, realpathSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { exec } from 'node:child_process';
+import { assertSafeRef, gitAsync, isSafeRef, toPosix } from './git-util.js';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Action } from './verify/actions.js';
 
@@ -71,7 +73,7 @@ export interface VerifyFindingsOptions {
   /** Severity at or above which a confirmed finding blocks. Default high. */
   blockingSeverity?: Severity;
   /** Test hooks. */
-  runCommand?: (command: string, cwd: string, timeoutMs?: number) => { status: number | null; output: string };
+  runCommand?: (command: string, cwd: string, timeoutMs?: number) => { status: number | null; output: string } | Promise<{ status: number | null; output: string }>;
   /** Total wall-clock budget for all repro commands in one run, in ms. Default 30 minutes. */
   commandBudgetMs?: number;
   /** Test hook: the clock used for the budget. */
@@ -92,9 +94,7 @@ const rank = (s: Severity): number => SEVERITIES.indexOf(s);
 // ------------------------------------------------------------------ parsing
 
 /** A revision goes into git: refuse empty, option-looking, or NUL/CR/LF-carrying names. */
-export function isSafeRev(rev: string): boolean {
-  return rev !== '' && !rev.startsWith('-') && !/[\0\r\n]/.test(rev);
-}
+export const isSafeRev = isSafeRef;
 
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() !== '' ? v : undefined;
@@ -183,7 +183,7 @@ export function parseFindings(text: string, file = ''): ReviewFinding[] {
     try {
       raw = JSON.parse(text);
     } catch (e) {
-      throw new Error(`${file || 'findings'} is not valid JSON: ${(e as Error).message}`);
+      throw new Error(`${file || 'findings'} is not valid JSON: ${errorMessage(e)}`);
     }
     if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) raw = (raw as { findings?: unknown }).findings;
   } else raw = parseFindingsMarkdown(text);
@@ -200,15 +200,8 @@ export function parseFindings(text: string, file = ''): ReviewFinding[] {
 
 // ------------------------------------------------------------------ checking
 
-/** Runs git with an argument array (never a shell). */
-function git(cwd: string, args: string[]): { ok: boolean; out: string } {
-  try {
-    const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    return { ok: r.status === 0, out: r.stdout ?? '' };
-  } catch {
-    return { ok: false, out: '' };
-  }
-}
+// Async git: this runs on the MCP server's path, where a blocking child process stalls every other request.
+const git = gitAsync;
 
 const collapse = (s: string): string => s.trim().split(/\s+/).join(' ');
 
@@ -284,42 +277,46 @@ function confine(cwd: string, file: string): { abs?: string; reason?: string } {
 
 export { scrubEnv };
 
-const toPosix = (p: string): string => p.replace(/\\/g, '/');
 
-function defaultRunCommand(command: string, cwd: string, timeoutMs = COMMAND_TIMEOUT_MS): { status: number | null; output: string } {
-  try {
-    const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: Math.min(COMMAND_TIMEOUT_MS, Math.max(1, timeoutMs)), maxBuffer: 16 * 1024 * 1024, env: scrubEnv(process.env) });
-    return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-600) };
-  } catch {
-    return { status: null, output: '' };
-  }
+function defaultRunCommand(command: string, cwd: string, timeoutMs = COMMAND_TIMEOUT_MS): Promise<{ status: number | null; output: string }> {
+  return new Promise((done) => {
+    try {
+      exec(command, { cwd, encoding: 'utf8', timeout: Math.min(COMMAND_TIMEOUT_MS, Math.max(1, timeoutMs)), maxBuffer: 16 * 1024 * 1024, env: scrubEnv(process.env) }, (err, stdout, stderr) => {
+        // A command killed by the timeout (or one that could not start) has no numeric exit code: status null, like spawnSync.
+        const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' && err.killed !== true ? ((err as { code: number }).code) : null;
+        done({ status: code, output: `${stdout ?? ''}${stderr ?? ''}`.trim().slice(-600) });
+      });
+    } catch {
+      done({ status: null, output: '' });
+    }
+  });
 }
 
 /** The commit a revision names, as a full hex id; undefined when it is unsafe or does not resolve. */
-function resolveRev(cwd: string, rev: string): string | undefined {
+async function resolveRev(cwd: string, rev: string): Promise<string | undefined> {
   if (!isSafeRev(rev)) return undefined;
   const spec = `${rev}^{commit}`;
   // --end-of-options needs git 2.24; an older git rejects it, and then the (non-dash) spec is passed without it.
-  let r = git(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', spec]);
-  if (!r.ok) r = git(cwd, ['rev-parse', '--verify', '--quiet', spec]);
+  let r = await git(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', spec]);
+  if (!r.ok) r = await git(cwd, ['rev-parse', '--verify', '--quiet', spec]);
   const id = r.out.trim();
   return r.ok && /^[0-9a-f]{40,64}$/.test(id) ? id : undefined;
 }
 
 /** Did the quoted text ever exist in `file`, at `rev` when given, else anywhere in its history? undefined: git cannot say. */
-function existedBefore(cwd: string, file: string, quote: string, rev?: string): boolean | undefined {
-  if (git(cwd, ['rev-parse', '--git-dir']).ok === false) return undefined;
+async function existedBefore(cwd: string, file: string, quote: string, rev?: string): Promise<boolean | undefined> {
+  if ((await git(cwd, ['rev-parse', '--git-dir'])).ok === false) return undefined;
   const path = toPosix(file);
   if (rev) {
-    const id = resolveRev(cwd, rev);
+    const id = await resolveRev(cwd, rev);
     if (!id) return undefined;
-    const shown = git(cwd, ['show', `${id}:${path}`]);
+    const shown = await git(cwd, ['show', `${id}:${path}`]);
     return shown.ok ? findQuote(shown.out, quote).at !== undefined : false;
   }
   const lines = quoteLines(quote);
   // Pickaxe on the longest line: a literal, whitespace-exact search of every change to the file.
   const needle = [...lines].sort((a, b) => b.length - a.length)[0]!;
-  const log = git(cwd, ['log', '--all', '--format=%h', '-n', '1', '-S', needle, '--', path]);
+  const log = await git(cwd, ['log', '--all', '--format=%h', '-n', '1', '-S', needle, '--', path]);
   if (!log.ok) return undefined;
   return log.out.trim() !== '';
 }
@@ -337,7 +334,7 @@ async function reproVerdict(f: ReviewFinding, o: VerifyFindingsOptions, cwd: str
     if (budget.spent >= budget.total) return { note: 'the time budget for repro commands in this run was spent, so this command was not run' };
     const now = o.now ?? Date.now;
     const t0 = now();
-    const run = (o.runCommand ?? defaultRunCommand)(r.command, cwd, budget.total - budget.spent);
+    const run = await (o.runCommand ?? defaultRunCommand)(r.command, cwd, budget.total - budget.spent);
     budget.spent += Math.max(0, now() - t0);
     if (run.status === null) return { note: `its repro command could not run or timed out` };
     return run.status !== 0 ? { reproduced: true, note: `the repro command still fails (exit ${run.status})` } : { reproduced: false, note: 'the repro command passes now' };
@@ -352,11 +349,11 @@ async function reproVerdict(f: ReviewFinding, o: VerifyFindingsOptions, cwd: str
 }
 
 let diffCache: { key: string; files: Set<string> | undefined } | undefined;
-function diffFiles(cwd: string, base: string): Set<string> | undefined {
+async function diffFiles(cwd: string, base: string): Promise<Set<string> | undefined> {
   const key = `${cwd}\0${base}`;
   if (diffCache?.key === key) return diffCache.files;
   // -z: git prints a path with non-ASCII characters quoted otherwise, and a finding's plain file name would never match it.
-  const r = git(cwd, ['diff', '--name-only', '-z', `${base}...HEAD`]);
+  const r = await git(cwd, ['diff', '--name-only', '-z', `${base}...HEAD`]);
   const files = r.ok ? new Set(r.out.split('\0').filter(Boolean).map(toPosix)) : undefined;
   diffCache = { key, files };
   return files;
@@ -364,9 +361,7 @@ function diffFiles(cwd: string, base: string): Set<string> | undefined {
 
 /** A base ref goes into `git diff <base>...HEAD`: refuse anything git could read as an option (for example --output=<file>). */
 export function assertSafeBase(base: string): void {
-  if (base === '' || base.startsWith('-') || base.includes('\0') || base.includes('\n')) {
-    throw new Error(`Invalid base ref "${base.slice(0, 40)}": give a branch, tag or commit, for example origin/main.`);
-  }
+  assertSafeRef(base, 'base ref');
 }
 
 export async function verifyFindings(findings: ReviewFinding[], o: VerifyFindingsOptions = {}): Promise<FindingResult[]> {
@@ -394,7 +389,7 @@ export async function verifyFindings(findings: ReviewFinding[], o: VerifyFinding
 
     // Scope first: a finding about code the pull request did not touch is not this PR's to fix.
     if (o.base && f.file) {
-      const files = diffFiles(cwd, o.base);
+      const files = await diffFiles(cwd, o.base);
       if (files && !files.has(toPosix(f.file).replace(/^\.\//, ''))) {
         done('outside-scope', `${f.file} is not in the diff against ${o.base}.`);
         continue;
@@ -424,7 +419,7 @@ export async function verifyFindings(findings: ReviewFinding[], o: VerifyFinding
         quoteState = hit.nearLine || f.line === undefined ? 'present' : 'moved';
         // A quote that exists now but was not in the revision the review names was not what the reviewer saw.
         if (f.rev) {
-          const was = existedBefore(cwd, f.file, f.quote, f.rev);
+          const was = await existedBefore(cwd, f.file, f.quote, f.rev);
           if (was === false) {
             done('false-positive-suspect', `the quoted code is in ${f.file} now but was not there at ${f.rev}, the revision the review names.`);
             continue;
@@ -436,7 +431,7 @@ export async function verifyFindings(findings: ReviewFinding[], o: VerifyFinding
         }
         where = ` at ${f.file}:${hit.at}${quoteState === 'moved' ? ` (the finding said line ${f.line})` : ''}`;
       } else {
-        const existed = existedBefore(cwd, f.file, f.quote, f.rev);
+        const existed = await existedBefore(cwd, f.file, f.quote, f.rev);
         quoteState = existed === undefined ? 'unknown' : existed ? 'gone' : 'never';
       }
     }

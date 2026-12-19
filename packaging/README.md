@@ -7,8 +7,8 @@ of the same version; none has logic of its own, so there is one thing to audit.
 | Folder | Registry | What it is | How it is checked |
 | --- | --- | --- | --- |
 | `pypi/` | PyPI (`pip install okproof`) | A Python launcher that runs `npx okproof@<version>` | Built and checked with twine; the launcher's tests run with `python -m unittest` |
-| `crates/` | crates.io (`cargo install okproof`) | A Rust launcher that does the same | Not built in CI here: run `cargo build` before publishing |
-| `docker/` | Docker Hub or GHCR | Node on a pinned base image with the npm package installed | Not built in CI here: run `docker build` before publishing |
+| `crates/` | crates.io (`cargo install okproof`) | A Rust launcher that does the same | Built in CI (`launchers` job) |
+| `docker/` | Docker Hub or GHCR | Node on a pinned base image with the npm package installed | Built in CI (`launchers` job) |
 
 ## Publishing (by the maintainer, after the npm release)
 

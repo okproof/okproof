@@ -1,0 +1,1 @@
+- `--override-requires-code-owner` (Action input `override-requires-code-owner`): the override labels count only when a code owner added them.

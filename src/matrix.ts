@@ -2,7 +2,9 @@
 // issue, which criteria have no linked passing test right now? It reads proof files and test
 // results only and runs nothing. Ledgers are built exactly as the gate and `review` build them
 // (ledgersFromResults); this file only arranges them: unmet criteria first, then the met ones.
-import { access, readdir, writeFile } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { safeWriteFile } from './safe-write.js';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProof, readProofFileSafe } from './proof.js';
 import { formatLevel, type EvidenceLevel } from './evidence.js';
@@ -127,7 +129,7 @@ async function unreadableProofFiles(dir: string): Promise<string[]> {
     try {
       parseProof(read.text);
     } catch (e) {
-      out.push(`${norm(join(dir, n))}: ${(e as Error).message}`);
+      out.push(`${norm(join(dir, n))}: ${errorMessage(e)}`);
     }
   }
   return out;
@@ -230,5 +232,5 @@ ${sections.join('\n')}
 }
 
 export async function writeMatrixHtml(file: string, m: Matrix): Promise<void> {
-  await writeFile(file, renderMatrixHtml(m));
+  await safeWriteFile(file, renderMatrixHtml(m));
 }

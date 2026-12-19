@@ -1,1 +1,0 @@
-- docs/security-audit-notes.md: the second audit pass and what is still left, with the repository settings that are the owner's to change.

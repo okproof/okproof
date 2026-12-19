@@ -139,6 +139,33 @@ ${linked.stdout}${linked.stderr}`);
   writeFileSync(join(project, '.okproof', '1.md'), '## #1 Smoke test\n- [ ] A visitor can sign in\n- [ ] A visitor can sign out\n- [ ] A visitor can reset a password\n');
   expect('okproof gate with a stale ledger', cliRun('gate'), 1, 'STALE');
 
+  // 4b. A stamped build (the release workflow sets RELEASE_SHA after stamp-release.mjs): the packed build must carry the
+  // release commit, answer --version, and print it in the workflow okproof init writes. The tests ran on the unstamped
+  // tree, so this is the only check of the bytes that get published.
+  const stamped = process.env.RELEASE_SHA;
+  if (stamped !== undefined && stamped !== '') {
+    if (!/^[0-9a-f]{40}$/.test(stamped)) fail('RELEASE_SHA is not a 40-character hex commit id');
+    else {
+      const info = readFileSync(join(pkgDir, 'dist', 'src', 'release-info.js'), 'utf8');
+      if (!info.includes(stamped)) fail('the packed build does not carry the release commit');
+      else if (info.includes('__OKPROOF_RELEASE_COMMIT__') && !info.includes(`'${stamped}'`)) fail('the release placeholder is still in the packed build');
+      else ok('the packed build carries the release commit');
+      const version = run(process.execPath, [cli, '--version'], { cwd: project, env });
+      if (version.status !== 0 || !version.stdout.includes(pkg.version)) fail(`packed okproof --version: ${version.stdout}${version.stderr}`);
+      else ok(`packed okproof --version prints ${pkg.version}`);
+      const init = run(process.execPath, [cli, 'init', '--workflow', '--yes'], { cwd: project, env });
+      let workflow = '';
+      try {
+        workflow = readFileSync(join(project, '.github', 'workflows', 'okproof.yml'), 'utf8');
+      } catch {
+        /* reported below */
+      }
+      if (init.status !== 0 || !workflow.includes(`okproof/okproof@${stamped}`)) fail(`okproof init --workflow does not pin the release commit
+${init.stdout}${init.stderr}`);
+      else ok('okproof init --workflow pins the release commit');
+    }
+  }
+
   // 5. import() every export path from the extracted package.
   for (const [subpath, target] of Object.entries(pkg.exports)) {
     try {

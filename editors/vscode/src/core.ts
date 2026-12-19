@@ -14,7 +14,7 @@ export interface CriterionLoc {
 
 export interface TagHit {
   id: string;
-  /** Optional 4-hex text hash: [okproof:142.3#a1b2]. */
+  /** Optional text hash, 8 hex (4 on older tags): [okproof:142.3#a1b2c3d4]. */
   hash?: string;
   line: number;
   start: number;
@@ -36,10 +36,10 @@ const isWord = (c: string): boolean => (c >= 'a' && c <= 'z') || (c >= 'A' && c 
 const isSlug = (c: string): boolean => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c === '-';
 const isHex = (c: string): boolean => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
 
-/** First 4 hex of sha256 of the criterion text, whitespace collapsed and lower-cased. */
-export function criterionHash(text: string): string {
+/** First 8 hex (or 4, for old tags) of sha256 of the criterion text, whitespace collapsed and lower-cased. */
+export function criterionHash(text: string, len: 4 | 8 = 8): string {
   const norm = text.split(/\s+/).filter((t) => t !== '').join(' ').toLowerCase();
-  return createHash('sha256').update(norm).digest('hex').slice(0, 4);
+  return createHash('sha256').update(norm).digest('hex').slice(0, len);
 }
 
 interface RawTag {
@@ -72,7 +72,7 @@ function scanLine(text: string, line: number, out: RawTag[]): void {
       const hs = i + 1;
       let j = hs;
       while (j < text.length && isHex(text[j]!)) j++;
-      if (j - hs === 4) {
+      if (j - hs === 4 || j - hs === 8) {
         hash = text.slice(hs, j);
         i = j;
       } else ok = false;
@@ -165,8 +165,8 @@ export function diagnose(source: string, index: Map<string, CriterionLoc>): Prob
     const c = index.get(r.tag.id);
     if (!c) {
       out.push({ line: r.line, start: r.start, end: r.end, severity: 'error', code: 'unknown-id', message: `No criterion ${r.tag.id} in .okproof/. The tag claims nothing.` });
-    } else if (r.tag.hash && r.tag.hash !== criterionHash(c.text)) {
-      out.push({ line: r.line, start: r.start, end: r.end, severity: 'warning', code: 'text-changed', message: `Criterion text changed since this test was tagged (now #${criterionHash(c.text)}). Re-read ${r.tag.id}, then update the hash.` });
+    } else if (r.tag.hash && r.tag.hash !== criterionHash(c.text, r.tag.hash.length === 4 ? 4 : 8)) {
+      out.push({ line: r.line, start: r.start, end: r.end, severity: 'warning', code: 'text-changed', message: `Criterion text changed since this test was tagged (now #${criterionHash(c.text, r.tag.hash.length === 4 ? 4 : 8)}). Re-read ${r.tag.id}, then update the hash.` });
     }
   }
   return out;

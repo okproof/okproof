@@ -1,4 +1,4 @@
-// Research findings B-02 / E-1: one gate verdict everywhere (gate, comment, outputs).
+// One gate verdict everywhere (gate, comment, outputs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -50,7 +50,7 @@ test('finalize: the PR comment says "not proven" when a linked issue has no proo
   try {
     const summary = join(dir, '..', 'summary.md');
     Object.assign(process.env, { GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: summary, GITHUB_TOKEN: 't', GITHUB_REPOSITORY: 'a/b', GITHUB_REF: 'refs/pull/5/merge' });
-    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
       if (init?.body) bodies.push(String(init.body));
       return new Response(JSON.stringify(init?.method ? { id: 1 } : []), { status: 200 });
     }) as unknown as typeof fetch;

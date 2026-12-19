@@ -1,0 +1,1 @@
+- The semantic-auditor advice reader no longer throws when `audit-<issue>.json` does not exist.

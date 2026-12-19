@@ -1,4 +1,4 @@
-// Proof-first release, item 3: sequence checks (n-records, two-actors, in-app-navigation).
+// Sequence checks (n-records, two-actors, in-app-navigation).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';

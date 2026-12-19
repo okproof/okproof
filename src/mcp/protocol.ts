@@ -1,5 +1,6 @@
 // Newline-delimited JSON-RPC 2.0 for MCP, independent of any transport:
 // feed it lines, it calls `write` with reply lines (no trailing newline).
+import { errorMessage } from '../errors.js';
 import { runTool, tools as defaultTools, type ToolDefinition } from './tools.js';
 
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -109,7 +110,7 @@ export function createProtocol(options: ProtocolOptions): Protocol {
         await handleRequest(id, m.method, m.params);
       } catch (e) {
         log(`internal error: ${(e as Error).stack ?? e}`);
-        await fail(id, -32603, `Internal error: ${(e as Error).message}`);
+        await fail(id, -32603, `Internal error: ${errorMessage(e)}`);
       }
     },
   };

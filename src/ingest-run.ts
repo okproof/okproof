@@ -1,5 +1,6 @@
 // `okproof ingest`: results files (one, several, or globs) in, one ledger per proof
 // file out, for one or more proof folders, and one combined report.
+import { errorMessage } from './errors.js';
 import { takeValues } from './args.js';
 import { proofDirs } from './args.js';
 import { runUrl, renderReport, type ReportGroup, type RunEnv } from './comment.js';
@@ -9,6 +10,8 @@ import { assessMetas } from './build-identity.js';
 import { finalize } from './finalize.js';
 import { evaluateGate, requiredIssueProblems } from './gate.js';
 import { presentIssues } from './gate-run.js';
+import { buildReview, renderReviewMarkdown } from './review.js';
+import { reviewerDetails } from './comment.js';
 import { publishToGitHub, type GitHubEnv } from './github.js';
 import type { Ledger } from './ledger.js';
 import { prepareOutcomes } from './prepare.js';
@@ -28,6 +31,8 @@ export interface IngestOptions {
   requireIssues?: string[];
   /** Skip the pull request comment (the job summary is still written). The Action sets it when `comment` is false. */
   noComment?: boolean;
+  /** Add the reviewer table to the PR comment as a collapsed section. `base` is the commit the pull request merges into. */
+  reviewerTable?: { base?: string };
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
 }
@@ -67,7 +72,7 @@ export async function runIngest(list: string[], opts: IngestOptions = {}): Promi
   try {
     a = parseIngestArgs(list);
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
   const env = opts.env ?? process.env;
@@ -112,7 +117,16 @@ export async function runIngest(list: string[], opts: IngestOptions = {}): Promi
   if (all.length > 0) {
     const gate = { ok: gateOk, problems: gateProblems };
     const body = renderReport(groups, gate, { runUrl: runUrl(env as RunEnv) });
-    const published = await publishToGitHub(all, env as GitHubEnv, opts.fetchImpl, gate, { body, comment: opts.noComment !== true });
+    let commentExtra: string | undefined;
+    if (opts.reviewerTable && opts.noComment !== true) {
+      try {
+        const review = await buildReview({ dirs: a.dirs, results: a.results, base: opts.reviewerTable.base, format: opts.format, minLevel: opts.minLevel, proofMatchesBase: opts.proofMatchesBase, tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, strictAssertions: opts.strictAssertions });
+        commentExtra = reviewerDetails(renderReviewMarkdown(review));
+      } catch {
+        /* the table helps a reviewer; the verdict does not depend on it */
+      }
+    }
+    const published = await publishToGitHub(all, env as GitHubEnv, opts.fetchImpl, gate, { body, comment: opts.noComment !== true, ...(commentExtra ? { commentExtra } : {}) });
     if (published.comment !== 'skipped') console.log(`okproof: pull request comment ${published.comment}`);
     else if (published.reason !== 'not running in GitHub Actions' && published.reason !== 'comment is off') console.log(`okproof: no PR comment (${published.reason})`);
   }

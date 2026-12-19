@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="reset" tests="3" failures="0" skipped="1">
+    <testcase classname="reset" name="[okproof:7.sends-email] sends the email" time="0.01"/>
+    <testcase classname="reset" name="[okproof:7.expires] link expires after an hour" time="0.00"><skipped message="TODO"/></testcase>
+    <testcase classname="reset" name="[okproof:7.rejects-unknown] unknown address" time="0.01"/>
+  </testsuite>
+</testsuites>

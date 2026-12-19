@@ -11,6 +11,7 @@
 //
 // This file decides what the gate may ignore. Protect it with CODEOWNERS the same
 // way you protect the proof files, or a pull request can quarantine its own failures.
+import { errorMessage } from './errors.js';
 import { join } from 'node:path';
 import type { TestOutcome } from './ledger.js';
 import { readProofFileSafe } from './proof.js';
@@ -55,7 +56,7 @@ export async function readQuarantine(dir: string, now: Date = new Date()): Promi
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    state.problems.push(`${dir}/${QUARANTINE_FILE} is not valid JSON (${(e as Error).message}); no test is quarantined.`);
+    state.problems.push(`${dir}/${QUARANTINE_FILE} is not valid JSON (${errorMessage(e)}); no test is quarantined.`);
     return state;
   }
   if (!Array.isArray(parsed)) {
@@ -93,9 +94,11 @@ export function applyQuarantine(outcomes: TestOutcome[], state: QuarantineState)
 }
 
 /** Output lines: what was honoured, what expired, what is wrong with the file. */
-export function quarantineLines(state: QuarantineState, honoured: QuarantineEntry[]): string[] {
+export function quarantineLines(state: QuarantineState, honoured: QuarantineEntry[], applied = true): string[] {
   return [
     ...honoured.map((e) => `okproof: quarantined flaky test (non-blocking, owner ${e.owner}, expires ${e.expires}): ${e.test}`),
+    // An entry that matches no flaky test does nothing: a title that changed, or a test that is not flaky (only a flaky test is ever set aside).
+    ...(applied ? state.active.filter((e) => !honoured.includes(e)).map((e) => `okproof: quarantine entry matched no flaky test in these results, so it does nothing (owner ${e.owner}, expires ${e.expires}): ${e.test}. The entry's test must equal the flaky test's title exactly.`) : []),
     ...state.expired.map((e) => `okproof: quarantine entry expired, ignored (owner ${e.owner}, expires ${e.expires}): ${e.test}`),
     ...state.problems.map((p) => `okproof: ${p}`),
   ];

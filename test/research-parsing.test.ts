@@ -1,4 +1,4 @@
-// Research findings B-05, B-06, B-07, B-08, E-16: tokenizer edge cases, lint matching by test identity, assertion call forms.
+// Tokenizer edge cases, lint matching by test identity, assertion call forms.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
@@ -84,7 +84,7 @@ test('B-08: ASSERTION stays linear on adversarial input', () => {
   assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
 });
 
-// E-16: fuzz with entities, comments and CDATA.
+// Fuzz with entities, comments and CDATA.
 const piece = fc.oneof(
   fc.constant('<testsuite>'),
   fc.constant('</testsuite>'),

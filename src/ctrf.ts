@@ -1,5 +1,6 @@
 // Reads CTRF (Common Test Report Format, ctrf.io) JSON into test outcomes.
 // Many runners have a CTRF reporter, so this covers them without JUnit.
+import { errorMessage } from './errors.js';
 import type { TestOutcome } from './ledger.js';
 import { MAX_RESULTS_BYTES } from './junit.js';
 
@@ -54,7 +55,7 @@ export function parseCTRF(input: string | object): TestOutcome[] {
     try {
       doc = JSON.parse(input);
     } catch (err) {
-      throw new Error(`Not valid CTRF JSON: ${(err as Error).message}`);
+      throw new Error(`Not valid CTRF JSON: ${errorMessage(err)}`);
     }
   }
   const tests = (doc as { results?: { tests?: unknown } } | null)?.results?.tests;
@@ -68,7 +69,7 @@ export function parseCTRF(input: string | object): TestOutcome[] {
     // CTRF carries the suite as a string (older readers) or an array of names, outermost first.
     const suite = Array.isArray(t.suite) ? t.suite.filter((s): s is string => typeof s === 'string' && s !== '').join(' > ') : typeof t.suite === 'string' ? t.suite : '';
     return {
-      title: t.name ?? '',
+      title: (t.name ?? '').replace(/[\r\n\u0085\u2028\u2029]+/g, ' '),
       status,
       evidence: evidenceOf(t, status),
       ...(assertions !== undefined ? { assertions } : {}),

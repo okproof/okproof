@@ -1,0 +1,1 @@
+- `okproof page` writes one static HTML proof page: criteria by run with the history of verdicts and the sha256 of every ledger (docs/proof-page.md).

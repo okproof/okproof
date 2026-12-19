@@ -1,17 +1,31 @@
+import { errorMessage } from '../errors.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+import { Cdp } from './cdp.js';
 
 export interface LaunchOptions {
   executablePath?: string;
   headless?: boolean;
   timeoutMs?: number;
   args?: string[];
+  /**
+   * How okproof talks to the browser. `pipe` (default) uses --remote-debugging-pipe: no TCP port is opened, so no other
+   * process on the machine can attach to the browser. `port` uses --remote-debugging-port=0 on loopback. When the pipe
+   * transport cannot start the browser, the launch is retried once with `port`.
+   */
+  transport?: 'pipe' | 'port';
 }
 
 export interface LaunchedChrome {
+  /** The DevTools WebSocket URL; empty with the pipe transport (use `pipe`). */
   wsEndpoint: string;
+  /** The DevTools pipes (the child's fd 3 and fd 4), with the pipe transport. */
+  pipe?: { write: Writable; read: Readable };
+  /** The connection over the pipe, already answering. Set exactly when `pipe` is. */
+  cdp?: Cdp;
   process: ChildProcess;
   kill(): Promise<void>;
 }
@@ -67,8 +81,9 @@ export async function launchChrome(opts: LaunchOptions = {}): Promise<LaunchedCh
   try {
     return await launchChromeOnce(opts);
   } catch (first) {
-    if (/No Chrome, Chromium or Edge found/.test(String((first as Error).message))) throw first;
-    return launchChromeOnce(opts);
+    if (/No Chrome, Chromium or Edge found/.test(String(errorMessage(first)))) throw first;
+    // The retry uses the port transport: a Chrome build or sandbox that cannot hand out the pipes still works.
+    return launchChromeOnce({ ...opts, transport: 'port' });
   }
 }
 
@@ -78,10 +93,11 @@ async function launchChromeOnce(opts: LaunchOptions = {}): Promise<LaunchedChrom
     throw new Error('No Chrome, Chromium or Edge found. Install one, or set OKPROOF_CHROME to its path.');
   }
   const timeoutMs = opts.timeoutMs ?? 30000;
+  const usePipe = (opts.transport ?? 'pipe') === 'pipe';
   const profile = mkdtempSync(join(tmpdir(), 'okproof-chrome-'));
   const args = [
     `--user-data-dir=${profile}`,
-    '--remote-debugging-port=0',
+    usePipe ? '--remote-debugging-pipe' : '--remote-debugging-port=0',
     ...((opts.headless ?? true) ? ['--headless=new'] : []),
     '--no-first-run',
     '--no-default-browser-check',
@@ -98,7 +114,7 @@ async function launchChromeOnce(opts: LaunchOptions = {}): Promise<LaunchedChrom
     'about:blank',
   ];
 
-  const child = spawn(executablePath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(executablePath, args, { stdio: usePipe ? ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'ignore', 'pipe'] });
 
   let exited = false;
   let killing: Promise<void> | undefined;
@@ -123,6 +139,23 @@ async function launchChromeOnce(opts: LaunchOptions = {}): Promise<LaunchedChrom
   };
 
   try {
+    if (usePipe) {
+      // No "listening" line with the pipe transport: the browser is up when it answers its first command.
+      const pipe = { write: child.stdio[3] as Writable, read: child.stdio[4] as Readable };
+      const cdp = Cdp.fromPipe(pipe.write, pipe.read, { callTimeoutMs: timeoutMs });
+      const early = new Promise<never>((_, reject) => {
+        child.once('error', (e) => reject(new Error(`Could not start ${executablePath}: ${e.message}`)));
+        child.once('exit', (code, signal) => reject(new Error(`Chrome exited early (${signal ?? `code ${code}`}).`)));
+      });
+      try {
+        await Promise.race([cdp.send('Browser.getVersion'), early]);
+      } catch (e) {
+        cdp.close();
+        throw e;
+      }
+      child.stderr!.resume();
+      return { wsEndpoint: '', pipe, cdp, process: child, kill };
+    }
     const wsEndpoint = await new Promise<string>((resolve, reject) => {
       let buf = '';
       const timer = setTimeout(() => {

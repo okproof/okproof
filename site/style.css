@@ -67,3 +67,8 @@ img { max-width: 100%; height: auto; }
 .card { border: 1px solid var(--border); border-radius: 8px; padding: 4px 16px 12px; }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; padding: 16px 0; }
 .edit { margin-top: 2rem; font-size: 0.9rem; }
+
+/* Keyboard users: a visible focus ring and a skip link that appears on focus. */
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.skip-link { position: absolute; left: 8px; top: -48px; padding: 8px 12px; background: var(--accent); color: var(--accent-fg); z-index: 10; }
+.skip-link:focus { top: 8px; }

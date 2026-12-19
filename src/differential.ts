@@ -2,7 +2,8 @@
 // nothing about the change. Run the PR's tests against the base code and against
 // HEAD, and keep only the criteria whose tests actually depend on the change.
 // Zero tokens: no model is involved.
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { safeWriteFile } from './safe-write.js';
+import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { claimedCriteria, parseProof, type ProofFile } from './proof.js';
 import type { TestOutcome } from './ledger.js';
@@ -96,14 +97,19 @@ async function proofsIn(dir: string, issue: string | undefined): Promise<ProofFi
 
 const failing = (c: DiffCriterion): boolean => c.status === 'regressed' || c.status === 'failing' || (c.status === 'not-differential' && !c.allowed);
 
-export async function runDifferential(opts: DiffOptions): Promise<DiffResult> {
+/** What both sides of a base-versus-HEAD run produced. */
+export interface Sides {
+  root: string;
+  dirAbs: string;
+  proofs: ProofFile[];
+  rev: ReturnType<typeof resolveRevisions>;
+  base: SideRun;
+  head: SideRun;
+}
+
+/** Runs the changed tests on the merge base and on HEAD (each in a temporary worktree) and returns both outcomes. */
+export async function runBothSides(opts: DiffOptions, say: (line: string) => void, command: string): Promise<Sides> {
   const cwd = opts.cwd ?? process.cwd();
-  const log = opts.log ?? (() => undefined);
-  const lines: string[] = [];
-  const say = (l: string): void => {
-    lines.push(l);
-    log(l);
-  };
   const root = repoRoot(cwd);
   const dirAbs = resolve(cwd, opts.dir ?? '.okproof');
   const proofDirRel = relative(realOrResolved(root), realOrResolved(dirAbs)).replace(/\\/g, '/');
@@ -116,7 +122,7 @@ export async function runDifferential(opts: DiffOptions): Promise<DiffResult> {
 
   const dirty = uncommittedSourceFiles(root);
   if (dirty.length > 0) say(`note: ${dirty.length} source file(s) have uncommitted changes; only committed code at HEAD is tested (the current test files and proof files are used as they are on disk).`);
-  say(`okproof diff: base ${rev.baseRef} (merge base ${rev.baseSha.slice(0, 12)}) vs HEAD ${rev.headSha.slice(0, 12)}; ${tests.length} changed test file(s) carried onto the base`);
+  say(`okproof ${command}: base ${rev.baseRef} (merge base ${rev.baseSha.slice(0, 12)}) vs HEAD ${rev.headSha.slice(0, 12)}; ${tests.length} changed test file(s) carried onto the base`);
 
   const runSide = (side: 'base' | 'head', sha: string): Promise<SideRun> =>
     withWorktree(root, sha, async (tree) => {
@@ -131,12 +137,23 @@ export async function runDifferential(opts: DiffOptions): Promise<DiffResult> {
   if (head.outcomes === undefined) {
     throw new Error(`HEAD run ${head.problem}.${head.run.outputTail ? `\nLast output:\n${lastLines(head.run.outputTail)}` : ''}`);
   }
+  return { root, dirAbs, proofs, rev, base, head };
+}
+
+export async function runDifferential(opts: DiffOptions): Promise<DiffResult> {
+  const log = opts.log ?? (() => undefined);
+  const lines: string[] = [];
+  const say = (l: string): void => {
+    lines.push(l);
+    log(l);
+  };
+  const { dirAbs, proofs, rev, base, head } = await runBothSides(opts, say, 'diff');
 
   const written: DiffFile[] = [];
   const files: string[] = [];
   let ok = true;
   for (const proof of proofs) {
-    const criteria = classify(proof, base.outcomes, head.outcomes, opts.allowPreexisting === true);
+    const criteria = classify(proof, base.outcomes, head.outcomes!, opts.allowPreexisting === true);
     const file: DiffFile = {
       version: 1,
       issue: proof.issue,
@@ -148,7 +165,7 @@ export async function runDifferential(opts: DiffOptions): Promise<DiffResult> {
       criteria,
     };
     const path = join(dirAbs, `diff-${proof.issue}.json`);
-    await writeFile(path, JSON.stringify({ ...file, produced: producedStamp() }, null, 2) + '\n');
+    await safeWriteFile(path, JSON.stringify({ ...file, produced: producedStamp() }, null, 2) + '\n');
     written.push(file);
     files.push(path);
     say(`#${proof.issue} ${proof.title}`);

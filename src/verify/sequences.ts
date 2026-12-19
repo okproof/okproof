@@ -12,6 +12,7 @@
 //
 // They live in their own registry, not in PROBES, and match criteria by their own keywords.
 // Anything they report is replayed in fresh browsers first, like every probe finding.
+import { errorMessage } from '../errors.js';
 import { Browser, type Page, type WaitUntil } from '../driver/index.js';
 import { newBrowserContext, type BrowserContext } from '../driver/contexts.js';
 import { execute, isAssertion, parseSnapshotRefs, type Action } from './actions.js';
@@ -291,7 +292,7 @@ export async function runTwoActors(o: RunProbeOptions & { isolated?: boolean; au
     try {
       await twoActorsScript(session, o.isolated === true);
     } catch (e) {
-      return { ...base, error: (e as Error).message, actions: session.actions };
+      return { ...base, error: errorMessage(e), actions: session.actions };
     }
   } finally {
     for (const c of contexts) await c.dispose();

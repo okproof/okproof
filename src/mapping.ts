@@ -1,0 +1,97 @@
+// A mapping file as another way to attach a criterion to a test (issue #37), for runners and tests that cannot
+// carry a [okproof:<id>] tag in their title. `<dir>/mapping.json`:
+//
+//   { "142.3": ["Signs in with a password", { "title": "Locks out after 5 tries", "file": "tests/auth.test.ts" }] }
+//
+// Each entry names a test by its exact reported title (and optionally its file). The mapped tag is appended to that
+// test's title before the ledger is built, exactly as if the title carried it. The file lives in the proof folder, so
+// CODEOWNERS covers it like a proof file. Entries naming a criterion that does not exist are left for the dangling-tag
+// check; entries matching no test are reported.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { TestOutcome } from './ledger.js';
+
+export const MAPPING_FILE = 'mapping.json';
+const MAX_BYTES = 1_000_000;
+const slash = (p: string): string => p.split(String.fromCharCode(92)).join('/');
+const ID = /^[\w-]+\.[a-z0-9-]+$/;
+
+export interface MappingEntry {
+  id: string;
+  title: string;
+  file?: string;
+}
+
+export interface Mapping {
+  entries: MappingEntry[];
+  problems: string[];
+}
+
+export function parseMapping(text: string): Mapping {
+  const out: Mapping = { entries: [], problems: [] };
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    out.problems.push(`${MAPPING_FILE} is not valid JSON: ${(e as Error).message}`);
+    return out;
+  }
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+    out.problems.push(`${MAPPING_FILE} must be an object of criterion id to a list of tests.`);
+    return out;
+  }
+  for (const [id, list] of Object.entries(doc as Record<string, unknown>)) {
+    if (!ID.test(id)) {
+      out.problems.push(`${MAPPING_FILE}: "${id}" is not a criterion id such as 142.3 or 142.login.`);
+      continue;
+    }
+    if (!Array.isArray(list)) {
+      out.problems.push(`${MAPPING_FILE}: "${id}" must map to a list.`);
+      continue;
+    }
+    for (const t of list) {
+      if (typeof t === 'string' && t.trim() !== '') out.entries.push({ id, title: t.trim() });
+      else if (t !== null && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string') {
+        const file = (t as { file?: unknown }).file;
+        out.entries.push({ id, title: (t as { title: string }).title.trim(), ...(typeof file === 'string' && file !== '' ? { file: slash(file) } : {}) });
+      } else out.problems.push(`${MAPPING_FILE}: an entry under "${id}" is neither a title nor { title, file }.`);
+    }
+  }
+  return out;
+}
+
+/** Reads `<dir>/mapping.json`; an absent file is an empty mapping. */
+export async function readMapping(dir: string): Promise<Mapping> {
+  let text: string;
+  try {
+    text = await readFile(join(dir, MAPPING_FILE), 'utf8');
+  } catch {
+    return { entries: [], problems: [] };
+  }
+  if (text.length > MAX_BYTES) return { entries: [], problems: [`${MAPPING_FILE} is larger than ${MAX_BYTES} bytes; ignored.`] };
+  return parseMapping(text);
+}
+
+const sameFile = (a: string | undefined, want: string): boolean => a !== undefined && (slash(a) === want || slash(a).endsWith('/' + want));
+
+/** Appends each mapped tag to the matching tests' titles. Returns the outcomes and the lines to report (unmatched entries). */
+export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outcomes: TestOutcome[]; lines: string[] } {
+  if (mapping.entries.length === 0) return { outcomes, lines: mapping.problems.map((p) => `okproof: ${p}`) };
+  const lines = mapping.problems.map((p) => `okproof: ${p}`);
+  const extra = new Map<number, string[]>();
+  for (const m of mapping.entries) {
+    let hit = false;
+    outcomes.forEach((o, i) => {
+      if (o.title.trim() !== m.title && !o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim().endsWith(m.title)) return;
+      if (m.file !== undefined && !sameFile(o.file, m.file)) return;
+      hit = true;
+      const tag = `[okproof:${m.id}]`;
+      if (o.title.includes(tag)) return;
+      const list = extra.get(i) ?? [];
+      if (!list.includes(tag)) list.push(tag);
+      extra.set(i, list);
+    });
+    if (!hit) lines.push(`okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but no test with that title ran.`);
+  }
+  return { outcomes: outcomes.map((o, i) => (extra.has(i) ? { ...o, title: `${o.title} ${extra.get(i)!.join(' ')}` } : o)), lines };
+}

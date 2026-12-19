@@ -103,12 +103,22 @@ export interface Criterion {
   pre?: boolean;
 }
 
+/** Matches a test tag written inside text: "[okproof:142.1]" (with or without a hash). */
+const TAG_IN_TEXT = /\[okproof:/i;
+
+/** Breaks any "[okproof:" in criterion text ("[okproof :"), so text that comes from an issue can never carry a tag. */
+export function neutraliseTags(text: string): string {
+  return text.replace(/\[okproof:/gi, '[okproof :');
+}
+
 export interface ProofFile {
   issue: string;
   title: string;
   criteria: Criterion[];
   /** Heading flag {verify}: the gate fails unless verify-<issue>.json exists. */
   requireVerify?: boolean;
+  /** Ids of criteria whose line was ticked by hand ("- [x]"). The tick means nothing: only a passing tagged test proves a criterion. */
+  ticked?: string[];
   /** Heading flag {placeholder}: the example file written by okproof init; the gate fails until it is edited. */
   placeholder?: boolean;
 }
@@ -182,6 +192,13 @@ export function matchItem(line: string): string | undefined {
   const text = line.slice(runEnd, end);
   for (let k = 0; k < text.length; k++) if (isTerminator(text.charCodeAt(k))) return undefined;
   return text;
+}
+
+/** True for an item line ticked by hand: `- [x] ...` (call only for a line matchItem accepted). */
+function isTickedItem(line: string): boolean {
+  const i = skipSpace(line, skipSpace(line, 0) + 1);
+  const mark = line.charCodeAt(i + 1);
+  return mark === 0x78 || mark === 0x58;
 }
 
 const STABLE_ID = /^[a-z0-9-]+$/;
@@ -291,6 +308,7 @@ export function parseProof(source: string): ProofFile {
   let requireVerify = false;
   let placeholder = false;
   const criteria: Criterion[] = [];
+  const ticked: string[] = [];
   let fence: { ch: string; len: number } | undefined;
   // The latest level-2 heading after the issue heading; checkboxes under it would silently join the first issue.
   let extra: { line: number; text: string } | undefined;
@@ -330,16 +348,18 @@ export function parseProof(source: string): ProofFile {
       const { id: stableId, level, pre, text } = splitCriterionFlags(itemText);
       const id = `${issue}.${stableId ?? index}`;
       if (stableId && criteria.some((c) => c.stableId === stableId)) throw new Error(`Proof file for #${issue} has a duplicate criterion id "${stableId}".`);
+      if (TAG_IN_TEXT.test(text)) throw new Error(`Criterion ${id} of #${issue} contains "[okproof:" in its text. That is the tag a test carries, so it cannot sit inside a criterion: remove it (okproof check prints the real tag).`);
+      if (isTickedItem(line)) ticked.push(id);
       criteria.push({ id, issue, index, text, ...(stableId ? { stableId } : {}), ...(level !== undefined ? { level } : {}), ...(pre ? { pre } : {}) });
     }
   }
   if (!issue) throw new Error('Proof file has no "## #<issue> <title>" heading.');
   if (criteria.length === 0) throw new Error(`Proof file for #${issue} lists no "- [ ]" criteria.`);
-  return { issue, title, criteria, ...(requireVerify ? { requireVerify } : {}), ...(placeholder ? { placeholder } : {}) };
+  return { issue, title, criteria, ...(ticked.length > 0 ? { ticked } : {}), ...(requireVerify ? { requireVerify } : {}), ...(placeholder ? { placeholder } : {}) };
 }
 
 // A tag may carry a 4-hex text hash, [okproof:142.3#a1b2] (see taghash.ts); both forms claim the criterion.
-const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#[0-9a-f]{4})?\]/g;
+const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#(?:[0-9a-f]{8}|[0-9a-f]{4}))?\]/g;
 
 /** Criterion ids a test title claims, e.g. "upgrade works [okproof:142.1]". */
 export function claimedCriteria(testTitle: string): string[] {

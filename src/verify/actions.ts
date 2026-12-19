@@ -2,6 +2,7 @@
 // replayed with no model. Refs change with every snapshot, so click/type also
 // record the element's role and accessible name; replay resolves by those.
 
+import { errorMessage } from '../errors.js';
 import type { Page } from '../driver/index.js';
 import { runCheck, type CheckSpec } from './checks.js';
 import { isSameOriginNavigation, viewportInRange } from './safety.js';
@@ -181,7 +182,7 @@ export async function execute(page: Page, action: Action, ctx: ExecContext): Pro
     }
     return r;
   } catch (e) {
-    return { ran: false, error: (e as Error).message };
+    return { ran: false, error: errorMessage(e) };
   }
 }
 
@@ -293,6 +294,6 @@ async function run(page: Page, action: Action, ctx: ExecContext): Promise<ExecRe
       }
     }
   } catch (e) {
-    return { ran: false, error: (e as Error).message };
+    return { ran: false, error: errorMessage(e) };
   }
 }

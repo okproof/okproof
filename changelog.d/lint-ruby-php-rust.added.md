@@ -1,0 +1,1 @@
+- `okproof lint` reads Ruby (RSpec), PHP (PHPUnit and Pest) and Rust test files: it finds tagged tests and flags those with no assertion or only constant ones (issue #38).

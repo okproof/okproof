@@ -1,6 +1,7 @@
 // The adversarial QA loop. The model only acts through tools; everything it
 // does is recorded as plain actions, and its claims are checked later by replay.
 
+import { errorMessage } from '../errors.js';
 import type { Page } from '../driver/index.js';
 import { execute, isAssertion, normalizeUrl, parseSnapshotRefs, type Action } from './actions.js';
 import { Detectors, type Finding } from './detectors.js';
@@ -364,7 +365,7 @@ export async function verifyCriterion(opts: VerifyCriterionOptions): Promise<Age
       res = await model.next({ system: SYSTEM_PROMPT, messages, tools: TOOLS });
     } catch (e) {
       result.outcome = 'error';
-      result.error = (e as Error).message;
+      result.error = errorMessage(e);
       break;
     }
     result.usage.input += res.usage?.input ?? 0;
@@ -398,7 +399,7 @@ export async function verifyCriterion(opts: VerifyCriterionOptions): Promise<Age
       try {
         out = await runTool(call);
       } catch (e) {
-        out = { id: call.id, text: `Tool failed: ${(e as Error).message}`, isError: true };
+        out = { id: call.id, text: `Tool failed: ${errorMessage(e)}`, isError: true };
       }
       if (out === 'conclude') {
         concluded = true;

@@ -1,4 +1,4 @@
-// Audit gap 7: the verifier can only test what it can reach. It needs a way to
+// The verifier can only test what it can reach. It needs a way to
 // be signed in (storage state, cookies, headers, a login hook) without ever
 // printing or saving the secrets.
 import { cleanEnv } from './helpers/clean-env.js';

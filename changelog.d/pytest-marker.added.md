@@ -1,0 +1,1 @@
+- pytest markers attach a criterion: `@pytest.mark.okproof("7.1")` with a small conftest fixture is read from the JUnit testcase property, and `okproof lint` reads the decorator (issue #37).

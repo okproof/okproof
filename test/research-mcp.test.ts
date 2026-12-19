@@ -1,4 +1,4 @@
-// Research findings B-03 and E-15: add_criterion validates first, rate limit, status from a results file,
+// add_criterion validates first, rate limit, status from a results file,
 // run identity, quoted data, symlink containment, bounded input lines.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
@@ -39,7 +39,7 @@ test('B-03: an invalid criterion is refused and the proof file is left byte-for-
     assert.equal((await call(cwd, 'okproof_criteria')).isError, false);
     const ok = await call(cwd, 'okproof_add_criterion', { issue: '142', text: 'Downgrade works' });
     assert.equal(ok.isError, false);
-    assert.match(ok.text, /Added criterion 142\.3/);
+    assert.match(ok.text, /Added criterion 142\.downgrade-works/);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

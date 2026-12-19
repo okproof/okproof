@@ -1,4 +1,5 @@
 // `okproof review [--base <ref>] --results <file|glob>... [--dir d]... [--json] [--md]`
+import { errorMessage } from './errors.js';
 import { proofDirs, takeValues } from './args.js';
 import { buildReview, renderReviewMarkdown, type ReviewOptions } from './review.js';
 
@@ -18,7 +19,7 @@ export async function runReviewCommand(list: string[], format: string | undefine
     else console.log(renderReviewMarkdown(review));
     return 0;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }

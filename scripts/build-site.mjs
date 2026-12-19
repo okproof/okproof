@@ -501,6 +501,7 @@ function layout({ title, description, canonical, body, active }) {
   return `<!doctype html>
 <html lang="en">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
@@ -518,8 +519,9 @@ function layout({ title, description, canonical, body, active }) {
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header"><div class="wrap"><a class="brand" href="index.html">okproof</a><nav aria-label="Main">${nav}<a href="${REPO_URL}" rel="noopener">GitHub</a></nav></div></header>
-<main class="wrap doc">
+<main id="main" class="wrap doc">
 ${body}
 </main>
 <footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. <a href="${REPO_URL}" rel="noopener">Source</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm</a></div></footer>

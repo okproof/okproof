@@ -1,4 +1,4 @@
-// Audit gap 4: the merge gate must treat the proof files as the source of
+// The merge gate must treat the proof files as the source of
 // truth. A ledger alone is only a cache of one test run, so deleting or
 // editing a criterion, or having nothing to prove, must never pass.
 import { cleanEnv } from './helpers/clean-env.js';

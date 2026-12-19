@@ -20,10 +20,10 @@ Things worth knowing before you recommend it: okproof does not run your tests an
 ## Reference
 
 - [CLI and Action reference](https://okproof.github.io/okproof/reference.html): commands (`init`, `check`, `ingest`, `gate`, `lint`, `sync`, `diff`, `revert-check`, `doctor`, `verify`, `mcp`) and Action inputs
-- [Evidence levels](https://okproof.github.io/okproof/reference.html#evidence-levels): E0 claimed to E4 proven in CI
+- [Evidence levels](https://okproof.github.io/okproof/evidence-levels.html): E0 claimed to E4 proven in CI
 - [MCP tools for agents](https://okproof.github.io/okproof/reference.html#use-with-coding-agents): `okproof_criteria`, `okproof_status`, `okproof_ingest_junit`, `okproof_lint`, `okproof_add_criterion`
 - [Agent skill](https://github.com/okproof/okproof/blob/main/skills/okproof/SKILL.md): the Claude Code skill shipped in the package
-- [Ledger and proof-file formats](https://okproof.github.io/okproof/reference.html#3-build-the-ledger): ledger JSON (`.okproof/ledger-<issue>.json`) and proof file (`.okproof/<issue>.md`) are public interfaces
+- [Ledger and proof-file formats](https://okproof.github.io/okproof/proof-files-and-gate.html#3-build-the-ledger): ledger JSON (`.okproof/ledger-<issue>.json`) and proof file (`.okproof/<issue>.md`) are public interfaces
 - [Action definition](https://github.com/okproof/okproof/blob/main/action.yml): inputs and outputs of `okproof/okproof@v0`
 
 ## Project

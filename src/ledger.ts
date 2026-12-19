@@ -1,6 +1,8 @@
+import { errorMessage } from './errors.js';
 import { claimedCriteria, type ProofFile } from './proof.js';
 import { applyRunAssessment, type BuildCheck, type RunAssessment } from './build-identity.js';
 import { renderDecision } from './decision.js';
+import { isPre } from './techniques.js';
 import { DEFAULT_MIN_LEVEL, formatLevel, gradeEvidence, requiredLevel, type Adversarial, type CiContext, type EvidenceLevel } from './evidence.js';
 
 /**
@@ -30,6 +32,8 @@ export interface TestOutcome {
   evidence?: string;
   /** Assertions the test made. Undefined means the runner did not say. */
   assertions?: number;
+  /** Set to `lint` when the runner gave no count and `assertions` was filled in because lint found a real assertion in the source (static evidence, recorded in the ledger as `lint-upgraded`). */
+  assertionsFrom?: 'lint';
   /** Set by lint: criterion ids this test claims but shares no key word with. Such a test cannot lift those criteria to E2. */
   unrelatedTo?: string[];
   /** JUnit classname, when the runner gave one. Part of the key that merges result files. */
@@ -59,6 +63,12 @@ export interface LedgerEntry {
   quarantined?: { title: string; owner: string; expires: string }[];
   /** Why the verdict is partial or wrong-build, in plain words. */
   reason?: string;
+  /** Titles of passing tests whose assertion count comes from lint, not from the runner (the E1 to E2 step rests on static evidence). */
+  'lint-upgraded'?: string[];
+  /** True when a red-first record produced by this job shows a test for it failed on the base commit and passes on HEAD. */
+  redFirst?: boolean;
+  /** The manual tester record this criterion rests on (a criterion with no tagged test; see manual-evidence.ts). */
+  manual?: { tester: string; date: string; result: 'pass' | 'fail'; signed: boolean; notes?: string };
 }
 
 export interface Ledger {
@@ -95,8 +105,12 @@ export interface LedgerOptions {
   adversarial?: Map<string, Adversarial>;
   /** Where the results came from; both parts must hold for E4. */
   ci?: CiContext;
+  /** Policy: E4 also needs a red-first record (okproof red-first) for every criterion not marked pre. */
+  requireRedFirst?: boolean;
   /** Build identity and completeness of the run (see build-identity.ts). */
   run?: RunAssessment;
+  /** Strict policy: a test whose count comes from lint (`lint-upgraded`) is treated as asserting nothing. */
+  excludeLintUpgraded?: boolean;
 }
 
 /** A test is weak when it is known to assert nothing (or, in strict mode, when that is not known). */
@@ -121,7 +135,8 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
     const setAside = all.filter((t) => t.status === 'flaky' && t.quarantined !== undefined);
     const tests = setAside.length > 0 ? all.filter((t) => !(t.status === 'flaky' && t.quarantined !== undefined)) : all;
     let verdict: Verdict = 'untested';
-    const weak = tests.filter((t) => t.status === 'passed' && isWeak(t, strict)).map((t) => t.title);
+    const weak = tests.filter((t) => t.status === 'passed' && (isWeak(t, strict) || (options.excludeLintUpgraded === true && t.assertionsFrom === 'lint'))).map((t) => t.title);
+    const upgraded = tests.filter((t) => t.status === 'passed' && t.assertionsFrom === 'lint').map((t) => t.title);
     if (tests.length === 0 && all.length > 0) verdict = 'flaky';
     else if (tests.length > 0) {
       // A flaky pass is not proof: every claiming test must pass cleanly. Flaky alone is its own verdict; anything else not passed is failed.
@@ -130,9 +145,12 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
       else if (weak.length === tests.length) verdict = 'unproven';
       else verdict = 'met';
     }
+    // A criterion with no tagged test can rest on a manual tester record (read only under the acceptManual policy).
+    const manual = all.length === 0 ? options.adversarial?.get(c.id)?.manual : undefined;
+    if (manual && verdict === 'untested') verdict = manual.result === 'pass' ? 'met' : 'failed';
     // A test the report ends inside may have been killed mid-run: its pass is not evidence.
     const cut = tests.filter((t) => options.run?.partial?.interrupted?.includes(t.title));
-    const grade = gradeEvidence({ id: c.id, base: (verdict === 'flaky' ? 'failed' : verdict) as 'met' | 'failed' | 'unproven' | 'untested', tests, weak, adversarial: options.adversarial?.get(c.id), ci: options.ci });
+    const grade = gradeEvidence({ id: c.id, base: (verdict === 'flaky' ? 'failed' : verdict) as 'met' | 'failed' | 'unproven' | 'untested', tests, weak, adversarial: options.adversarial?.get(c.id), ci: options.ci, requireRedFirst: options.requireRedFirst === true && !isPre(c) });
     const required = requiredLevel(c, options.minLevel ?? DEFAULT_MIN_LEVEL);
     // Met needs the evidence the criterion asks for, on top of the test rules.
     if (verdict === 'met' && grade.level < required) verdict = 'insufficient';
@@ -143,6 +161,12 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
     if (interrupted) entry.reason = `the report ends inside the test ${JSON.stringify(cut[0]!.title)}, so its pass cannot be trusted: the run was cut off`;
     if (grade.gaps.length > 0) entry.gaps = grade.gaps;
     if (weak.length > 0) entry.weak = weak;
+    if (upgraded.length > 0) entry['lint-upgraded'] = upgraded;
+    if (options.adversarial?.get(c.id)?.redFirst === true) entry.redFirst = true;
+    if (manual) {
+      entry.manual = { ...manual };
+      if (manual.result === 'fail') entry.reason = `a manual record by ${manual.tester} on ${manual.date} says the criterion failed`;
+    }
     return entry;
   });
   const entries = applyRunAssessment(built, options.run);
@@ -158,6 +182,11 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
 }
 
 const MARK: Record<Verdict, string> = { met: 'met', failed: 'FAILED', unproven: 'UNPROVEN (no assertions)', untested: 'untested', insufficient: 'INSUFFICIENT EVIDENCE', flaky: 'FLAKY (passed only on retry)', partial: 'PARTIAL (run looks incomplete)', 'wrong-build': 'WRONG BUILD' };
+
+/** Compile-time proof that a switch over `Verdict` handles every case: a new verdict makes the call fail to build. */
+export function assertNever(value: never): never {
+  throw new Error(`Unhandled value: ${JSON.stringify(value)}`);
+}
 
 /** Human label for a verdict, shared by the markdown ledger and other renderers. */
 export function verdictLabel(verdict: Verdict): string {
@@ -248,7 +277,7 @@ export function validateLedger(value: unknown): { ok: true; ledger: Ledger } | {
   try {
     check(value, problems);
   } catch (e) {
-    problems.push(`ledger could not be checked: ${(e as Error).message}`);
+    problems.push(`ledger could not be checked: ${errorMessage(e)}`);
   }
   if (problems.length > 0) return { ok: false, problems: problems.slice(0, MAX_PROBLEMS) };
   return { ok: true, ledger: value as Ledger };
@@ -340,6 +369,16 @@ function check(value: unknown, problems: string[]): void {
       if (n !== undefined && !(typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 4)) problems.push(`${where}.${k} must be a whole number from 0 to 4 (E0 to E4)`);
     }
     optStr(e.reason, `${where}.reason`);
+    if (e.redFirst !== undefined && typeof e.redFirst !== 'boolean') problems.push(`${where}.redFirst must be true or false`);
+    if (e.manual !== undefined) {
+      const m = e.manual;
+      if (!isRec(m) || typeof m.signed !== 'boolean' || (m.result !== 'pass' && m.result !== 'fail')) problems.push(`${where}.manual must be { tester, date, result, signed }`);
+      else {
+        str(m.tester, `${where}.manual.tester`);
+        str(m.date, `${where}.manual.date`);
+        optStr(m.notes, `${where}.manual.notes`);
+      }
+    }
     strList(e.weak, `${where}.weak`);
     strList(e.gaps, `${where}.gaps`);
     if (!Array.isArray(e.tests)) problems.push(`${where}.tests must be an array`);
@@ -373,7 +412,7 @@ export function parseLedgerText(text: string): { ok: true; ledger: Ledger } | { 
   try {
     doc = JSON.parse(text);
   } catch (e) {
-    return { ok: false, problems: [`not valid JSON: ${(e as Error).message}`], invalidJson: true };
+    return { ok: false, problems: [`not valid JSON: ${errorMessage(e)}`], invalidJson: true };
   }
   const v = validateLedger(doc);
   return v.ok ? v : { ok: false, problems: v.problems, invalidJson: false };

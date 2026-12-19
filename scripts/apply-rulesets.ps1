@@ -70,7 +70,10 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The GitHub CLI
 $Checks = @(
   'test (ubuntu-latest, 20)',
   'test (ubuntu-latest, 22)',
+  'test (windows-latest, 20)',
   'test (windows-latest, 22)',
+  'test (macos-latest, 22)',
+  'launchers',
   'Analyze (javascript-typescript)',
   'signoff',
   'review',

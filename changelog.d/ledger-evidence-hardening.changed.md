@@ -1,0 +1,1 @@
+- A committed ledger entry at E3 is credited with E2 unless a valid verify, diff or revert file backs it now. Evidence that lint upgraded from unknown to asserting is recorded as `lint-upgraded` in the ledger, and `--exclude-lint-upgraded` (`OKPROOF_EXCLUDE_LINT_UPGRADED=1`) stops it lifting E1 to E2.

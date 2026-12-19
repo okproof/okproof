@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+Besides the usual Added, Changed, Fixed and Security sections, each release lists **Breaking** (a change that can stop a working setup, with the migration step) and **Deprecated** (still works, named for removal, with the version) when there is something to say. The deprecation window and what counts as public are in [RELEASING.md](RELEASING.md#deprecation-policy). Until 1.0, a minor version may contain breaking changes; they are always listed here.
+
 ## [Unreleased]
 
 ### Added
@@ -18,7 +20,7 @@ All notable changes are listed here. The format follows
 
 - The release workflow's MCP registry job waits until npm shows the new version before it publishes. npm takes a few minutes to show an upload, and the registry checks npm, so publishing straight away failed with "version was not found" (it did on 0.4.0).
 
-## [0.4.0] - 2026-11-29
+## [0.4.0] - 2026-11-30
 
 ### Security
 
@@ -113,7 +115,7 @@ All notable changes are listed here. The format follows
 - The feature request template now asks for acceptance criteria.
 - Docs site, CITATION.cff, llms.txt, discoverability kit: a GitHub Pages site built from the docs by `scripts/build-site.mjs` (no dependencies; `.github/workflows/pages.yml`), `CITATION.cff`, `llms.txt` and `llms-full.txt` (`npm run llms`), more accurate npm `keywords` and `homepage`, a clearer skill description, and maintainer checklists in `docs/discoverability/`.
 
-## [0.3.0] - 2026-11-25
+## [0.3.0] - 2026-11-29
 
 ### Added
 

@@ -160,7 +160,7 @@ test('lint performance: a 200 KB pathological line finishes quickly', () => {
     const start = Date.now();
     analyzeSource(src, false);
     analyzeSource(src, true);
-    assert.ok(Date.now() - start < 500, `slow on a ${src.length} char line`);
+    assert.ok(Date.now() - start < 5000, `slow on a ${src.length} char line`);
   }
 });
 

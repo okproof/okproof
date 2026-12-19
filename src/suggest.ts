@@ -1,10 +1,9 @@
 // okproof suggest: for each criterion no test claims, rank the existing, untagged
 // tests whose names share the most key words with it. Advisory only: it prints
 // candidate tags and never edits a test. English-only stemming (see relevance.ts).
-import { join, resolve } from 'node:path';
-import { claimedCriteria, parseProof, readProofFileSafe } from './proof.js';
-import { readdir } from 'node:fs/promises';
-import { bodyWords, criterionKeywords, missingKeywords, stripTags } from './relevance.js';
+import { resolve } from 'node:path';
+import { claimedCriteria } from './proof.js';
+import { bodyWords, criterionKeywords, detectLang, missingKeywords, stripTags } from './relevance.js';
 import { discoverTestFiles, lintTests, readCapped } from './lint.js';
 import type { TestOutcome } from './ledger.js';
 import { loadResults, splitResultsSpec } from './results-merge.js';
@@ -48,7 +47,7 @@ export function rankSuggestions(criteria: { id: string; text: string }[], tests:
     const ranked: Candidate[] = [];
     if (keys.length > 0) {
       for (const t of scanned) {
-        const missing = missingKeywords(keys, t.words);
+        const missing = missingKeywords(keys, t.words, detectLang(c.text));
         const shared = keys.filter((k) => !missing.includes(k));
         if (shared.length === 0) continue;
         ranked.push({ title: t.title, ...(t.file !== undefined ? { file: t.file } : {}), ...(t.line !== undefined ? { line: t.line } : {}), score: Math.round((shared.length / keys.length) * 100) / 100, shared, tag: `[okproof:${c.id}]` });
@@ -123,26 +122,6 @@ export interface SuggestOptions {
 export interface SuggestResult {
   suggestions: Suggestion[];
   notes: string[];
-}
-
-async function criteriaOf(dir: string): Promise<{ id: string; text: string }[]> {
-  const out: { id: string; text: string }[] = [];
-  let names: string[] = [];
-  try {
-    names = (await readdir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-')).sort();
-  } catch {
-    return out;
-  }
-  for (const n of names) {
-    try {
-      const r = await readProofFileSafe(join(dir, n));
-      if ('skipped' in r) continue;
-      for (const c of parseProof(r.text).criteria) out.push({ id: c.id, text: c.text });
-    } catch {
-      /* okproof check reports it */
-    }
-  }
-  return out;
 }
 
 export async function suggestTests(o: SuggestOptions): Promise<SuggestResult> {

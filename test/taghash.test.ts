@@ -16,8 +16,8 @@ import { criterionHash as vscodeHash } from '../editors/vscode/src/core.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
-test('hash is the first 4 hex of sha256 of the normalised text, and the VS Code extension agrees', () => {
-  const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 4);
+test('hash is the first 8 hex of sha256 of the normalised text, and the VS Code extension agrees', () => {
+  const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 8);
   assert.equal(criterionTextHash('  A  Member can\n upgrade '), want);
   assert.equal(vscodeHash('  A  Member can\n upgrade '), want);
   assert.equal(formatTag('142.3', 'A member can upgrade'), `[okproof:142.3#${want}]`);
@@ -29,6 +29,7 @@ test('tags with and without a hash both claim the criterion', () => {
   assert.deepEqual(claimedTags(title), [{ id: '142.1' }, { id: '142.login', hash: 'a1b2' }]);
   // A malformed hash is not a tag at all.
   assert.deepEqual(claimedCriteria('x [okproof:142.1#zz] [okproof:142.2#a1b2c]'), []);
+  assert.deepEqual(claimedTags('[okproof:1.a#a1b2c3d4]'), [{ id: '1.a', hash: 'a1b2c3d4' }]);
 });
 
 test('gate reports a hashed tag whose criterion text changed; unhashed and matching tags are fine', async () => {
@@ -90,4 +91,18 @@ test('okproof tag-hash prints the hash and the tag; unknown id exits 1', async (
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('4-digit tags are still read; both lengths match and mismatch', () => {
+  const text = 'A member can upgrade to Pro';
+  const proof = parseProof(`## #5 T\n- [ ] ${text}\n`);
+  const pass = (title: string) => buildLedger(proof, [{ title, status: 'passed', assertions: 1 }]);
+  const h8 = criterionTextHash(text);
+  assert.equal(h8.length, 8);
+  assert.equal(staleTagProblems(proof, pass(`t [okproof:5.1#${h8}]`)).length, 0);
+  assert.equal(staleTagProblems(proof, pass(`t [okproof:5.1#${h8.slice(0, 4)}]`)).length, 0);
+  assert.equal(staleTagProblems(proof, pass('t [okproof:5.1#00000000]')).length, 1);
+  assert.equal(staleTagProblems(proof, pass('t [okproof:5.1#0000]')).length, 1);
+  // Same first 4 digits but different tail: the 8-digit tag catches it.
+  assert.equal(staleTagProblems(proof, pass(`t [okproof:5.1#${h8.slice(0, 4)}ffff]`)).length, h8.endsWith('ffff') ? 0 : 1);
 });

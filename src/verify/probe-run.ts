@@ -3,7 +3,9 @@
 // costs zero tokens. The rest, those with no matching probe and those the probes
 // could not refute, go to the model, unless --probes-only.
 
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { errorMessage } from '../errors.js';
+import { safeWriteFile } from '../safe-write.js';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProof, type Criterion } from '../proof.js';
 import { prepareAuth } from './auth.js';
@@ -121,7 +123,7 @@ export async function verifyWithProbes(o: ProbeVerifyOptions): Promise<ProbeVeri
       try {
         return typeof o.model === 'function' ? await o.model() : o.model;
       } catch (e) {
-        modelError = (e as Error).message;
+        modelError = errorMessage(e);
         return undefined;
       }
     })();
@@ -223,7 +225,7 @@ export async function verifyWithProbes(o: ProbeVerifyOptions): Promise<ProbeVeri
     });
     const file = join(dir, `verify-${proof.issue}.json`);
     const body: VerifyFile = { issue: proof.issue, title: proof.title, baseUrl: sanitizeBaseUrl(o.baseUrl).stored, criteriaHash: criteriaHash(proof), produced: producedStamp(), results };
-    await writeFile(file, JSON.stringify(body, null, 2));
+    await safeWriteFile(file, JSON.stringify(body, null, 2));
     runs.push({ issue: proof.issue, file: slash(file), results });
   }
   return { runs, stats, ...(modelError ? { modelError } : {}) };
@@ -269,7 +271,7 @@ async function refutedResult(c: Criterion, refuting: ProbeResult[], dir: string,
       detectors: hits.filter((f) => f.kind !== 'violation').map((f) => ({ kind: f.kind, title: f.title })),
     };
     const path = join(dir, 'repro', i === 0 ? `${c.id}.json` : `${c.id}~${p.id}.json`);
-    await writeFile(path, JSON.stringify(file, null, 2));
+    await safeWriteFile(path, JSON.stringify(file, null, 2));
     if (variants && !hasActors(file.actions)) await attachVariants(path, file, { baseUrl, ...variants });
     if (i === 0) repro = slash(path);
   }

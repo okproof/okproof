@@ -21,7 +21,7 @@ const n = (
 test('snapshot: refs only on interactive roles, in document order', () => {
   const nodes = [
     n('1', 'RootWebArea', { childIds: ['2', '3', '4', '5'] }),
-    n('2', 'heading', { nameText: 'Rudra', props: { level: 1 }, backendDOMNodeId: 10, parentId: '1' }),
+    n('2', 'heading', { nameText: 'Welcome', props: { level: 1 }, backendDOMNodeId: 10, parentId: '1' }),
     n('3', 'link', { nameText: 'Skip', backendDOMNodeId: 11, parentId: '1' }),
     n('4', 'textbox', { nameText: 'Email', valueText: 'a@b.co', backendDOMNodeId: 12, parentId: '1' }),
     n('5', 'button', { nameText: 'Send', props: { disabled: true }, backendDOMNodeId: 13, parentId: '1' }),
@@ -30,7 +30,7 @@ test('snapshot: refs only on interactive roles, in document order', () => {
   assert.equal(
     text,
     [
-      '- heading "Rudra" [level=1]',
+      '- heading "Welcome" [level=1]',
       '- link "Skip" [ref=e1]',
       '- textbox "Email" [ref=e2] value="a@b.co"',
       '- button "Send" [ref=e3] [disabled]',

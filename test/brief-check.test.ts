@@ -1,4 +1,4 @@
-// Proof-first release, item 5: okproof brief-check.
+// okproof brief-check.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

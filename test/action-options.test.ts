@@ -1,4 +1,4 @@
-// Independent review, round 2: the GitHub Action's option handling.
+// The GitHub Action's option handling.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

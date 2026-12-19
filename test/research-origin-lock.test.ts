@@ -1,4 +1,4 @@
-// Research finding B-01: replay is origin-locked and credentials go to the app origin only.
+// Replay is origin-locked and credentials go to the app origin only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server, type IncomingHttpHeaders } from 'node:http';

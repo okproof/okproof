@@ -26,6 +26,10 @@ inputs:
     description: 'Publish one check run named okproof with a summary table and annotations on the failing criteria, from the gate step. Needs checks: write; on a fork or without the permission it falls back to the job summary with a note. "true" (default) or "false".'
     required: false
     default: 'true'
+  sarif-file:
+    description: 'Opt-in: write a SARIF 2.1.0 file (one result per unmet criterion, at its proof file line) to this path, for example okproof.sarif. Upload it with github/codeql-action/upload-sarif in your own workflow step (needs security-events: write). Empty (default) writes nothing.'
+    required: false
+    default: ''
   criteria-guard:
     description: 'Fail the gate when the pull request weakens the acceptance criteria compared with the base branch: a criterion removed or reworded, an evidence level lowered, pre added, {verify} dropped, or a positional id moved. A reviewer approves such a change by adding the label okproof-criteria-change. "true" (default) or "false". Needs the base branch to be fetchable: it is skipped when base-ref is empty, and the gate fails (not skips) when base-ref is set but the branch cannot be fetched. The label override needs the workflow to run on labeled and unlabeled pull request events (see the README).'
     required: false
@@ -38,6 +42,10 @@ inputs:
     description: 'Fail the gate when the pull request changes the tests in ways that can make a criterion pass without proving it: a test deleted, .skip or .only added, a snapshot rewritten, or an exit(0) shortcut added. A reviewer approves such a change by adding the label okproof-test-change. "true" (default) or "false". Needs the base branch (base-ref), like criteria-guard.'
     required: false
     default: 'true'
+  override-requires-code-owner:
+    description: 'The okproof-criteria-change and okproof-test-change labels count only when the person who added the label is a code owner (CODEOWNERS at the base commit; team owners need a token that can read team membership). Without this, anyone who can label a pull request can approve an override. "true" or "false" (default).'
+    required: false
+    default: 'false'
   allow-quarantined:
     description: 'Let flaky tests listed (with an owner and an unexpired date) in the proof folder quarantine.json stop blocking. They never count as evidence. Protect that file with CODEOWNERS. "true" or "false".'
     required: false
@@ -325,6 +333,8 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         OKPROOF_REQUIRE_ISSUES: ${{ steps.issues.outputs.required }}
         OKPROOF_NO_COMMENT: ${{ inputs.comment == 'true' && '0' || '1' }}
+        OKPROOF_REVIEWER_COMMENT: ${{ inputs.reviewer-table == 'true' && '1' || '0' }}
+        OKPROOF_REVIEW_BASE: ${{ steps.base.outputs.sha }}
         OKPROOF_ALLOW_QUARANTINED: ${{ inputs.allow-quarantined == 'true' && '1' || '0' }}
         OKPROOF_TAG_SCOPE: ${{ inputs.tag-scope }}
         OKPROOF_EXPECT_COMMIT: ${{ inputs.expect-commit != '' && inputs.expect-commit || format('{0},{1}', github.sha, github.event.pull_request.head.sha) }}
@@ -394,9 +404,11 @@ runs:
         CRITERIA_OK: ${{ contains(github.event.pull_request.labels.*.name, 'okproof-criteria-change') }}
         TAMPER_GUARD: ${{ inputs.tamper-guard }}
         TAMPER_OK: ${{ contains(github.event.pull_request.labels.*.name, 'okproof-test-change') }}
+        OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER: ${{ inputs.override-requires-code-owner == 'true' && '1' || '0' }}
         PROOF_DIRS: ${{ inputs.proof-dirs }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         OKPROOF_CHECKS: ${{ inputs.checks == 'true' && '1' || '0' }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
         OKPROOF_ALLOW_QUARANTINED: ${{ inputs.allow-quarantined == 'true' && '1' || '0' }}
         OKPROOF_TAG_SCOPE: ${{ inputs.tag-scope }}
         REPLAYS: ${{ inputs.replays }}
@@ -411,6 +423,7 @@ runs:
           extra=(--min-level "${MIN_LEVEL:-E2}")
           [ -n "$REQUIRED" ] && extra+=(--require-issues "$REQUIRED")
           [ -n "$REPLAYS" ] && extra+=(--replays "$REPLAYS")
+          [ -n "$SARIF_FILE" ] && extra+=(--sarif "$SARIF_FILE")
           [ "$OKPROOF_ALLOW_EMPTY" = "1" ] && extra+=(--allow-empty)
           [ "$OKPROOF_REQUIRE_VERIFY" = "1" ] && extra+=(--require-verify)
           guarded=false; { [ "$CRITERIA_GUARD" = "true" ] || [ "$TAMPER_GUARD" = "true" ]; } && guarded=true

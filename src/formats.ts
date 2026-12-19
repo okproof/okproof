@@ -1,0 +1,274 @@
+// More results formats (issue #36): TRX (.NET / VSTest), TAP, Cucumber JSON, Jest JSON (`jest --json`) and Allure results
+// (`allure-results/*-result.json`, one file per test).
+// Each is read by converting it to a CTRF-shaped object, so the rest of okproof (parser, completeness check, ledger)
+// sees one shape. Sizes are capped by the caller (readResultsFile); every scan here is a single linear pass.
+import { readTag, skipDeclaration, MAX_RESULTS_BYTES } from './junit.js';
+
+export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure'] as const;
+export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
+
+export interface CtrfLike {
+  results: { tests: Array<{ name: string; status: string; duration?: number; filePath?: string; suite?: string; flaky?: boolean }>; summary?: { tests: number }; extra?: Record<string, unknown> };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** One Allure result file: a test with a uuid (or historyId), a name and a status string. Allure container files have no status. */
+function isAllure(v: unknown): v is Record<string, unknown> {
+  return isObj(v) && (typeof v.uuid === 'string' || typeof v.historyId === 'string') && typeof v.status === 'string' && (typeof v.name === 'string' || typeof v.fullName === 'string') && !('results' in v);
+}
+
+/** Which of the extra formats `text` is, or undefined for JUnit / CTRF (the caller's existing readers). */
+export function sniffExtraFormat(text: string, file: string): ExtraFormat | undefined {
+  const head = text.trimStart();
+  const lower = file.toLowerCase();
+  if (lower.endsWith('.trx') || (head.startsWith('<') && /<TestRun[\s>]/.test(head.slice(0, 4000)) && /vstest|testrun/i.test(head.slice(0, 4000)))) return 'trx';
+  if (lower.endsWith('.tap') || /^TAP version \d+/.test(head)) return 'tap';
+  if (head.startsWith('[') || head.startsWith('{')) {
+    let doc: unknown;
+    try {
+      doc = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+    if (Array.isArray(doc) && doc.some((f) => isObj(f) && (Array.isArray(f.elements) || f.keyword === 'Feature'))) return 'cucumber';
+    if (isAllure(doc) || (Array.isArray(doc) && doc.length > 0 && doc.every(isAllure))) return 'allure';
+    if (isObj(doc) && Array.isArray(doc.testResults) && ('numTotalTests' in doc || doc.testResults.some((r) => isObj(r) && Array.isArray(r.assertionResults)))) return 'jest';
+  }
+  return undefined;
+}
+
+function guard(text: string, what: string): void {
+  if (text.length > MAX_RESULTS_BYTES) throw new Error(`${what} results are larger than ${MAX_RESULTS_BYTES / (1024 * 1024)} MB; refusing to parse them.`);
+}
+
+// ----------------------------------------------------------------------------- TRX
+
+const TRX_STATUS: Record<string, string> = { passed: 'passed', failed: 'failed', error: 'failed', timeout: 'failed', aborted: 'failed', notexecuted: 'skipped', inconclusive: 'skipped', notrunnable: 'skipped', disconnected: 'failed' };
+
+function trxSeconds(d: string | undefined): number | undefined {
+  const m = d === undefined ? null : /^(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(d);
+  return m ? Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000) : undefined;
+}
+
+export function trxToCtrf(xml: string): CtrfLike {
+  guard(xml, 'TRX');
+  const classOf = new Map<string, string>();
+  const rows: Array<{ name: string; status: string; duration?: number; testId?: string }> = [];
+  let unitId: string | undefined;
+  let i = 0;
+  const n = xml.length;
+  while (i < n) {
+    const lt = xml.indexOf('<', i);
+    if (lt === -1) break;
+    if (xml.startsWith('<!--', lt)) {
+      const e = xml.indexOf('-->', lt + 4);
+      i = e === -1 ? n : e + 3;
+      continue;
+    }
+    if (xml.startsWith('<![CDATA[', lt)) {
+      const e = xml.indexOf(']]>', lt + 9);
+      i = e === -1 ? n : e + 3;
+      continue;
+    }
+    if (xml.startsWith('<?', lt)) {
+      const e = xml.indexOf('?>', lt + 2);
+      i = e === -1 ? n : e + 2;
+      continue;
+    }
+    if (xml.startsWith('<!', lt)) {
+      i = skipDeclaration(xml, lt);
+      continue;
+    }
+    const r = readTag(xml, lt);
+    if (!r) {
+      i = lt + 1;
+      continue;
+    }
+    i = r.next;
+    const { tag } = r;
+    // TRX writes camelCase attributes (testName, className); read them case-insensitively.
+    for (const k of Object.keys(tag.attrs)) if (k !== k.toLowerCase() && !(k.toLowerCase() in tag.attrs)) tag.attrs[k.toLowerCase()] = tag.attrs[k]!;
+    if (tag.closing) {
+      if (tag.name === 'unittest') unitId = undefined;
+      continue;
+    }
+    if (tag.name === 'unittest') unitId = tag.attrs.id;
+    else if (tag.name === 'testmethod' && unitId !== undefined && tag.attrs.classname) classOf.set(unitId, tag.attrs.classname);
+    else if (tag.name === 'unittestresult' && tag.attrs.testname !== undefined) {
+      const status = TRX_STATUS[(tag.attrs.outcome ?? '').toLowerCase()] ?? 'other';
+      const duration = trxSeconds(tag.attrs.duration);
+      rows.push({ name: tag.attrs.testname, status, ...(duration !== undefined ? { duration } : {}), ...(tag.attrs.testid ? { testId: tag.attrs.testid } : {}) });
+    }
+  }
+  const tests = rows.map((r) => {
+    const cls = r.testId ? classOf.get(r.testId) : undefined;
+    return { name: r.name, status: r.status, ...(r.duration !== undefined ? { duration: r.duration } : {}), ...(cls ? { suite: cls } : {}) };
+  });
+  return { results: { tests, summary: { tests: tests.length } } };
+}
+
+// ----------------------------------------------------------------------------- TAP
+
+export function tapToCtrf(text: string): CtrfLike {
+  guard(text, 'TAP');
+  const tests: CtrfLike['results']['tests'] = [];
+  let planned: number | undefined;
+  let bailed = false;
+  for (const raw of text.split(/\r?\n/)) {
+    // Indented lines belong to a subtest or a YAML diagnostic block; the parent line carries the result.
+    if (raw.startsWith(' ') || raw.startsWith('\t')) continue;
+    const line = raw.trimEnd();
+    const plan = /^1\.\.(\d+)/.exec(line);
+    if (plan) {
+      planned = Number(plan[1]);
+      continue;
+    }
+    if (/^Bail out!/i.test(line)) {
+      bailed = true;
+      continue;
+    }
+    const m = /^(not ok|ok)\b\s*(\d+)?\s*-?\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let desc = m[3] ?? '';
+    // A SKIP/TODO directive follows a "#" at the start of the description or after whitespace ("ok 3 # SKIP x" has no
+    // description at all). Missing it would count a skipped test, and any tag after the directive, as passed.
+    const dm = /(?:^|\s)#\s*((?:skip|todo)\b.*)$/i.exec(desc);
+    const skipped = dm !== null;
+    if (dm) desc = desc.slice(0, dm.index);
+    tests.push({ name: desc.trim() || `test ${m[2] ?? tests.length + 1}`, status: skipped ? 'skipped' : m[1] === 'ok' ? 'passed' : 'failed' });
+  }
+  return { results: { tests, summary: { tests: planned ?? tests.length }, ...(bailed ? { extra: { aborted: true } } : {}) } };
+}
+
+// ----------------------------------------------------------------------------- Cucumber JSON
+
+const CUKE_TAG = /^@?okproof:([\w-]+\.[a-z0-9-]+)(#[0-9a-f]{4,8})?$/;
+
+export function cucumberToCtrf(text: string): CtrfLike {
+  guard(text, 'Cucumber');
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Not valid Cucumber JSON: ${(e as Error).message}`);
+  }
+  if (!Array.isArray(doc)) throw new Error('Not Cucumber JSON: expected an array of features.');
+  const tests: CtrfLike['results']['tests'] = [];
+  for (const f of doc) {
+    if (!isObj(f) || !Array.isArray(f.elements)) continue;
+    const feature = typeof f.name === 'string' ? f.name : '';
+    const uri = typeof f.uri === 'string' ? f.uri : undefined;
+    for (const el of f.elements) {
+      if (!isObj(el) || el.type === 'background' || typeof el.name !== 'string') continue;
+      const tags = [...(Array.isArray(f.tags) ? f.tags : []), ...(Array.isArray(el.tags) ? el.tags : [])]
+        .map((t) => (isObj(t) && typeof t.name === 'string' ? CUKE_TAG.exec(t.name) : null))
+        .filter((m): m is RegExpExecArray => m !== null)
+        .map((m) => `[okproof:${m[1]}${m[2] ?? ''}]`);
+      const steps = (Array.isArray(el.steps) ? el.steps : []).filter(isObj).map((s) => (isObj(s.result) && typeof s.result.status === 'string' ? s.result.status.toLowerCase() : 'undefined'));
+      const status = steps.includes('failed') ? 'failed' : steps.length > 0 && steps.every((s) => s === 'passed') ? 'passed' : 'skipped';
+      tests.push({ name: [el.name, ...tags].join(' '), status, ...(uri ? { filePath: uri } : {}), ...(feature ? { suite: feature } : {}) });
+    }
+  }
+  return { results: { tests, summary: { tests: tests.length } } };
+}
+
+// ----------------------------------------------------------------------------- Jest JSON
+
+const JEST_STATUS: Record<string, string> = { passed: 'passed', failed: 'failed', pending: 'skipped', skipped: 'skipped', todo: 'skipped', disabled: 'skipped' };
+
+export function jestToCtrf(text: string): CtrfLike {
+  guard(text, 'Jest');
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Not valid Jest JSON: ${(e as Error).message}`);
+  }
+  if (!isObj(doc) || !Array.isArray(doc.testResults)) throw new Error('Not Jest JSON: expected testResults to be an array.');
+  const tests: CtrfLike['results']['tests'] = [];
+  for (const file of doc.testResults) {
+    if (!isObj(file) || !Array.isArray(file.assertionResults)) continue;
+    const filePath = typeof file.name === 'string' ? file.name : undefined;
+    for (const a of file.assertionResults) {
+      if (!isObj(a)) continue;
+      const name = typeof a.fullName === 'string' && a.fullName !== '' ? a.fullName : typeof a.title === 'string' ? a.title : '';
+      const anc = Array.isArray(a.ancestorTitles) ? a.ancestorTitles.filter((s): s is string => typeof s === 'string').join(' > ') : '';
+      tests.push({
+        name,
+        status: JEST_STATUS[String(a.status)] ?? 'other',
+        ...(typeof a.duration === 'number' ? { duration: a.duration } : {}),
+        ...(filePath ? { filePath } : {}),
+        ...(anc ? { suite: anc } : {}),
+      });
+    }
+  }
+  const declared = typeof doc.numTotalTests === 'number' && Number.isInteger(doc.numTotalTests) ? doc.numTotalTests : tests.length;
+  return { results: { tests, summary: { tests: declared } } };
+}
+
+// ----------------------------------------------------------------------------- Allure results
+
+const ALLURE_STATUS: Record<string, string> = { passed: 'passed', failed: 'failed', broken: 'failed', skipped: 'skipped', unknown: 'other' };
+const ALLURE_SUITE_LABELS = ['parentSuite', 'suite', 'subSuite'];
+const ALLURE_TAG = /^@?okproof:([\w-]+\.[a-z0-9-]+)(#[0-9a-f]{4,8})?$/;
+
+/**
+ * One Allure result (the content of a `*-result.json` file) or an array of them. `broken` (an unexpected error in the
+ * test) counts as failed. A label `tag` with the value `okproof:7.1` becomes `[okproof:7.1]` on the title, like a
+ * Cucumber tag. `statusDetails.flaky: true` on a passed test makes it flaky. The suite is the parentSuite, suite and
+ * subSuite labels (else the testClass label); the duration is stop minus start.
+ */
+export function allureToCtrf(text: string): CtrfLike {
+  guard(text, 'Allure');
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`Not valid Allure JSON: ${(e as Error).message}`);
+  }
+  const list = Array.isArray(doc) ? doc : [doc];
+  const tests: CtrfLike['results']['tests'] = [];
+  for (const r of list) {
+    if (!isAllure(r)) throw new Error('Not an Allure result: expected an object with uuid, name and status (a *-result.json file).');
+    const labels = (Array.isArray(r.labels) ? r.labels : []).filter(isObj).filter((l) => typeof l.name === 'string' && typeof l.value === 'string') as Array<{ name: string; value: string }>;
+    const tags = labels
+      .filter((l) => l.name === 'tag')
+      .map((l) => ALLURE_TAG.exec(l.value))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m) => `[okproof:${m[1]}${m[2] ?? ''}]`);
+    const name = typeof r.name === 'string' ? r.name : String(r.fullName);
+    const suites = ALLURE_SUITE_LABELS.map((n) => labels.find((l) => l.name === n)?.value).filter((v): v is string => v !== undefined && v !== '');
+    const suite = suites.length > 0 ? suites.join(' > ') : labels.find((l) => l.name === 'testClass')?.value;
+    const status = ALLURE_STATUS[String(r.status).toLowerCase()] ?? 'other';
+    const flaky = status === 'passed' && isObj(r.statusDetails) && r.statusDetails.flaky === true;
+    const duration = typeof r.start === 'number' && typeof r.stop === 'number' && r.stop >= r.start ? r.stop - r.start : undefined;
+    tests.push({
+      name: [name, ...tags].join(' '),
+      status,
+      ...(duration !== undefined ? { duration } : {}),
+      ...(suite ? { suite } : {}),
+      ...(flaky ? { flaky: true } : {}),
+    });
+  }
+  return { results: { tests, summary: { tests: tests.length } } };
+}
+
+/** Converts `text` to a CTRF-shaped object when it is one of the extra formats (named, or recognised); undefined otherwise. */
+export function convertExtraFormat(text: string, file: string, format?: string): CtrfLike | undefined {
+  const kind = (format !== undefined && (EXTRA_FORMATS as readonly string[]).includes(format) ? (format as ExtraFormat) : undefined) ?? (format === undefined ? sniffExtraFormat(text, file) : undefined);
+  switch (kind) {
+    case 'trx':
+      return trxToCtrf(text);
+    case 'tap':
+      return tapToCtrf(text);
+    case 'cucumber':
+      return cucumberToCtrf(text);
+    case 'jest':
+      return jestToCtrf(text);
+    case 'allure':
+      return allureToCtrf(text);
+    default:
+      return undefined;
+  }
+}

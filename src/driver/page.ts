@@ -55,7 +55,7 @@ export class Browser {
   static async launch(opts: LaunchOptions & { waitUntil?: WaitUntil } = {}): Promise<Browser> {
     const chrome = await launchChrome(opts);
     try {
-      const cdp = await Cdp.connect(chrome.wsEndpoint, opts.timeoutMs ?? 15000);
+      const cdp = chrome.cdp ?? (await Cdp.connect(chrome.wsEndpoint, opts.timeoutMs ?? 15000));
       return new Browser(cdp, chrome, opts.waitUntil ?? 'load');
     } catch (e) {
       await chrome.kill();

@@ -1,0 +1,1 @@
+- The package root no longer re-exports internals (ScriptedModel, SYSTEM_PROMPT, TOOLS, the CDP client, probes, detectors); import them from okproof/verify or okproof/driver.

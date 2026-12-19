@@ -1,0 +1,1 @@
+- `okproof harden --replay` runs the live replay itself (Chrome, or an injected driver in tests) and refuses unless the bug is gone; `--runner node-test` writes a plain node:test file (docs/harden.md).

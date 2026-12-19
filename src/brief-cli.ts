@@ -1,4 +1,5 @@
 // `okproof brief-check <brief.md> [dir] [--strict] [--json]`: see brief-check.ts.
+import { errorMessage } from './errors.js';
 import { realpath } from 'node:fs/promises';
 import { readRegularFileCapped } from './proof.js';
 import { parseArgs } from './argv.js';
@@ -13,7 +14,7 @@ export async function runBriefCheckCli(list: string[], log: (l: string) => void 
   try {
     p = parseArgs(list, { valued: [], bool: ['strict', 'json'] });
   } catch (e) {
-    console.error(`${(e as Error).message} ${USAGE}`);
+    console.error(`${errorMessage(e)} ${USAGE}`);
     return 2;
   }
   const [briefFile, dir = '.okproof'] = p.positional;
@@ -32,7 +33,7 @@ export async function runBriefCheckCli(list: string[], log: (l: string) => void 
     brief = parseBrief(r.text);
     criteria = await readCriteria(dir);
   } catch (e) {
-    console.error((e as NodeJS.ErrnoException).code === 'ENOENT' ? `Cannot read ${(e as NodeJS.ErrnoException).path ?? 'a file'}.` : (e as Error).message);
+    console.error((e as NodeJS.ErrnoException).code === 'ENOENT' ? `Cannot read ${(e as NodeJS.ErrnoException).path ?? 'a file'}.` : errorMessage(e));
     return 2;
   }
   if (criteria.length === 0) {

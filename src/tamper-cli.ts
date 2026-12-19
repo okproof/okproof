@@ -1,4 +1,5 @@
 // `okproof tamper-check --base <ref>`: what a pull request did to the tests.
+import { errorMessage } from './errors.js';
 import { takeValues } from './args.js';
 import { resolveCriteriaBaseInfo } from './criteria-diff.js';
 import { describeTamper, tamperCheck, TEST_CHANGE_OVERRIDE_LABEL } from './tamper.js';
@@ -36,7 +37,7 @@ export function runTamperCheck(list: string[], cwd: string = process.cwd()): num
     }
     return ok ? 0 : 1;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }

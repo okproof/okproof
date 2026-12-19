@@ -23,6 +23,10 @@ jobs:
         node: [20, 22]
         include:
           - os: windows-latest
+            node: 20
+          - os: windows-latest
+            node: 22
+          - os: macos-latest
             node: 22
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +40,9 @@ jobs:
       # The browser and verifier tests need Node 22 (global WebSocket); on Node 20 they skip themselves, so this leg covers everything else.
       - run: npm test
       - run: node dist/src/cli.js check
+      - name: llms-full.txt is current
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: node scripts/make-llms.mjs --check
       - name: Changelog fragments are well-formed
         run: node scripts/changelog.mjs --check
       # A pull request must add a fragment (category none when nothing user-visible changed). Dependabot is exempt.
@@ -54,3 +61,27 @@ jobs:
       - name: Pack smoke test
         if: matrix.node == 22 && matrix.os == 'ubuntu-latest'
         run: npm run smoke
+
+  # The launchers in packaging/ are thin wrappers around the npm package; build each one so a broken manifest or
+  # Dockerfile is caught in the pull request and not at publish time (publishing stays maintainer-run).
+  launchers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust launcher builds
+        working-directory: packaging/crates
+        run: cargo build --release
+      - name: Docker launcher builds and installs the CLI
+        run: |
+          docker build -t okproof-launcher-test packaging/docker
+          docker run --rm --entrypoint sh okproof-launcher-test -c 'command -v okproof'
+      - name: Python launcher builds and its tests pass
+        working-directory: packaging/pypi
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          twine check dist/*
+          python -m unittest -v

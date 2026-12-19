@@ -7,8 +7,10 @@ export { parseJUnit } from './junit.js';
 export { parseCTRF } from './ctrf.js';
 export { default as OkproofPlaywrightReporter } from './playwright.js';
 export { publishToGitHub, renderComment, pullRequestNumber, COMMENT_MARKER, type GitHubEnv, type PublishResult } from './github.js';
-export * from './driver/index.js';
-export * from './verify/index.js';
+// The browser driver and the verifier have their own entry points (okproof/driver, okproof/verify) with everything they export.
+// The root keeps only the entry points a library user starts from; internals (ScriptedModel, SYSTEM_PROMPT, TOOLS, the CDP client, probes, detectors) stay at their entry point.
+export { Browser, Page, type WaitUntil } from './driver/index.js';
+export { verify, replayOnly, AnthropicModel, DEFAULT_MODEL, criteriaHash, readVerifyFile, applyVerifyFile, type ModelClient, type VerifyOptions, type VerifyRun, type ReplayOnlyResult, type CriterionVerdict, type ReproFile, type ResultFinding, type VerifyFile, type VerifyResult } from './verify/index.js';
 export { runInit, AGENT_SNIPPET, AGENT_MARKER, type InitOptions, type InitResult, type Runner } from './init.js';
 export { startMcpServer } from './mcp/server.js';
 export { createProtocol, type Protocol, type ProtocolOptions } from './mcp/protocol.js';
@@ -23,3 +25,6 @@ export { runDifferential, classify, type DiffOptions, type DiffResult } from './
 export { runRevertCheck, groupFiles, type RevertOptions, type RevertResult } from './revert.js';
 export { techniqueFindings, applyTechniques, isPre, PRE_MARKER, type DiffFile, type RevertFile, type DiffStatus, type RevertStatus } from './techniques.js';
 export { evaluateGate, type GateOptions, type GateResult } from './gate.js';
+export { commitHoldout, renderHoldoutLock, parseHoldoutLock, holdoutProblems, HOLDOUT_LOCK, HOLDOUT_ENV, type HoldoutLock } from './holdout.js';
+export { githubSource, markdownFileSource, jsonExportSource, issueFromExport, type IssueSource } from './issue-sources.js';
+export { readAuditAdvice, parseAuditAdvice, type AuditAdvice, type AuditStance } from './auditor-hook.js';

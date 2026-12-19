@@ -1,4 +1,4 @@
-// Audit gap 10: positional ids shift when a criterion is inserted or removed.
+// Positional ids shift when a criterion is inserted or removed.
 // A criterion may carry a stable id: "- [ ] {#login} A user can sign in" is 142.login.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,7 +116,7 @@ test('MCP: okproof_criteria shows stable tags and okproof_add_criterion reports 
     const call = async (name: string, args: Record<string, unknown>) => (await runTool(tools.find((t) => t.name === name)!, args, { cwd })).content[0].text;
     assert.match(await call('okproof_criteria', { issue: '142' }), /\[okproof:142\.login\] "A user can sign in"/);
     assert.match(await call('okproof_add_criterion', { issue: '142', text: '{#export} Export works' }), /Added criterion 142\.export /);
-    assert.match(await call('okproof_add_criterion', { issue: '142', text: 'Another' }), /Added criterion 142\.5 /);
+    assert.match(await call('okproof_add_criterion', { issue: '142', text: 'Another' }), /Added criterion 142\.another /);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

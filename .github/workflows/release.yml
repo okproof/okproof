@@ -62,19 +62,35 @@ jobs:
           node scripts/stamp-release.mjs
           npm run build
           grep -q "$RELEASE_SHA" dist/src/release-info.js || { echo "::error::the build does not carry the release commit"; exit 1; }
+      # The tests ran on the unstamped tree. Pack the stamped build and run the packed CLI against a temp project
+      # (the same smoke test CI runs, plus the stamped-commit checks), before anything is attested or published.
+      - name: Smoke-test the stamped build
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/pack-smoke.mjs
       - run: npm pack --ignore-scripts
+      # The bill of materials of what users install (SPDX JSON, no new dependency: it is `npm sbom`). It fails the release
+      # if it lists anything besides okproof, which would mean a runtime dependency was added (docs/sbom-and-licences.md).
+      - name: Generate the SBOM
+        run: node scripts/make-sbom.mjs --check
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         id: attest
         with:
           subject-path: okproof-*.tgz
+      # npm trusted publishing (OIDC) needs npm 11.5.1 or newer; the npm that ships with Node 22 is older.
+      - name: Use an npm that supports trusted publishing
+        run: |
+          npm install --global npm@11.5.1
+          npm --version
       # Publish the tarball that was attested above, not a second pack of the same tree, so the attested bytes are
       # exactly the published bytes. --ignore-scripts: the prepublishOnly test run must not execute on the stamped tree.
+      # No npm token is used: npm exchanges this job's OIDC identity (id-token: write) for a short-lived publish
+      # credential, which exists only if this repository and workflow are registered as a trusted publisher for the
+      # package on npmjs.com (docs/maintainer-actions.md). --provenance records the source commit and workflow.
       - name: Publish the attested tarball
         run: |
           version="$(node -p "require('./package.json').version")"
           npm publish "./okproof-$version.tgz" --provenance --access public --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       # Hand the tarball and its attestation bundle to the release-assets job,
       # which is the only job here that may write to the release.
       - name: Collect release assets
@@ -85,6 +101,7 @@ jobs:
           mkdir release-assets
           cp "okproof-$version.tgz" release-assets/
           cp "$BUNDLE_PATH" "release-assets/okproof-$version.intoto.jsonl"
+          cp "okproof-$version.spdx.json" "release-assets/okproof-$version.spdx.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-assets
@@ -111,9 +128,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          files=(release-assets/okproof-*.tgz release-assets/okproof-*.intoto.jsonl)
-          if [ "${#files[@]}" -ne 2 ]; then
-            echo "::error::expected one tarball and one attestation bundle, found ${#files[@]} files"
+          files=(release-assets/okproof-*.tgz release-assets/okproof-*.intoto.jsonl release-assets/okproof-*.spdx.json)
+          if [ "${#files[@]}" -ne 3 ]; then
+            echo "::error::expected one tarball, one attestation bundle and one SBOM, found ${#files[@]} files"
             exit 1
           fi
           gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber

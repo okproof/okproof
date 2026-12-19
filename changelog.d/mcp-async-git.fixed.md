@@ -1,0 +1,1 @@
+- MCP: git and repro commands used by `okproof_verify_findings` and `okproof_status` no longer block the server (async).

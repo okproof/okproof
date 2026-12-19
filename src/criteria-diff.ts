@@ -5,8 +5,8 @@
 // shifts positional ids is therefore judged against the weakened file. This module compares
 // the proof files at the base with the ones now, criterion by criterion, and says which
 // changes weaken the proof. Pure comparison plus a small git reader; no model, no network.
-import { spawnSync } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { assertSafeRef, gitTry } from './git-util.js';
+import { readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { DEFAULT_MIN_LEVEL } from './evidence.js';
 import { parseProof, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
@@ -15,7 +15,7 @@ import { realOrResolved } from './worktree.js';
 
 export type ChangeKind = 'added' | 'removed' | 'edited' | 'level-lowered' | 'level-raised' | 'pre-added' | 'pre-removed' | 'verify-dropped' | 'renumbered' | 'file-removed'
   // Files around the proof files that a pull request must not quietly add or change (docs/adversarial-evidence.md).
-  | 'artifact-committed' | 'quarantine-changed' | 'repro-removed' | 'repro-changed';
+  | 'artifact-committed' | 'quarantine-changed' | 'testers-changed' | 'repro-removed' | 'repro-changed';
 
 export interface CriteriaChange {
   kind: ChangeKind;
@@ -34,7 +34,7 @@ export interface CriteriaChange {
   weakens: boolean;
 }
 
-const WEAKENING = new Set<ChangeKind>(['removed', 'edited', 'level-lowered', 'pre-added', 'verify-dropped', 'renumbered', 'file-removed', 'artifact-committed', 'quarantine-changed', 'repro-removed', 'repro-changed']);
+const WEAKENING = new Set<ChangeKind>(['removed', 'edited', 'level-lowered', 'pre-added', 'verify-dropped', 'renumbered', 'file-removed', 'artifact-committed', 'quarantine-changed', 'testers-changed', 'repro-removed', 'repro-changed']);
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** The level a criterion requires: its own `{E3}`, else the floor the gate is run with (`--min-level`, default E2). */
@@ -131,6 +131,7 @@ export function describeChange(c: CriteriaChange): string {
     case 'file-removed': return `#${c.issue} ${c.id} REMOVED with its proof file: "${t(c.text)}"`;
     case 'artifact-committed': return `${c.file} was ${c.detail}: a pull request must not commit adversarial evidence. Verifier, diff and revert files are produced by CI jobs (and the gate ignores one the job did not produce). Remove the committed file, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves it.`;
     case 'quarantine-changed': return `${c.file} was ${c.detail}: it decides which failing tests the gate may ignore. Revert the change, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves it.`;
+    case 'testers-changed': return `${c.file} was ${c.detail}: it lists the keys whose signatures make a manual test record count as E2. Revert the change, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves it.`;
     case 'repro-removed': return `${c.file} was REMOVED: it is a confirmed refutation of the criterion. Restore it, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves dropping it (fix the bug first).`;
     case 'repro-changed': return `${c.file} was CHANGED: it is a confirmed refutation of the criterion. Restore it, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves the new script.`;
     case 'added': return `#${c.issue} ${c.id} added: "${t(c.text)}"`;
@@ -153,7 +154,7 @@ export function criteriaProblems(changes: CriteriaChange[]): string[] {
 const same = (a: string, b: string): boolean => a.split('\r\n').join('\n') === b.split('\r\n').join('\n');
 /** A side file larger than this is not compared by content: it counts as changed. */
 const MAX_SIDE_FILE_BYTES = 1_000_000;
-const isArtifact = (name: string): boolean => (name.startsWith('verify-') || name.startsWith('diff-') || name.startsWith('revert-')) && name.endsWith('.json');
+const isArtifact = (name: string): boolean => (name.startsWith('verify-') || name.startsWith('diff-') || name.startsWith('revert-') || name.startsWith('redfirst-')) && name.endsWith('.json');
 
 /**
  * verify-/diff-/revert-<n>.json added or changed since the base, quarantine.json changed, and repro/<id>.json removed or
@@ -161,7 +162,6 @@ const isArtifact = (name: string): boolean => (name.startsWith('verify-') || nam
  */
 export async function diffProofSideFiles(root: string, dirRel: string, baseSha: string): Promise<CriteriaChange[]> {
   const prefix = dirRel.split(sep).join('/').replace(/^\.\//, '').replace(/\/$/, '');
-  const at = (rel: string): string => (prefix === '' ? rel : `${prefix}/${rel}`);
   // Both sides come from git objects (the base commit and HEAD), never from the working tree. A file the job wrote during
   // this run (the differential step writes diff-<n>.json before the gate) is not a change the pull request made, and a
   // committed symlink is a blob holding its target's text, so nothing is followed and nothing outside the repository is read.
@@ -179,10 +179,11 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
     if (size === undefined || Number(size) > MAX_SIDE_FILE_BYTES) return undefined; // too big to compare: counts as changed
     return gitOut(root, ['show', `${rev}:${path}`]);
   };
-  const watched = (path: string): 'artifact' | 'quarantine' | 'repro' | undefined => {
+  const watched = (path: string): 'artifact' | 'quarantine' | 'testers' | 'repro' | undefined => {
     const rel = prefix === '' ? path : path.startsWith(`${prefix}/`) ? path.slice(prefix.length + 1) : undefined;
     if (rel === undefined) return undefined;
     if (rel === QUARANTINE_FILE) return 'quarantine';
+    if (rel === 'testers.json') return 'testers';
     if (!rel.includes('/')) return isArtifact(rel) ? 'artifact' : undefined;
     return rel.startsWith('repro/') && !rel.slice(6).includes('/') && rel.endsWith('.json') ? 'repro' : undefined;
   };
@@ -203,6 +204,8 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
     if (what === 'repro') {
       if (inBase && !inHead) push('repro-removed', path, 'removed');
       else if (inBase && inHead) push('repro-changed', path, 'changed');
+    } else if (what === 'testers') {
+      push('testers-changed', path, inBase ? (inHead ? 'changed' : 'removed') : 'added');
     } else if (what === 'quarantine') {
       push('quarantine-changed', path, inBase ? (inHead ? 'changed' : 'removed') : 'added');
     } else if (inHead) {
@@ -215,8 +218,8 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
 // ------------------------------------------------------------------ readers
 
 function gitOut(root: string, args: string[]): string | undefined {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : undefined;
+  const r = gitTry(root, args);
+  return r.ok ? r.out : undefined;
 }
 
 export interface CriteriaBase {
@@ -234,7 +237,7 @@ export function tipNote(ref: string): string {
 
 /** The commit the criteria are compared against: the merge base with HEAD when there is one, else the ref tip (a shallow clone) with a note. */
 export function resolveCriteriaBaseInfo(root: string, ref: string): CriteriaBase {
-  if (ref === '' || ref.startsWith('-') || ref.includes('\0')) throw new Error(`Invalid --base "${ref}".`);
+  assertSafeRef(ref, '--base');
   const sha = gitOut(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])?.trim();
   if (!sha || !/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`Cannot resolve base ref "${ref}". In CI fetch the base branch first.`);
   const head = gitOut(root, ['rev-parse', 'HEAD'])?.trim() ?? '';
@@ -247,7 +250,7 @@ export function resolveCriteriaBase(root: string, ref: string): string {
   return resolveCriteriaBaseInfo(root, ref).sha;
 }
 
-function readBaseProofs(root: string, dirRel: string, baseSha: string): Map<string, ProofFile> {
+export function readBaseProofs(root: string, dirRel: string, baseSha: string): Map<string, ProofFile> {
   const out = new Map<string, ProofFile>();
   const prefix = dirRel.split(sep).join('/').replace(/^\.\//, '').replace(/\/$/, '');
   // -z: git quotes a path with non-ASCII characters otherwise, and then no proof file of that folder would be found.

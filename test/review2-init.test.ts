@@ -1,4 +1,4 @@
-// Independent review, round 2: init prints how to tag a test for the chosen runner.
+// Init prints how to tag a test for the chosen runner.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';

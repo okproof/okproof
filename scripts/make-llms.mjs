@@ -4,7 +4,7 @@
 //
 // Reads README.md, WHY.md and docs/*.md (top level only), in a fixed order, with
 // LF line endings, so the output is deterministic. --check exits 1 when the
-// committed llms-full.txt differs from what would be generated. Fails if the
+// committed llms-full.txt differs from what would be generated. Files in SKIP are left out. Fails if the
 // result would be 300 KB or larger.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,12 +12,15 @@ import { pathToFileURL } from 'node:url';
 
 export const MAX_BYTES = 300 * 1024;
 
+// Project status notes, not usage docs: left out to stay under the size limit.
+export const SKIP = new Set(['docs/open-points-status.md', 'docs/bestpractices-answers.md']);
+
 export function sources(root) {
   const list = ['README.md', 'WHY.md'].filter((f) => existsSync(join(root, f)));
   const docs = join(root, 'docs');
   if (existsSync(docs)) {
     for (const f of readdirSync(docs, { withFileTypes: true })) {
-      if (f.isFile() && f.name.endsWith('.md')) list.push(`docs/${f.name}`);
+      if (f.isFile() && f.name.endsWith('.md') && !SKIP.has(`docs/${f.name}`)) list.push(`docs/${f.name}`);
     }
   }
   return [...list.slice(0, 2), ...list.slice(2).sort()];

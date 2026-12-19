@@ -1,0 +1,3 @@
+- `okproof lint`: a second tag in the same test title (`test('a [okproof:1.1] [okproof:1.2]', ...)`) belongs to that test again and no longer starts a subtest of its own.
+- `okproof gate` no longer stops with ENOENT when the proof folder has no `holdout.lock.json`.
+- TRX results are read when the attributes are camelCase (`testName`, `className`), as Visual Studio writes them.

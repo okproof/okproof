@@ -1,0 +1,1 @@
+- `docs/json-output.md` lists all eight verdicts (`partial` and `wrong-build` were missing); `docs/editor-integration.md` no longer says no editor extension exists; the 0.3.0 and 0.4.0 release dates in CHANGELOG.md and CITATION.cff now match the tags.

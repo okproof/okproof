@@ -7,8 +7,11 @@
 // counts and abort markers lets okproof say "this run looks incomplete" instead.
 //
 // JUnit is read with the same linear tokenizer as junit.ts; CTRF with JSON.parse.
+import { errorMessage } from './errors.js';
 import { readTag, skipDeclaration, MAX_RESULTS_BYTES } from './junit.js';
 import { readResultsFile } from './results-file.js';
+import { streamResultsIfLarge } from './results-stream.js';
+import { convertExtraFormat } from './formats.js';
 
 export interface ResultsMeta {
   format: 'junit' | 'ctrf';
@@ -106,7 +109,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim
 export function inspectCtrf(text: string): ResultsMeta {
   if (text.length > MAX_RESULTS_BYTES) throw new Error(`CTRF results are larger than ${MAX_RESULTS_BYTES / (1024 * 1024)} MB; refusing to parse them.`);
   let doc: unknown;
-  try { doc = JSON.parse(text); } catch (err) { throw new Error(`Not valid CTRF JSON: ${(err as Error).message}`); }
+  try { doc = JSON.parse(text); } catch (err) { throw new Error(`Not valid CTRF JSON: ${errorMessage(err)}`); }
   const results = (doc as { results?: Record<string, unknown> } | null)?.results ?? {};
   const tests = Array.isArray(results.tests) ? results.tests : [];
   const meta: ResultsMeta = { format: 'ctrf', testcases: tests.length, truncated: [] };
@@ -126,6 +129,8 @@ export function inspectCtrf(text: string): ResultsMeta {
 
 /** Same format guess as parseResults: an explicit format, else .json or a leading "{" means CTRF. */
 export function inspectResults(text: string, file: string, format?: string): ResultsMeta {
+  const extra = convertExtraFormat(text, file, format);
+  if (extra) return inspectCtrf(JSON.stringify(extra));
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
   return kind === 'ctrf' ? inspectCtrf(text) : inspectJUnit(text);
 }
@@ -142,6 +147,8 @@ export async function resolveBaseline(value: string | undefined): Promise<number
   if (value === undefined || value.trim() === '') return undefined;
   const v = value.trim();
   if (/^\d{1,9}$/.test(v)) return Number(v);
+  const big = await streamResultsIfLarge(v);
+  if (big) return big.meta.testcases;
   const text = await readResultsFile(v);
   return inspectResults(text, v).testcases;
 }

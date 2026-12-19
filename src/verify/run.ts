@@ -1,6 +1,7 @@
 // Orchestration: for each criterion run the agent, replay its findings with no
 // model, and write the evidence. Only what replays counts as confirmed.
 
+import { safeWriteFile } from '../safe-write.js';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -168,7 +169,6 @@ export async function verifyOne(criterion: Criterion, o: VerifyOptions & { dir: 
       );
     }
     screenshots = [...new Set(rounds.flatMap((r) => r.screenshots))];
-    const fr = rounds[0]!;
     for (const f of agent.findings) {
       let hits = 0;
       for (const round of rounds) {
@@ -196,7 +196,7 @@ export async function verifyOne(criterion: Criterion, o: VerifyOptions & { dir: 
       };
       const path = join(o.dir, 'repro', `${criterion.id}.json`);
       await mkdir(join(o.dir, 'repro'), { recursive: true });
-      await writeFile(path, JSON.stringify(file, null, 2));
+      await safeWriteFile(path, JSON.stringify(file, null, 2));
       repro = slash(path);
       if (o.variants) await attachVariants(path, file, { baseUrl: o.baseUrl, chrome: o.chrome, waitUntil: o.waitUntil, auth });
     }
@@ -261,7 +261,7 @@ export async function verify(o: VerifyOptions): Promise<VerifyRun[]> {
     });
     const file = join(dir, `verify-${proof.issue}.json`);
     const body: VerifyFile = { issue: proof.issue, title: proof.title, baseUrl: sanitizeBaseUrl(o.baseUrl).stored, criteriaHash: criteriaHash(proof), produced: producedStamp(), results };
-    await writeFile(file, JSON.stringify(body, null, 2));
+    await safeWriteFile(file, JSON.stringify(body, null, 2));
     runs.push({ issue: proof.issue, file: slash(file), results });
   }
   return runs;
@@ -361,7 +361,7 @@ export async function replayOnly(o: { dir?: string; issue?: string; baseUrl?: st
       const narrow = narrowFix(reproduced, variants);
       if (narrow) lines.push(narrow);
       const rewritten = JSON.stringify({ ...repro, variants }, null, 2);
-      await writeFile(join(dir, 'repro', name), rewritten);
+      await safeWriteFile(join(dir, 'repro', name), rewritten);
       // The replay result names the file as it is now, so the gate's hash check still matches.
       hashes.set(name, createHash('sha256').update(rewritten).digest('hex'));
       // A narrow fix is still a failure of the class: report it as reproduced.

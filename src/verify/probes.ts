@@ -4,6 +4,7 @@
 // recorded as plain actions, so the existing model-free replay confirms it in a
 // fresh browser exactly as it confirms a model's claim.
 
+import { errorMessage } from '../errors.js';
 import { Browser, type Page, type WaitUntil } from '../driver/index.js';
 import { execute, isAssertion, normalizeUrl, parseSnapshotRefs, type Action, type RefEntry } from './actions.js';
 import type { Violation } from './agent.js';
@@ -385,7 +386,7 @@ export async function runProbe(probe: Probe, o: RunProbeOptions): Promise<ProbeR
     try {
       await probe.run(session);
     } catch (e) {
-      return { ...base, error: (e as Error).message, actions: session.actions };
+      return { ...base, error: errorMessage(e), actions: session.actions };
     }
   } finally {
     await browser.close();

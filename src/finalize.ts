@@ -1,9 +1,9 @@
 // Runner-neutral core: turn test outcomes into ledgers, write them, and
 // publish them. Every adapter (Playwright, JUnit, ...) ends here.
+import { errorMessage } from './errors.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { parseProof } from './proof.js';
 import { buildLedger, renderLedgerMarkdown, type Ledger, type TestOutcome } from './ledger.js';
 import { publishToGitHub } from './github.js';
@@ -70,13 +70,13 @@ export async function finalize(outcomes: TestOutcome[], options: FinalizeOptions
       proof = parseProof(proofText);
     } catch (e) {
       // One malformed proof file must not stop the ledgers for the others; the gate reports it by file.
-      lines.push(`okproof: ${f} skipped: ${(e as Error).message}`);
+      lines.push(`okproof: ${f} skipped: ${errorMessage(e)}`);
       continue;
     }
-    const { evidence: adversarial, ignored } = await readAdversarialDetailed(dir, proof);
+    const { evidence: adversarial, ignored } = await readAdversarialDetailed(dir, proof, { acceptManual: process.env.OKPROOF_ACCEPT_MANUAL === '1' });
     for (const note of ignored) lines.push(`okproof #${proof.issue}: ${note}`);
     const ci = { resultsBound: options.resultsSha256 !== undefined, proofMatchesBase: options.proofMatchesBase === true };
-    let ledger: Ledger = { ...buildLedger(proof, outcomes, { strictAssertions: strict, minLevel: options.minLevel, adversarial, ci, run }), ...(options.resultsSha256 ? { results_sha256: options.resultsSha256 } : {}), proof_sha256: sha256Hex(proofText), run: runIdentity(), ...(options.ledgerExtra ?? {}) };
+    let ledger: Ledger = { ...buildLedger(proof, outcomes, { strictAssertions: strict, minLevel: options.minLevel, requireRedFirst: process.env.OKPROOF_REQUIRE_RED_FIRST === '1', adversarial, ci, run }), ...(options.resultsSha256 ? { results_sha256: options.resultsSha256 } : {}), proof_sha256: sha256Hex(proofText), run: runIdentity(), ...(options.ledgerExtra ?? {}) };
     // A criterion the verifier refuted (and replay confirmed) fails regardless of tests.
     const verified = await readVerifyFile(dir, ledger.issue);
     if (verified && verified.criteriaHash === criteriaHash(proof)) ledger = applyVerifyFile(ledger, verified);

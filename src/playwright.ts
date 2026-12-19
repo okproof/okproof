@@ -3,7 +3,9 @@
 //   reporter: [['list'], ['okproof/playwright', { dir: '.okproof' }]]
 //
 // Typed structurally so okproof needs no dependency on @playwright/test.
-import { isAbsolute, relative, basename } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { safeWriteFile } from './safe-write.js';
+import { dirname, isAbsolute, relative, basename } from 'node:path';
 import { finalize, type FinalizeOptions } from './finalize.js';
 import type { TestOutcome } from './ledger.js';
 
@@ -12,6 +14,8 @@ interface PwTestCase {
   titlePath(): string[];
   id?: string;
   location?: { file?: string };
+  /** `test.info().annotations` / `test('x', { annotation: { type: 'okproof', description: '142.3' } }, ...)`. */
+  annotations?: Array<{ type?: string; description?: string }>;
 }
 
 interface PwStep {
@@ -86,6 +90,25 @@ export function titleWithSuiteTags(title: string, titlePath: string[], file?: st
   return extra.length === 0 ? title : `${title} ${extra.join(' ')}`;
 }
 
+const ANNOTATION_ID = /^[\w-]+\.[a-z0-9-]+$/;
+
+/**
+ * Tags from Playwright annotations of type "okproof": `{ type: 'okproof', description: '142.3' }` (several ids may be
+ * separated by commas or spaces) claims the criterion just like a [okproof:142.3] tag in the title. Ids already in the title are skipped.
+ */
+export function annotationTags(title: string, annotations: unknown): string[] {
+  if (!Array.isArray(annotations)) return [];
+  const out: string[] = [];
+  for (const a of annotations as Array<{ type?: unknown; description?: unknown }>) {
+    if (!a || a.type !== 'okproof' || typeof a.description !== 'string') continue;
+    for (const id of a.description.split(/[\s,]+/)) {
+      const tag = `[okproof:${id}]`;
+      if (ANNOTATION_ID.test(id) && !title.includes(tag) && !out.includes(tag)) out.push(tag);
+    }
+  }
+  return out;
+}
+
 /** A trace path without the runner's absolute directory: relative to the working directory when inside it, else the file name. */
 export function shortEvidencePath(path: string, cwd: string = process.cwd()): string {
   if (!isAbsolute(path)) return path;
@@ -93,20 +116,49 @@ export function shortEvidencePath(path: string, cwd: string = process.cwd()): st
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) ? rel.split('\\').join('/') : basename(path);
 }
 
+/** Reporter options: the finalize options, plus where to write this run's results as CTRF JSON. */
+export interface ReporterOptions extends FinalizeOptions {
+  /**
+   * Write this run's outcomes to a CTRF JSON file that `okproof gate --results` can merge with other files. Default: none,
+   * except under --shard, where it is `okproof-results/shard-<n>-of-<total>.json`. Upload each shard's file as an artifact,
+   * download them into one folder and run `okproof gate --results 'okproof-results/*.json'`.
+   */
+  resultsFile?: string;
+}
+
+/** CTRF JSON for the outcomes, with the assertion counts the reporter knows (JUnit cannot carry them). */
+export function outcomesToCtrf(outcomes: TestOutcome[]): object {
+  const tests = outcomes.map((o) => {
+    const flaky = o.status === 'flaky';
+    const status = o.status === 'passed' || flaky ? 'passed' : o.status === 'skipped' ? 'skipped' : 'failed';
+    return {
+      name: o.title,
+      status,
+      ...(flaky ? { flaky: true } : {}),
+      ...(o.file ? { filePath: o.file } : {}),
+      ...(o.evidence ? { extra: { evidence: o.evidence, ...(o.assertions !== undefined ? { assertions: o.assertions } : {}) } } : o.assertions !== undefined ? { extra: { assertions: o.assertions } } : {}),
+    };
+  });
+  return { results: { tool: { name: 'okproof-playwright' }, summary: { tests: tests.length }, tests } };
+}
+
 export default class OkproofPlaywrightReporter {
-  private readonly options: FinalizeOptions;
+  private readonly options: ReporterOptions;
+  private shardLabel: string | undefined;
   /** Latest result per test; a pass after a retry is recorded as flaky. */
   private readonly results = new Map<string, TestOutcome>();
 
   /** True for a --shard run: this process saw only some of the tests. */
   private sharded = false;
 
-  constructor(options: FinalizeOptions = {}) {
+  constructor(options: ReporterOptions = {}) {
     this.options = options;
   }
 
   onBegin(config?: { shard?: unknown }): void {
     this.sharded = config?.shard !== undefined && config.shard !== null;
+    const s = config?.shard as { current?: unknown; total?: unknown } | null | undefined;
+    if (this.sharded && typeof s?.current === 'number' && typeof s?.total === 'number') this.shardLabel = `${s.current}-of-${s.total}`;
   }
 
   onTestEnd(test: PwTestCase, result: PwTestResult): void {
@@ -116,13 +168,26 @@ export default class OkproofPlaywrightReporter {
     const trace = result.attachments.find((a) => a.name === 'trace' && a.path)?.path;
     const evidence = trace ? shortEvidencePath(trace) : `${status} in ${(result.duration / 1000).toFixed(1)}s`;
     const assertions = countAssertions(result.steps);
-    this.results.set(key, { title: titleWithSuiteTags(test.title, test.titlePath(), test.location?.file), ...(test.location?.file ? { file: test.location.file } : {}), status, evidence, ...(assertions !== undefined ? { assertions } : {}) });
+    const base = titleWithSuiteTags(test.title, test.titlePath(), test.location?.file);
+    const viaAnnotation = annotationTags(base, test.annotations);
+    this.results.set(key, { title: viaAnnotation.length === 0 ? base : `${base} ${viaAnnotation.join(' ')}`, ...(test.location?.file ? { file: test.location.file } : {}), status, evidence, ...(assertions !== undefined ? { assertions } : {}) });
   }
 
   async onEnd(): Promise<void> {
     // A shard sees only some of the tests, so its ledger would mark the others untested and its PR comment
     // would fight the other shards'. Write nothing to GitHub from a shard; gate on the merged results instead.
-    const options: FinalizeOptions = this.sharded ? { ...this.options, github: false } : this.options;
+    const { resultsFile: wanted, ...finalizeOptions } = this.options;
+    const options: FinalizeOptions = this.sharded ? { ...finalizeOptions, github: false } : finalizeOptions;
+    const resultsFile = wanted ?? (this.sharded ? `okproof-results/shard-${this.shardLabel ?? 'x'}.json` : undefined);
+    if (resultsFile !== undefined) {
+      try {
+        await mkdir(dirname(resultsFile), { recursive: true });
+        await safeWriteFile(resultsFile, JSON.stringify(outcomesToCtrf([...this.results.values()])));
+        console.log(`okproof: wrote ${this.results.size} results to ${resultsFile} (merge shard files with okproof gate --results).`);
+      } catch (e) {
+        console.log(`okproof: could not write ${resultsFile}: ${(e as Error).message}`);
+      }
+    }
     const { lines } = await finalize([...this.results.values()], options);
     for (const line of lines) console.log(line);
     if (this.sharded) console.log('okproof: sharded run, so no PR comment was written. Merge the shards\' results and run okproof gate --results on them.');

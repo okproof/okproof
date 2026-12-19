@@ -3,7 +3,8 @@
 // source file (or group of files) we revert it to the base inside a temporary
 // worktree at HEAD, re-run the tests, and record which criteria flip from pass
 // to fail. Zero tokens: no model is involved.
-import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { safeWriteFile } from './safe-write.js';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { parseProof, type ProofFile } from './proof.js';
 import { criteriaHash } from './verify/ledger.js';
@@ -216,7 +217,7 @@ export async function runRevertCheck(opts: RevertOptions): Promise<RevertResult>
       criteria,
     };
     const path = join(dirAbs, `revert-${proof.issue}.json`);
-    await writeFile(path, JSON.stringify({ ...file, produced: producedStamp() }, null, 2) + '\n');
+    await safeWriteFile(path, JSON.stringify({ ...file, produced: producedStamp() }, null, 2) + '\n');
     written.push(file);
     files.push(path);
     say(`#${proof.issue} ${proof.title}`);

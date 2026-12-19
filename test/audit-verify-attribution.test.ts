@@ -1,4 +1,4 @@
-// Audit gap 6: detectors are page-global. A third-party failure, or something
+// Detectors are page-global. A third-party failure, or something
 // that was already broken when the page loaded, must not refute a criterion.
 import test from 'node:test';
 import assert from 'node:assert/strict';

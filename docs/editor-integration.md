@@ -1,18 +1,15 @@
 # Editor integration
 
-okproof does not ship an editor extension. An extension is a separate package with its
-own release cycle, marketplace account and UI code, and okproof keeps zero runtime
-dependencies, so it lives outside this one (deferred, E-13). What an editor needs from
-okproof is already machine-readable, and this page says how to use it.
+A VS Code extension lives in `editors/vscode` in this repository. It is not published to the Marketplace yet (see docs/maintainer-actions.md), so install it from a checkout. It is a separate package with its own dependencies; the okproof npm package keeps zero runtime dependencies. This page says what any editor integration can read from okproof, which is machine-readable already.
 
 ## What to read
 
 | Need | Source | Notes |
 | --- | --- | --- |
 | Criteria and the tag for each | `okproof check` (text) or parse `.okproof/<issue>.md` | A criterion is a `- [ ]` line under `## #<issue> <title>`. A leading `{#id E3 pre}` block holds a stable id, a required level and the `pre` flag. The id is `<issue>.<id>`, or `<issue>.<position>`. |
-| The verdict of each criterion | `.okproof/ledger-<issue>.json` | `entries[]` with `id`, `text`, `verdict` (`met`, `failed`, `unproven`, `untested`, `insufficient`; newer builds add `flaky`), `level`, `required`, `gaps[]` and `tests[]` (`title`, `status`, `evidence`). |
+| The verdict of each criterion | `.okproof/ledger-<issue>.json` | `entries[]` with `id`, `text`, `verdict` (`met`, `failed`, `flaky`, `unproven`, `untested`, `insufficient`, `partial`, `wrong-build`), `level`, `required`, `gaps[]` and `tests[]` (`title`, `status`, `evidence`). |
 | Whether a ledger is current | `proof_sha256` in the ledger against a hash of the proof file | A mismatch is the gate's `STALE` state: show the verdict greyed out. |
-| Which tests claim a criterion, and why it is in its state | `okproof explain <id> --json` | Proposed. It exists on the `feat/research-ingest` branch and is not in a release yet; until it ships, read `tests[]` from the ledger. |
+| Which tests claim a criterion, and why it is in its state | `okproof explain <id> --json` | Released in 0.4.0 (`okproof explain`); you can also read `tests[]` from the ledger. |
 | Where a proof file came from | the `<!-- okproof:issue ... -->` line under its heading | See `src/provenance.ts` and the README section on sync. |
 | Weak or dangling tags | `okproof lint` (text) | No JSON output yet. |
 

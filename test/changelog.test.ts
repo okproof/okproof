@@ -86,3 +86,14 @@ test('--require-added fails a change that adds no fragment, and passes one that 
   const text = await readFile(join(root, 'CHANGELOG.md'), 'utf8');
   assert.ok(text.includes('already released work') && !text.includes('internal tidy-up'));
 });
+
+test('a breaking fragment is accepted and gets its own section', async () => {
+  const root = await repo({ 'x.breaking.md': '- the flag --old is gone; use --new', 'y.deprecated.md': '- --legacy goes in 0.6.0' });
+  assert.equal(run(root, '--check').status, 0);
+  const r = run(root, '--release');
+  assert.equal(r.status, 0, r.stderr);
+  const text = await readFile(join(root, 'CHANGELOG.md'), 'utf8');
+  const unreleased = text.slice(0, text.indexOf('## [0.4.0]'));
+  assert.ok(unreleased.includes('### Breaking') && unreleased.includes('- the flag --old is gone; use --new'));
+  assert.ok(unreleased.includes('### Deprecated') && unreleased.includes('- --legacy goes in 0.6.0'));
+});

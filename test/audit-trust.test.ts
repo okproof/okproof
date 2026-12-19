@@ -1,4 +1,4 @@
-// Audit gaps 1 and 2: the gate must not trust a committed ledger, and a proof
+// The gate must not trust a committed ledger, and a proof
 // file renamed or swapped for another issue must not dodge the drift checks.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
@@ -110,7 +110,7 @@ test('1c: gate without --results still passes a forged ledger, but warns it is n
     await writeFile(join(dir, 'ledger-7.json'), forgedLedger());
     const r = okproof(['gate', dir]);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /ledger is not bound to a test run in this job/);
+    assert.match(r.out, /ledger: it is not bound to a test run in this job/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -143,7 +143,7 @@ test('1d: the docs recommend not committing ledgers', async () => {
   assert.match(doc, /\.okproof\/ledger-\*/);
 });
 
-// ---- gap 2 ----
+// ---- Proof files that change against the base ----
 
 test('2: replacing 142.md with a proof file for another issue fails --require-issues for the linked issue', async () => {
   const hard = '## #142 Hard\n- [ ] Hard thing one\n- [ ] Hard thing two\n';
@@ -195,7 +195,7 @@ test('2: a proof file whose heading names a different issue than its filename fa
 });
 
 test('2: sync --check fails when the proof file heading is another issue than its filename', async () => {
-  const { root, dir } = await project({ '142.md': '## #7 Easy\n- [ ] Trivial\n' });
+  const { root } = await project({ '142.md': '## #7 Easy\n- [ ] Trivial\n' });
   try {
     const body = join(root, 'body.md');
     await writeFile(body, '## Hard\n- [ ] Hard thing one\n');

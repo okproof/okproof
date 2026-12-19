@@ -1,4 +1,4 @@
-// Research finding B-10: only adopt a marked comment written by the token's own identity.
+// Only adopt a marked comment written by the token's own identity.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLedger, parseProof, publishToGitHub, COMMENT_MARKER } from '../src/index.js';
@@ -40,10 +40,10 @@ test('B-10: with GITHUB_TOKEN the github-actions[bot] marker comment is updated,
 test('B-10: with a personal token (GET /user answers) only that user\'s marker comment is adopted', async () => {
   const comments: C[] = [
     { id: 1, body: `${COMMENT_MARKER}\nfake`, user: { login: 'mallory' } },
-    { id: 2, body: `${COMMENT_MARKER}\nmine`, user: { login: 'Rudr19' } },
+    { id: 2, body: `${COMMENT_MARKER}\nmine`, user: { login: 'SomeUser' } },
   ];
   const calls: { url: string; method: string }[] = [];
-  const r = await publishToGitHub([ledger], ENV, api(comments, 'rudr19', calls));
+  const r = await publishToGitHub([ledger], ENV, api(comments, 'someuser', calls));
   assert.equal(r.comment, 'updated');
   assert.equal(calls.find((c) => c.method === 'PATCH')?.url, 'https://api.github.com/repos/a/b/issues/comments/2');
 });

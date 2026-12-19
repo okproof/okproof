@@ -1,4 +1,5 @@
 // `okproof criteria-diff --base <ref>`: what a pull request did to the acceptance criteria.
+import { errorMessage } from './errors.js';
 import { proofDirs, takeValues } from './args.js';
 import { CRITERIA_OVERRIDE_LABEL, describeChange, diffCriteria, proofDirRelative, resolveCriteriaBaseInfo, weakening, type CriteriaChange } from './criteria-diff.js';
 import { DEFAULT_MIN_LEVEL } from './evidence.js';
@@ -38,7 +39,7 @@ export async function runCriteriaDiff(list: string[], minLevel: number = DEFAULT
     }
     return ok ? 0 : 1;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }

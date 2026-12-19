@@ -17,6 +17,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProof, readProofFileSafe } from './proof.js';
 import { criterionKeywords, forms } from './relevance.js';
+import { MODALS, NEGATORS_BY_LANG, unicodeWords } from './lang.js';
 
 export interface BriefRule {
   text: string;
@@ -60,20 +61,11 @@ const MAX_BRIEF = 1024 * 1024;
 
 const NEGATORS = new Set(['not', 'never', 'no', 'cannot', 'without', 'neither', 'nor', 'none', 'nothing']);
 
-const words = (text: string): string[] => {
-  const out: string[] = [];
-  let cur = '';
-  for (const ch of text.toLowerCase().replace(/[’]/g, "'")) {
-    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch === "'") cur += ch;
-    else if (cur) { out.push(cur); cur = ''; }
-  }
-  if (cur) out.push(cur);
-  return out;
-};
+const words = (text: string): string[] => unicodeWords(text);
 
 /** True when the text says no / not / never / n't. */
 export function isNegated(text: string): boolean {
-  return words(text).some((w) => NEGATORS.has(w) || w.endsWith("n't"));
+  return words(text).some((w) => NEGATORS.has(w) || NEGATORS_BY_LANG.has(w) || w.endsWith("n't") || w.startsWith("n'"));
 }
 
 function modalOf(sentence: string): { modal: string; negated: boolean } | undefined {
@@ -92,7 +84,17 @@ function modalOf(sentence: string): { modal: string; negated: boolean } | undefi
             : has('always')
               ? 'always'
               : undefined;
-  return modal ? { modal, negated: isNegated(sentence) } : undefined;
+  if (modal) return { modal, negated: isNegated(sentence) };
+  // German, Spanish and French rule words.
+  for (const lang of ['de', 'es', 'fr'] as const) {
+    const m = MODALS[lang];
+    const hit = (ws: string[]): boolean => ws.some((x) => w.includes(x));
+    const found = hit(m.never) ? 'never' : hit(m.must) ? 'must' : hit(m.shall) ? 'shall' : hit(m.always) ? 'always' : undefined;
+    if (found) return { modal: found, negated: isNegated(sentence) };
+  }
+  // "darf nicht" (de), "no debe" is covered by must; "ne peut pas" (fr), "no puede" (es)
+  if ((has('darf') || has('peut') || has('puede') || has('pueden') || has('peuvent')) && isNegated(sentence)) return { modal: 'cannot', negated: true };
+  return undefined;
 }
 
 function sentences(line: string): string[] {
@@ -137,7 +139,7 @@ export function parseBrief(markdown: string): { rules: BriefRule[]; sentences: B
 
 // ------------------------------------------------------------------ comparison
 
-const ALWAYS_IGNORE = new Set(['never', 'always', 'cannot', 'must', 'shall', 'may', 'not', 'every', 'any', 'only', 'ever']);
+const ALWAYS_IGNORE = new Set(['never', 'always', 'cannot', 'must', 'shall', 'may', 'not', 'every', 'any', 'only', 'ever', ...Object.values(MODALS).flatMap((m) => Object.values(m).flat()), ...NEGATORS_BY_LANG]);
 
 function keysOf(text: string): string[] {
   return criterionKeywords(text).filter((w) => !ALWAYS_IGNORE.has(w));

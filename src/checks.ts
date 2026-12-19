@@ -6,11 +6,12 @@
 // token that cannot write checks (a fork's read-only token, a job without
 // `checks: write`) is not an error: the ledger is already in the job summary, and
 // the result says so in one line.
+import { errorMessage } from './errors.js';
 import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { REPO_PATTERN, renderReport, truncateAtRow, type RunEnv } from './comment.js';
 import { apiBase, type GitHubEnv } from './github.js';
-import { verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
+import { assertNever, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 
 export const CHECK_NAME = 'okproof';
 /** GitHub accepts at most 50 annotations per request. */
@@ -102,8 +103,11 @@ function entryMessage(e: LedgerEntry): string {
       return `${oneLine(e.text)}\n${oneLine(e.reason ?? e.verdict)}`;
     case 'insufficient':
       return `${oneLine(e.text)}\nEvidence E${e.level ?? 0} of the E${e.required ?? 0} the criterion requires. ${e.gaps?.[0] ?? ''}`.trim();
-    default:
+    case 'met':
+    case 'untested':
       return `${oneLine(e.text)}\nNo test claims this criterion. Tag a test with [okproof:${e.id}].`;
+    default:
+      return assertNever(e.verdict);
   }
 }
 
@@ -243,6 +247,6 @@ export async function publishCheck(
     }
     return { status: reuse !== undefined ? 'updated' : 'created', annotations: fresh.length };
   } catch (e) {
-    return skipped(`GitHub request failed (${(e as Error).message})`);
+    return skipped(`GitHub request failed (${errorMessage(e)})`);
   }
 }

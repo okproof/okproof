@@ -116,15 +116,24 @@ repeats this list.
 
 ### Required checks
 
-`main` is protected. A PR can merge only when these pass:
+`main` is protected. A PR can merge only when these pass. The names are the job names the workflows
+report, and the list below is the one [scripts/apply-rulesets.ps1](scripts/apply-rulesets.ps1) puts in the ruleset
+(change both together; a test or a rename that drops a name leaves merges waiting for a check that no longer exists).
 
-| Check | What it does |
-| --- | --- |
-| `CI / test` | Builds and tests on Ubuntu (Node 20 and 22) and Windows (Node 22) |
-| `CodeQL` | Static security analysis |
-| `DCO` | Every commit is signed off |
-| `Dependency review` | No vulnerable or incompatible-license dependencies |
-| `Action self-test` | The GitHub Action proves its own fixture |
+| Check (as GitHub shows it) | Workflow | What it does |
+| --- | --- | --- |
+| `test (ubuntu-latest, 20)`, `test (ubuntu-latest, 22)` | CI | Builds and tests on Ubuntu with Node 20 and 22; also runs the changelog-fragment check, `llms-full.txt` freshness (Node 22 only) and the pack smoke test |
+| `test (windows-latest, 20)`, `test (windows-latest, 22)` | CI | The same on Windows |
+| `test (macos-latest, 22)` | CI | The same on macOS |
+| `launchers` | CI | Builds the Rust, Docker and Python launchers |
+| `Analyze (javascript-typescript)` | CodeQL | Static security analysis |
+| `signoff` | DCO | Every commit has a `Signed-off-by` matching its author or committer |
+| `review` | Dependency review | No vulnerable dependency (moderate or worse) and no denied licence ([docs/sbom-and-licences.md](docs/sbom-and-licences.md)) |
+| `action` | Action self-test | The GitHub Action proves its own fixture |
+
+Not required, but run on every pull request: `cla` (CLA check; it is advisory, because a comment does not re-trigger it),
+Scorecard and the stale-issue job. Maintainers: the live ruleset is the authority; if it differs from this table, the
+table is wrong, so fix it.
 
 If CodeQL reports an alert on your change, fix it in code first. If the code
 does exactly what it is meant to (for example, `sync` writing the issue checklist

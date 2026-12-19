@@ -1,0 +1,1 @@
+- `okproof harden <repro.json>` writes a reviewable Playwright test, tagged to the criterion, from a verifier repro whose bug is fixed (docs/harden.md).

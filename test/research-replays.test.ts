@@ -1,4 +1,4 @@
-// Research findings B-21 / E-18: a committed repro needs a passing replay from this job.
+// A committed repro needs a passing replay from this job.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

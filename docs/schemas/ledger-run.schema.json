@@ -86,6 +86,21 @@
           "reason": {
             "type": "string"
           },
+          "manual": {
+            "type": "object",
+            "description": "The manual tester record a criterion with no tagged test rests on.",
+            "properties": {
+              "tester": { "type": "string" },
+              "date": { "type": "string" },
+              "result": { "enum": ["pass", "fail"] },
+              "signed": { "type": "boolean" },
+              "notes": { "type": "string" }
+            }
+          },
+          "redFirst": {
+            "type": "boolean",
+            "description": "True when a red-first record from this job shows a test for the criterion failed on the base commit and passes on HEAD."
+          },
           "quarantined": {
             "type": "array",
             "items": {

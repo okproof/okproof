@@ -1,4 +1,4 @@
-// Proof-first release, item 2: root-cause variant probes.
+// Root-cause variant probes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';

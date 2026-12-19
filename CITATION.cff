@@ -21,7 +21,7 @@ url: "https://okproof.github.io/okproof/"
 repository-artifact: "https://www.npmjs.com/package/okproof"
 license: Apache-2.0
 version: 0.4.0
-date-released: 2026-11-29
+date-released: 2026-11-30
 keywords:
   - acceptance criteria
   - definition of done

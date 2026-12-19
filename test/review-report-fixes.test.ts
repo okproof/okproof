@@ -1,4 +1,4 @@
-// Fixes from the 30 Nov 2026 external review: lint file discovery and JUnit status precedence.
+// Lint file discovery and JUnit status precedence.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';

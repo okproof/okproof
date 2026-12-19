@@ -107,7 +107,7 @@ test('ledgers built from the fixtures follow the rules: one failing parameter ca
   assert.deepEqual(l4.entries.map((e) => e.verdict), ['met', 'failed', 'failed']);
 });
 
-// The research report listed these as open on 0.2.0 (B-04, B-05, B-06). They are fixed on this
+// These were open on 0.2.0. They are fixed on this
 // release; these one-liners are the evidence.
 test('B-04: a testcase inside an XML comment or CDATA is not a test', () => {
   assert.deepEqual(parseJUnit('<testsuite><!-- <testcase name="x [okproof:1.1]"/> --></testsuite>'), []);
@@ -123,7 +123,7 @@ test('B-06: single-quoted attributes are read', () => {
   assert.equal(parseJUnit("<testcase name='a [okproof:1.1]'/>")[0]!.title, 'a [okproof:1.1]');
 });
 
-// E-16: the fuzz generators in fuzz.test.ts never produced entities, comments or CDATA; this one does.
+// The fuzz generators in fuzz.test.ts never produced entities, comments or CDATA; this one does.
 import fc from 'fast-check';
 
 test('property: JUnit with entities, comments and CDATA never throws, and decoys inside them never count', () => {

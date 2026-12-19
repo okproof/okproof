@@ -1,0 +1,1 @@
+- `--results` reads Allure results (`allure-results/*-result.json`, or the folder itself) and `--format allure` names the format (issue #36).

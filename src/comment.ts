@@ -49,6 +49,26 @@ export function truncateAtRow(body: string, max: number, where = 'the job summar
   return lines.slice(0, keep).join('\n') + '\n' + footerFor(hidden);
 }
 
+/** The reviewer table in the pull request comment is cut to this many characters (the job summary has it whole). */
+export const MAX_REVIEWER_CHARS = 20_000;
+
+/**
+ * The reviewer table as a collapsed section for the PR comment. Cut at a row boundary to `max` characters, with a
+ * note pointing at the job summary; the section is always closed, so the comment stays valid markdown.
+ */
+export function reviewerDetails(table: string, max = MAX_REVIEWER_CHARS): string {
+  const note = '\n_Table truncated to fit the comment; see the job summary for the full reviewer table._';
+  let body = table.trim();
+  if (body.length > max) {
+    const lines = body.split('\n');
+    let used = 0;
+    let keep = 0;
+    while (keep < lines.length && used + lines[keep]!.length + 1 <= max - note.length) used += lines[keep++]!.length + 1;
+    body = lines.slice(0, keep).join('\n') + note;
+  }
+  return `\n<details>\n<summary>Reviewer table</summary>\n\n${body}\n\n</details>\n`;
+}
+
 export interface ReportGroup {
   /** Proof folder, shown as a section heading when there is more than one group. */
   dir?: string;

@@ -1,18 +1,22 @@
 // The merge gate. The proof files are the source of truth: a ledger is only a
 // record of one test run, so the gate re-reads every proof file and checks the
 // ledger against it. It never trusts a ledger's own `proven` field.
-import { access, readdir } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MAX_PROOF_BYTES, parseProof, readJsonFileSafe, readProofFileSafe, type ProofFile } from './proof.js';
-import { parseLedgerText, type Ledger } from './ledger.js';
+import { assertNever, parseLedgerText, type Ledger } from './ledger.js';
 import { criteriaHash, readVerifyFile } from './verify/ledger.js';
 import { techniqueFindings } from './techniques.js';
+import { redFirstFindings } from './red-first-gate.js';
+import { readManualEvidence } from './manual-evidence.js';
 import { staleTagProblems } from './taghash.js';
 import { ledgerBuildProblem, resolveExpectation, verifyUrlProblem, type BuildExpectation } from './build-identity.js';
 import { criteriaProblems, diffCriteria, weakening } from './criteria-diff.js';
 import { tamperCheck, tamperProblems } from './tamper.js';
-import { DEFAULT_MIN_LEVEL, effectiveLevel, requiredLevel, shortfall, type EvidenceLevel } from './evidence.js';
+import { committedLevel } from './committed-cap.js';
+import { DEFAULT_MIN_LEVEL, effectiveLevel, readAdversarial, requiredLevel, shortfall, type EvidenceLevel } from './evidence.js';
 
 export interface GateOptions {
   /** Pass when there is nothing to prove (no folder or no proof files). Default false. */
@@ -29,6 +33,10 @@ export interface GateOptions {
   allowUncovered?: boolean;
   /** Accept criteria with surviving mutants (okproof revert-check --mutate). */
   allowSurvivors?: boolean;
+  /** Policy: accept manual tester records (.okproof/manual-<n>.json) for criteria with no tagged test. */
+  acceptManual?: boolean;
+  /** Policy: every criterion not marked pre needs a red-first record from this job (okproof red-first). */
+  requireRedFirst?: boolean;
   /** Evidence level required of a criterion whose proof line names none. Default E2. */
   minLevel?: EvidenceLevel;
   /** Issues the pull request links: each needs its own proof file, or the gate fails. */
@@ -62,7 +70,6 @@ export interface GateResult {
   notes: string[];
 }
 
-const exists = (p: string) => access(p).then(() => true, () => false);
 
 /** Verifier-file problems for one proof file (stale hash), plus an optional note. */
 /** Names of saved repro scripts for an issue (.okproof/repro/<issue>.*.json), by plain prefix match. */
@@ -79,7 +86,7 @@ async function verifyCheck(dir: string, proof: ProofFile, requireVerify: boolean
   try {
     file = await readVerifyFile(dir, proof.issue);
   } catch (e) {
-    return { problem: `#${proof.issue}: ${(e as Error).message}` };
+    return { problem: `#${proof.issue}: ${errorMessage(e)}` };
   }
   if (file) {
     if (file.criteriaHash !== criteriaHash(proof)) {
@@ -177,6 +184,8 @@ export async function evaluateGate(dir: string, options: GateOptions = {}): Prom
       const n = weakening(changes).length;
       if (n > 0) notes.push(`${n} criteria change${n === 1 ? '' : 's'} that weaken the proof, allowed by a reviewer.`);
     } else extra.push(...criteriaProblems(changes));
+  } else if (options.ledgers) {
+    notes.push('warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.');
   }
   if (options.tamper) {
     const { findings } = tamperCheck(options.tamper.root, options.tamper.baseSha);
@@ -269,7 +278,7 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
       }
       proof = parseProof(r.text);
     } catch (e) {
-      problems.push(`${f}: ${(e as Error).message}`);
+      problems.push(`${f}: ${errorMessage(e)}`);
       continue;
     }
     if (seen.has(proof.issue)) {
@@ -277,6 +286,7 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
       continue;
     }
     seen.add(proof.issue);
+    if (proof.ticked && proof.ticked.length > 0) notes.push(`#${proof.issue}: ${proof.ticked.length} criterion line${proof.ticked.length === 1 ? ' is' : 's are'} ticked by hand ([x]) in ${f}; the tick is ignored. Only a passing tagged test proves a criterion.`);
 
     if (proof.placeholder) {
       problems.push(`#${proof.issue}: ${f} is the placeholder written by okproof init; replace the example criteria with real ones (or run okproof sync --issue ${proof.issue}) and remove {placeholder} from the heading.`);
@@ -338,26 +348,45 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     // The proof file sets the required level, never the ledger. Only a ledger rebuilt in this job
     // from its results can be credited with E4.
     const minLevel = options.minLevel ?? DEFAULT_MIN_LEVEL;
+    // A committed ledger claiming E3 is credited with it only while the adversarial evidence is valid now.
+    const fresh = injected ? undefined : await readAdversarial(dir, proof);
+    const levelOf = (e: { verdict?: string; level?: unknown; id: string }): EvidenceLevel => (injected ? effectiveLevel(e, true) : committedLevel(e, fresh?.get(e.id)));
     const unmet = proof.criteria.filter((c) => {
       const e = entries.get(c.id);
-      if (e?.verdict === 'met' || e?.verdict === 'insufficient') return effectiveLevel(e, injected !== undefined) < requiredLevel(c, minLevel);
+      if (e?.verdict === 'met' || e?.verdict === 'insufficient') return levelOf(e) < requiredLevel(c, minLevel);
       return true;
     });
     if (unmet.length > 0) {
       for (const c of unmet) {
-        const e = entries.get(c.id) as { verdict?: string; weak?: string[]; level?: unknown; gaps?: unknown } | undefined;
-        if (e?.verdict === 'met' || e?.verdict === 'insufficient') {
-          const level = effectiveLevel(e, injected !== undefined);
-          const required = requiredLevel(c, minLevel);
-          problems.push(`#${proof.issue} criterion ${c.id} has E${level} evidence but requires E${required}: ${shortfall(c.id, e, level, required)}. ${c.text}`);
-        } else if (e?.verdict === 'unproven') {
-          problems.push(`#${proof.issue} criterion ${c.id} is UNPROVEN (no assertions): add a real assertion to ${(e.weak ?? []).join(', ') || 'its tagged tests'}. ${c.text}`);
-        } else if (e?.verdict === 'wrong-build') {
-          if (!wrongBuild) problems.push(`#${proof.issue} criterion ${c.id} is wrong-build: tested a different build. ${(e as { reason?: string }).reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
-        } else if (e?.verdict === 'partial') {
-          problems.push(`#${proof.issue} criterion ${c.id} is partial: the test run looks incomplete, so nothing covers it. ${(e as { reason?: string }).reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
-        } else {
-          problems.push(`#${proof.issue} criterion ${c.id} is ${e?.verdict ?? 'untested'}: ${c.text}`);
+        const e = entries.get(c.id);
+        if (e === undefined) {
+          problems.push(`#${proof.issue} criterion ${c.id} is untested: ${c.text}`);
+          continue;
+        }
+        switch (e.verdict) {
+          case 'met':
+          case 'insufficient': {
+            const level = levelOf(e);
+            const required = requiredLevel(c, minLevel);
+            problems.push(`#${proof.issue} criterion ${c.id} has E${level} evidence but requires E${required}: ${shortfall(c.id, e, level, required)}. ${c.text}`);
+            break;
+          }
+          case 'unproven':
+            problems.push(`#${proof.issue} criterion ${c.id} is UNPROVEN (no assertions): add a real assertion to ${(e.weak ?? []).join(', ') || 'its tagged tests'}. ${c.text}`);
+            break;
+          case 'wrong-build':
+            if (!wrongBuild) problems.push(`#${proof.issue} criterion ${c.id} is wrong-build: tested a different build. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
+            break;
+          case 'partial':
+            problems.push(`#${proof.issue} criterion ${c.id} is partial: the test run looks incomplete, so nothing covers it. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
+            break;
+          case 'failed':
+          case 'flaky':
+          case 'untested':
+            problems.push(`#${proof.issue} criterion ${c.id} is ${e.verdict}: ${c.text}`);
+            break;
+          default:
+            assertNever(e.verdict);
         }
       }
     } else {
@@ -365,6 +394,14 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     }
     // Differential and revert-check results, when present, can fail a criterion the tests call met.
     for (const f of await techniqueFindings(dir, proof, options)) problems.push(f.message);
+    if (options.requireRedFirst) for (const f of await redFirstFindings(dir, proof)) problems.push(f.message);
+    {
+      const m = await readManualEvidence(dir, proof);
+      if (options.acceptManual) {
+        problems.push(...m.problems);
+        for (const n of m.notes) notes.push(`#${proof.issue}: ${n}`);
+      } else if (m.present) notes.push(`#${proof.issue}: manual-${proof.issue}.json was ignored: manual evidence is not accepted here. Pass --accept-manual (or set OKPROOF_ACCEPT_MANUAL=1) to count it.`);
+    }
     problems.push(...staleTagProblems(proof, ledger));
   }
 

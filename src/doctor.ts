@@ -3,6 +3,7 @@
 // are the real control (docs/trust.md). doctor looks at the working tree and, with
 // a repository name, reads branch protection through the GitHub API (GET only; a
 // token is optional and is never printed or written anywhere).
+import { errorMessage } from './errors.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { apiBase } from './github.js';
@@ -173,6 +174,38 @@ function withBlock(lines: string[], usesLine: number): string[] {
 const keyOf = (line: string): string => line.slice(0, line.indexOf(':')).trim();
 const valueOf = (line: string): string => line.slice(line.indexOf(':') + 1).trim().replace(/^['"]|['"]$/g, '');
 
+/** The text of the `pull_request:` trigger block (its lines up to the next key at the same or lower indent), or undefined when the workflow has none. */
+function pullRequestTrigger(lines: string[]): string | undefined {
+  const indent = (x: string): number => x.length - x.trimStart().length;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)pull_request(?:_target)?\s*:(.*)$/.exec(lines[i]!);
+    if (!m) continue;
+    const base = m[1]!.length;
+    const block = [m[2]!];
+    for (let j = i + 1; j < lines.length; j++) {
+      const l = lines[j]!;
+      if (l.trim() === '' || l.trim().startsWith('#')) continue;
+      if (indent(l) <= base) break;
+      block.push(l);
+    }
+    return block.join('\n');
+  }
+  return undefined;
+}
+
+/** Warnings for a workflow that uses the Action but cannot publish a check run or read the criteria-change label override. */
+export function workflowCapabilityChecks(name: string, text: string): DoctorCheck[] {
+  const out: DoctorCheck[] = [];
+  if (/^\s*checks\s*:\s*write\b/m.test(text)) out.push({ level: 'pass', id: 'workflow-checks', message: `${name}: has checks: write, so the Action can publish a check run.` });
+  else out.push({ level: 'warn', id: 'workflow-checks', message: `${name}: no "checks: write" permission, so the Action falls back to the job summary instead of a check run. Add "checks: write" under the job's permissions.` });
+  const trigger = pullRequestTrigger(text.split(/\r?\n/));
+  if (trigger !== undefined) {
+    if (/\blabeled\b/.test(trigger) && /\bunlabeled\b/.test(trigger)) out.push({ level: 'pass', id: 'workflow-labeled', message: `${name}: runs on labeled and unlabeled, so the okproof-criteria-change label override takes effect at once.` });
+    else out.push({ level: 'warn', id: 'workflow-labeled', message: `${name}: the pull_request trigger does not list labeled and unlabeled, so the okproof-criteria-change label override is ignored until the next push. Use "types: [opened, synchronize, reopened, labeled, unlabeled]".` });
+  }
+  return out;
+}
+
 async function checkWorkflows(cwd: string, out: DoctorCheck[]): Promise<void> {
   let names: string[] = [];
   try {
@@ -186,11 +219,16 @@ async function checkWorkflows(cwd: string, out: DoctorCheck[]): Promise<void> {
     if (text === undefined) continue;
     const lines = text.split(/\r?\n/);
     const differential = /differential/i.test(text);
+    let capsDone = false;
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i]!.trim().replace(/^-\s+/, '');
       const usesAction = t.startsWith('uses:') && /okproof@|okproof\/okproof/.test(t);
       if (usesAction) {
         found = true;
+        if (!capsDone) {
+          capsDone = true;
+          out.push(...workflowCapabilityChecks(n, text));
+        }
         const w = withBlock(lines, i);
         const results = w.find((l) => keyOf(l) === 'results');
         const committed = w.find((l) => keyOf(l) === 'allow-committed-ledgers');
@@ -203,8 +241,14 @@ async function checkWorkflows(cwd: string, out: DoctorCheck[]): Promise<void> {
         found = true;
         if (/--results\b/.test(t)) out.push({ level: 'pass', id: 'workflow', message: `${n}: okproof gate runs with --results.` });
         else out.push({ level: 'fail', id: 'workflow', message: `${n}: okproof gate runs without --results; it would trust committed ledgers.` });
+        if (!/--base/.test(t) && !/OKPROOF_REQUIRE_BASE/.test(text)) out.push({ level: 'warn', id: 'base', message: `${n}: okproof gate runs without --base, so weakened criteria and changed tests are not detected. Add --base origin/<branch> and set OKPROOF_REQUIRE_BASE=1 (or --require-base) to fail a run that has no base.` });
       }
     }
+    // The criteria and test guards compare with the merge base. A depth-1 checkout has none, so the guards fall back to the base tip and can report changes made on the base branch.
+    const guardsOn = !/criteria-guard:\s*['"]?false/.test(text);
+    const depthText = /fetch-depth:\s*['"]?(\d+)/.exec(text);
+    const shallow = depthText ? depthText[1] === '1' : /\bokproof\s+gate\b[^\n]*--base\b/.test(text);
+    if (guardsOn && shallow && /okproof/.test(text)) out.push({ level: 'warn', id: 'shallow-guards', message: `${n}: the checkout is depth 1 (fetch-depth: 1 or the default) while the criteria guard compares with the base branch. Use fetch-depth: 0, or the Action, which deepens the history itself; otherwise the guard may report changes made on the base branch as this pull request's.` });
     if (differential && found) {
       const depth = /fetch-depth:\s*['"]?(\d+)/.exec(text);
       if (depth && (depth[1] === '0' || Number(depth[1]) > 1)) out.push({ level: 'pass', id: 'fetch-depth', message: `${n}: differential checks have history to compare (fetch-depth ${depth[1]}).` });
@@ -307,7 +351,7 @@ async function checkGitHub(opts: DoctorOptions, out: DoctorCheck[]): Promise<voi
     }
     branch = r.body.default_branch;
   } catch (e) {
-    out.push({ level: 'warn', id: 'github', message: `Could not reach GitHub (${(e as Error).message}); branch protection was not checked.` });
+    out.push({ level: 'warn', id: 'github', message: `Could not reach GitHub (${errorMessage(e)}); branch protection was not checked.` });
     return;
   }
   if (!/^[\w./-]+$/.test(branch)) {
@@ -322,7 +366,7 @@ async function checkGitHub(opts: DoctorOptions, out: DoctorCheck[]): Promise<voi
     const bp = await a.get(`/repos/${repo}/branches/${enc}/protection`);
     sources.push(fromProtection(bp.status, bp.body));
   } catch (e) {
-    out.push({ level: 'warn', id: 'github', message: `Could not read branch protection (${(e as Error).message}).` });
+    out.push({ level: 'warn', id: 'github', message: `Could not read branch protection (${errorMessage(e)}).` });
     return;
   }
   const readable = sources.filter((s) => s.readable);

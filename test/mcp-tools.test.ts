@@ -120,14 +120,14 @@ test('okproof_add_criterion creates the file, then appends', async () => {
 
   const first = await call(cwd, 'okproof_add_criterion', { issue: '7', text: 'Users can log in', title: 'Login' });
   assert.equal(first.isError, false);
-  assert.match(first.text, /7\.1/);
-  assert.match(first.text, /\[okproof:7\.1\]/);
+  assert.match(first.text, /7\.users-can-log-in/);
+  assert.match(first.text, /\[okproof:7\.users-can-log-in\]/);
 
   const second = await call(cwd, 'okproof_add_criterion', { issue: '7', text: 'Bad password is rejected' });
-  assert.match(second.text, /\[okproof:7\.2\]/);
+  assert.match(second.text, /\[okproof:7\.bad-password-rejected\]/);
 
   const file = await readFile(join(cwd, '.okproof', '7.md'), 'utf8');
-  assert.equal(file, '## #7 Login\n\n- [ ] Users can log in\n- [ ] Bad password is rejected\n');
+  assert.equal(file, '## #7 Login\n\n- [ ] {#users-can-log-in} Users can log in\n- [ ] {#bad-password-rejected} Bad password is rejected\n');
   assert.equal((await call(cwd, 'okproof_add_criterion', { issue: '7', text: 'two\nlines' })).isError, true);
   await rm(cwd, { recursive: true, force: true });
 });

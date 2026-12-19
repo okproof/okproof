@@ -1,4 +1,4 @@
-// Proof-first release, items 1 and 6: partial and wrong-build verdicts, and the Decision header.
+// Partial and wrong-build verdicts, and the Decision header.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

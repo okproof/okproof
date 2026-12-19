@@ -1,4 +1,4 @@
-// Research finding E-17 and B-09: dry run, read-only, N-of-M confirmation, concurrency, --check-links.
+// Dry run, read-only, N-of-M confirmation, concurrency, --check-links.
 import { cleanEnv } from './helpers/clean-env.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Proof-first release, item 4: okproof verify-findings.
+// okproof verify-findings.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,10 +1,12 @@
 // The one place test outcomes are shaped before a ledger is built, shared by
 // `okproof ingest` and `okproof gate --results` so both always see the same
 // evidence: tag scope, lint findings, flaky quarantine.
+import { applyMapping, readMapping } from './mapping.js';
 import { lintOutcomes, type LintResult } from './lint.js';
 import type { TestOutcome } from './ledger.js';
 import { applyQuarantine, quarantineLines, readQuarantine } from './quarantine.js';
 import { applyTagScope, type TagScope } from './tag-scope.js';
+import { inheritParentTags, nestedTagLines } from './subtests.js';
 import type { LintRequest } from './trust.js';
 
 export interface PrepareOptions {
@@ -27,7 +29,12 @@ export interface Prepared {
 }
 
 export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Promise<Prepared> {
-  let outcomes = applyTagScope(raw, o.tagScope ?? 'test');
+  const mapped = applyMapping(raw, await readMapping(o.dir));
+  for (const line of mapped.lines) o.report?.(line);
+  let outcomes = applyTagScope(mapped.outcomes, o.tagScope ?? 'test');
+  // A tag on a parent test does not reach its subtests; say which ones, or hand the tag down with --tag-scope suite.
+  for (const line of nestedTagLines(outcomes, o.tagScope ?? 'test')) o.report?.(line);
+  if (o.tagScope === 'suite') outcomes = inheritParentTags(outcomes);
   let lint: LintResult | undefined;
   let lintOk = true;
   if (o.lint) {
@@ -41,7 +48,7 @@ export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Pr
   const state = await readQuarantine(o.dir, o.now);
   const applied = o.allowQuarantined === true ? applyQuarantine(outcomes, state) : { outcomes, honoured: [] };
   if (state.active.length + state.expired.length + state.problems.length > 0) {
-    const lines = quarantineLines(state, applied.honoured);
+    const lines = quarantineLines(state, applied.honoured, o.allowQuarantined === true);
     if (o.allowQuarantined !== true && state.active.length > 0) lines.push(`okproof: ${state.active.length} quarantine entr${state.active.length === 1 ? 'y is' : 'ies are'} active but --allow-quarantined is not set, so flaky tests still block.`);
     for (const line of lines) o.report?.(line);
   }

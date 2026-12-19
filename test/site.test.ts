@@ -191,3 +191,15 @@ test('the README hero block (raw HTML for GitHub) never appears as text on the d
   assert.ok(!cleaned.includes('<picture>') && !cleaned.includes('<p align'), 'the whole block, including its links, is dropped');
   assert.ok(cleaned.trimStart().startsWith('# okproof'), 'the heading is what is left at the top');
 });
+
+test('site: every page has a skip link, a main target and a content security policy', () => {
+  const out = tmp();
+  build(repo, out);
+  for (const p of html(out)) {
+    const t = read(out, p);
+    assert.match(t, /class="skip-link" href="#main"/, `${p} skip link`);
+    assert.match(t, /<main id="main"/, `${p} main target`);
+    assert.match(t, /http-equiv="Content-Security-Policy"/, `${p} CSP`);
+  }
+  assert.match(readFileSync(join(repo, 'site', 'style.css'), 'utf8'), /:focus-visible/);
+});

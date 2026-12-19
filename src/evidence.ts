@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { TestOutcome } from './ledger.js';
 import type { ProofFile } from './proof.js';
 import { criteriaHash, readVerifyFile } from './verify/ledger.js';
+import { readManualEvidence, SIGNED_LEVEL, UNSIGNED_LEVEL, type ManualEvidence } from './manual-evidence.js';
 
 export type EvidenceLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -69,6 +70,10 @@ export interface Adversarial {
   byChange?: boolean;
   /** The verifier ran but did not conclude: the outcome (max-steps, budget, ...). */
   inconclusive?: string;
+  /** `.okproof/redfirst-<n>.json` says a test failed on the base commit and passes on HEAD (okproof red-first). */
+  redFirst?: boolean;
+  /** The manual tester record that counts for it (only read under `acceptManual`; see manual-evidence.ts). */
+  manual?: ManualEvidence;
 }
 
 const BY_CHANGE = new Set(['proven-by-change', 'covered']);
@@ -126,9 +131,11 @@ export interface AdversarialOptions {
    * `false`: not in CI, whatever the environment says. In CI a file counts only when `produced` carries these exact values.
    */
   ci?: { runId: string; runAttempt: string } | false;
+  /** Policy: read .okproof/manual-<n>.json (OKPROOF_ACCEPT_MANUAL / gate --accept-manual). */
+  acceptManual?: boolean;
 }
 
-function currentCi(options: AdversarialOptions): { runId: string; runAttempt: string } | undefined {
+export function currentCi(options: AdversarialOptions): { runId: string; runAttempt: string } | undefined {
   if (options.ci === false) return undefined;
   if (options.ci) return options.ci;
   if (process.env.GITHUB_ACTIONS !== 'true') return undefined;
@@ -136,7 +143,7 @@ function currentCi(options: AdversarialOptions): { runId: string; runAttempt: st
 }
 
 /** Why a file supplies no evidence, or undefined when it is bound to this proof file (and, in CI, to this job). */
-function bindingProblem(name: string, parsed: unknown, hash: string, ci: { runId: string; runAttempt: string } | undefined): string | undefined {
+export function bindingProblem(name: string, parsed: unknown, hash: string, ci: { runId: string; runAttempt: string } | undefined): string | undefined {
   const o = parsed !== null && typeof parsed === 'object' ? (parsed as { criteriaHash?: unknown; produced?: unknown }) : {};
   if (typeof o.criteriaHash !== 'string') return `${name} ignored: it has no criteriaHash, so it is not tied to this proof file. Produce it with okproof, do not write it by hand.`;
   if (o.criteriaHash !== hash) return `${name} ignored: its criteriaHash does not match the proof file (stale or forged). Re-run the command that writes it.`;
@@ -199,7 +206,39 @@ export async function readAdversarialDetailed(dir: string, proof: ProofFile, opt
     }
     for (const [id, status] of changeEntries(parsed)) if (BY_CHANGE.has(status)) entry(id).byChange = true;
   }
+  if (options.acceptManual) {
+    const m = await readManualEvidence(dir, proof);
+    for (const [id, e] of m.evidence) entry(id).manual = e;
+    ignored.push(...m.notes);
+  }
+  const rf = await readRedFirst(dir, proof, options);
+  if (rf.ignored) ignored.push(rf.ignored);
+  for (const id of rf.proven) {
+    // Failing on the base and passing on HEAD is the strongest form of "proven by the change".
+    entry(id).redFirst = true;
+    entry(id).byChange = true;
+  }
   return { evidence: map, ignored };
+}
+
+/** The criterion ids a usable red-first record proves, and why a record was ignored (if one exists and was). */
+export async function readRedFirst(dir: string, proof: ProofFile, options: AdversarialOptions = {}): Promise<{ proven: Set<string>; ignored?: string; present: boolean }> {
+  const name = `redfirst-${proof.issue}.json`;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readFile(join(dir, name), 'utf8'));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { proven: new Set(), present: false };
+    return { proven: new Set(), present: true, ignored: `${name} ignored: it is not valid JSON. Re-run okproof red-first.` };
+  }
+  const why = bindingProblem(name, parsed, criteriaHash(proof), currentCi(options));
+  if (why) return { proven: new Set(), present: true, ignored: why };
+  const proven = new Set<string>();
+  const list = (parsed as { criteria?: unknown }).criteria;
+  for (const r of Array.isArray(list) ? list : []) {
+    if (r !== null && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' && (r as { status?: unknown }).status === 'red-first') proven.add((r as { id: string }).id);
+  }
+  return { proven, present: true };
 }
 
 /** The evidence only; see readAdversarialDetailed for why a file was ignored. */
@@ -226,6 +265,8 @@ export interface EvidenceInput {
   weak: string[];
   adversarial?: Adversarial;
   ci?: CiContext;
+  /** Policy: E4 also needs a red-first record for this criterion (false for a criterion marked pre). */
+  requireRedFirst?: boolean;
 }
 
 export interface EvidenceGrade {
@@ -244,6 +285,8 @@ function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): strin
     if (i.tests.length === 0) return `add a test whose title carries [okproof:${i.id}] and make it pass`;
     return `make a tagged test pass (${list(notPassed.map((t) => `${t.title}: ${t.status}`))}); a failing test contradicts the criterion`;
   }
+  if (i.adversarial?.manual && k === 2) return `sign the manual record with a key listed in .okproof/testers.json (okproof manual add --sign-key <private key>), or add a tagged test for ${i.id}`;
+  if (i.adversarial?.manual && k >= 3) return `manual evidence is capped at E${SIGNED_LEVEL}; add a tagged automated test for ${i.id}`;
   if (k === 2) {
     const parts: string[] = [];
     if (notPassed.length > 0) parts.push(`every tagged test must pass cleanly, not fail, flake or skip: ${list(notPassed.map((t) => t.title))}`);
@@ -259,6 +302,7 @@ function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): strin
     if (i.adversarial?.inconclusive) return `the verifier ended inconclusive (${i.adversarial.inconclusive}); re-run okproof verify with a larger --max-steps or --budget-tokens until it holds, or add .okproof/diff-${n}.json or revert-${n}.json marking it proven-by-change`;
     return `survive adversarial verification: run okproof verify until it holds for ${i.id}, or add .okproof/diff-${n}.json or revert-${n}.json marking it proven-by-change or covered`;
   }
+  if (i.requireRedFirst && !i.adversarial?.redFirst) return `prove it red-first: run okproof red-first --base <ref> --test "<command>" --results <file> in the CI job, so a test for ${i.id} is seen failing on the base commit and passing on HEAD`;
   if (!i.ci?.resultsBound) return 'produce it in CI: run okproof gate --results <file> --proof-matches-base in the CI job (the GitHub Action does)';
   return 'the .okproof/ folder differs from the base branch; E4 needs it unchanged in the pull request, so land the proof and verifier files first';
 }
@@ -272,12 +316,20 @@ export function genericGap(k: number, id: string): string {
 /** Grades one criterion. Pure. */
 export function gradeEvidence(i: EvidenceInput): EvidenceGrade {
   const passed = i.tests.filter((t) => t.status === 'passed');
+  // A criterion with no tagged test can rest on a manual tester record: E2 when its signature verified, E1 when unsigned, never more.
+  const manual = i.tests.length === 0 && i.adversarial?.manual?.result === 'pass' ? i.adversarial.manual : undefined;
+  if (manual) {
+    const m = (manual.signed ? SIGNED_LEVEL : UNSIGNED_LEVEL) as EvidenceLevel;
+    const mg: string[] = [];
+    for (let k = m + 1; k <= MAX_LEVEL; k++) mg.push(gapFor(k as 1 | 2 | 3 | 4, i, m));
+    return { level: m, gaps: mg };
+  }
   let level: EvidenceLevel = 0;
   if (i.base !== 'failed' && passed.length > 0) level = 1;
   const real = passed.filter((t) => !i.weak.includes(t.title) && t.unrelatedTo?.includes(i.id) !== true);
   if (level >= 1 && i.base === 'met' && real.length > 0) level = 2;
   if (level >= 2 && (i.adversarial?.verified || i.adversarial?.byChange)) level = 3;
-  if (level >= 3 && i.ci?.resultsBound && i.ci.proofMatchesBase) level = 4;
+  if (level >= 3 && i.ci?.resultsBound && i.ci.proofMatchesBase && (!i.requireRedFirst || i.adversarial?.redFirst === true)) level = 4;
   const gaps: string[] = [];
   for (let k = level + 1; k <= MAX_LEVEL; k++) gaps.push(gapFor(k as 1 | 2 | 3 | 4, i, level));
   return { level, gaps };

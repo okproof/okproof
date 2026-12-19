@@ -313,13 +313,16 @@ test('gate takes the requirement from the proof file, not from the ledger', asyn
   const proof = parseProof(LEDGER_PROOF);
   const ledger = buildLedger(proof, [PASS('7.1'), PASS('7.once'), PASS('7.low')], { adversarial: new Map([['7.once', { verified: true }]]) });
   const dir = await gateDir(LEDGER_PROOF, ledger);
-  assert.equal((await evaluateGate(dir)).ok, true);
+  // A committed ledger claiming E3 without a valid verify/diff/revert file is credited with E2 only.
+  const capped = await evaluateGate(dir);
+  assert.equal(capped.ok, false);
+  assert.match(capped.problems.join(' '), /7.once has E2 evidence but requires E3/);
   // The proof file now asks for E4 on one criterion; the ledger's own "required" says E3.
   const harder = LEDGER_PROOF.replace('{#once E3}', '{#once E4}');
   await writeFile(join(dir, '7.md'), harder);
   const r = await evaluateGate(dir);
   assert.equal(r.ok, false);
-  assert.match(r.problems[0]!, /7\.once has E3 evidence but requires E4: produce it in CI/);
+  assert.match(r.problems[0]!, /7.once has E2 evidence but requires E4/);
   // Lying in the ledger does not help.
   const forged = JSON.parse(await readFile(join(dir, 'ledger-7.json'), 'utf8')) as Ledger;
   forged.entries[1]!.required = 0;
@@ -356,10 +359,10 @@ test('only a ledger rebuilt in this job can be credited with E4', async () => {
   const ledger = buildLedger(proof, [PASS('7.1')], { adversarial: new Map([['7.1', { verified: true }]]), ci: { resultsBound: true, proofMatchesBase: true } });
   assert.equal(ledger.entries[0]!.level, 4);
   const dir = await gateDir(proofText, ledger);
-  // Read from disk, as a committed ledger: capped at E3.
+  // Read from disk, as a committed ledger: capped below E4, and at E2 while no valid verify/diff/revert file backs its E3.
   const committed = await evaluateGate(dir);
   assert.equal(committed.ok, false);
-  assert.match(committed.problems[0]!, /has E3 evidence but requires E4: produce it in CI/);
+  assert.match(committed.problems[0]!, /has E2 evidence but requires E4/);
   // Injected, as `gate --results` does: trusted.
   assert.equal((await evaluateGate(dir, { ledgers: [ledger] })).ok, true);
 });
@@ -457,10 +460,10 @@ test('lint marks a test it calls unrelated, and only for that criterion', async 
   await writeFile(join(root, '.okproof', '1.md'), '## #1 Demo\n- [ ] Upload a file\n- [ ] Download a file\n');
   await writeFile(
     join(root, 'a.test.ts'),
-    `test('upload a file [okproof:1.1]', async () => {\n  assert.equal(await upload('a file'), 'a file');\n});\ntest('download a file [okproof:1.2]', async () => {\n  assert.equal(compute(), 42);\n});\n`,
+    `test('upload a file [okproof:1.1]', async () => {\n  assert.equal(await upload('a file'), 'a file');\n});\ntest('checks the total [okproof:1.2]', async () => {\n  assert.equal(compute(), 42);\n});\n`,
   );
   const l = await lintOutcomes(
-    [{ title: 'upload a file [okproof:1.1]', status: 'passed' }, { title: 'download a file [okproof:1.2]', status: 'passed' }],
+    [{ title: 'upload a file [okproof:1.1]', status: 'passed' }, { title: 'checks the total [okproof:1.2]', status: 'passed' }],
     { dir: root, proofDir: join(root, '.okproof') },
   );
   assert.equal(l.outcomes[0]!.unrelatedTo, undefined);

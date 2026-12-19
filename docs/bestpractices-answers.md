@@ -1,8 +1,7 @@
 # OpenSSF Best Practices (passing level): draft answers
 
 Draft answers for the questionnaire at <https://www.bestpractices.dev>, derived from this repository at
-okproof 0.3.0. **The maintainer must register the project, review every answer and submit it.** Nothing
-here has been submitted. Criterion identifiers are from memory of the "passing" level; the form is the
+okproof 0.4.0. The project is registered (id 17307, <https://www.bestpractices.dev/projects/17307>); **the maintainer must review every answer and keep the live form in step with this file.** The form is the record, not this file. Criterion identifiers are from memory of the "passing" level; the form is the
 authority, so match by the question text if an identifier differs.
 
 Legend: **Met** (the repository shows it), **N/A** (explain), **Maintainer** (needs a decision, a setting or
@@ -67,7 +66,7 @@ about review or multiple people, the answer says so rather than claiming more.
 | test | Met | `npm test` runs the project's own automated suite (`test/*.test.ts`, via `scripts/test.mjs`), including property-based tests (fast-check, dev dependency only). |
 | test_invocation | Met | `npm test`, documented in CONTRIBUTING.md "Development setup". |
 | test_most | Maintainer | The suite covers the CLI, parsers, ledger, gate, lint, driver, probes and the demo. **Maintainer:** this criterion is about branch or statement coverage of most of the code; attest only if you are comfortable (no coverage tool is configured). |
-| test_continuous_integration | Met | `.github/workflows/ci.yml` runs the tests on Ubuntu (Node 20 and 22) and Windows (Node 22) for every pull request and push to main. |
+| test_continuous_integration | Met | `.github/workflows/ci.yml` runs the tests on Ubuntu and Windows (Node 20 and 22) and on macOS (Node 22) for every pull request and push to main. |
 | test_policy | Met | CONTRIBUTING.md: "A test for every behaviour change" and the acceptance checklist. |
 | tests_are_added | Met | Recent changes add tests alongside code (see `git log`). **Maintainer:** spot-check the last few pull requests before answering. |
 | tests_documented_added | Met | CONTRIBUTING.md and `.github/pull_request_template.md` ask for a test. |
@@ -80,7 +79,7 @@ about review or multiple people, the answer says so rather than claiming more.
 | Criterion | Answer | Evidence |
 | --- | --- | --- |
 | know_secure_design | Maintainer | The design principles (least privilege, minimal attack surface through zero runtime dependencies, linear-time parsing with no `RegExp` built from input, read-only workflow permissions, `persist-credentials: false` on the release checkout, pinned action SHAs) are in CONTRIBUTING.md and the workflows. The criterion asks you to attest that at least one primary developer knows secure design; that is your statement to make. |
-| know_common_errors | Maintainer | Same: attest. Supporting material: AUDIT.md and AUDIT-0.1.0.md, CodeQL, the ReDoS tests (`test/redos.test.ts`), the path-containment checks. |
+| know_common_errors | Maintainer | Same: attest. Supporting material: docs/security-audit-2026-12.md, CodeQL, the ReDoS tests (`test/redos.test.ts`), the path-containment checks. |
 | crypto_published | N/A | okproof implements no cryptography of its own; it uses Node's built-in `node:crypto` for SHA-256 hashes. |
 | crypto_call, crypto_floss, crypto_keylength, crypto_working, crypto_weaknesses, crypto_pfs, crypto_password_storage, crypto_random | N/A | No cryptographic functionality beyond hashing, no password storage, no key exchange, no random secrets. |
 | delivery_mitm | Met | Releases are delivered through npm over HTTPS and GitHub over HTTPS; npm packages carry a provenance attestation (RELEASING.md, `publishConfig.provenance`). |
@@ -97,7 +96,7 @@ about review or multiple people, the answer says so rather than claiming more.
 | static_analysis_common_vulnerabilities | Met | CodeQL's default security queries. |
 | static_analysis_fixed | Met | Alerts are triaged per CONTRIBUTING.md. **Maintainer:** check the Security tab has no open medium-or-higher alerts. |
 | static_analysis_often | Met | Every pull request, push to main, and a weekly schedule. |
-| dynamic_analysis | Suggested | Not claimed. The test suite includes fuzz-style and property-based tests (`test/fuzz.test.ts`, `test/redos.test.ts`) but no dedicated dynamic-analysis tool. |
+| dynamic_analysis | Suggested | Not claimed as a tool. The suite includes fuzz-style and property-based tests (`test/fuzz.test.ts`, `test/redos.test.ts`) and live-browser tests, but no dedicated dynamic-analysis tool. Answer "Unmet" or leave it blank rather than "Met"; it is only suggested. |
 | dynamic_analysis_unsafe | N/A | The code is TypeScript (memory-safe); no C or C++ of its own. |
 
 ## Supply chain and signing evidence (not criteria at passing level, useful in the form)
@@ -108,10 +107,44 @@ about review or multiple people, the answer says so rather than claiming more.
 - Zero runtime dependencies (package.json).
 - Commits require a DCO sign-off, checked by `.github/workflows/dco.yml`.
 
-## Maintainer to-do before submitting
+## Criteria still open on the live form
+
+These were unanswered when this file was last refreshed. SECURITY.md now states the reporting process (private reporting, response and fix-time targets), so `vulnerability_report_process`, `vulnerability_report_private` and `vulnerability_report_response` can cite it. `vulnerabilities_fixed_60_days`, `vulnerabilities_critical_fixed` and `no_leaked_credentials` need the maintainer to confirm the Security tab and Dependabot alerts are clean. Also update the project and homepage URLs on the form to okproof/okproof. See [maintainer-actions.md](maintainer-actions.md).
+
+## Ready to paste: the four unfilled Passing fields
+
+Text for the form at <https://www.bestpractices.dev/projects/17307>. Choose the status shown, paste the justification, and **before you do, check that each statement is still true** (the checks are in the last line of each block). URLs are for the main branch.
+
+**vulnerability_report_process** (Met)
+
+> The project publishes how to report a vulnerability in SECURITY.md: private reports through GitHub's "Report a vulnerability" form, an acknowledgement within 3 working days, a status update within 10, fix-time targets by severity, a 90-day disclosure window and credit in the advisory. https://github.com/okproof/okproof/blob/main/SECURITY.md
+
+Check: SECURITY.md exists on main and has those sections.
+
+**vulnerability_report_private** (Met)
+
+> Reports are private: SECURITY.md directs reporters to GitHub private vulnerability reporting (Security, Report a vulnerability), and asks them not to open a public issue. The issue template chooser links to the same form. https://github.com/okproof/okproof/security/advisories/new
+
+Check: Settings, Code security, "Private vulnerability reporting" is enabled (the link returns the form while signed in to a different account).
+
+**vulnerabilities_critical_fixed** (Met)
+
+> No critical vulnerability has been reported or is known to be open. The policy is to fix a critical or high severity issue within 14 days of confirmation (SECURITY.md, "Fix-time targets"). Dependabot alerts and CodeQL code-scanning alerts are visible on the Security tab, which currently shows no open critical alert. https://github.com/okproof/okproof/security
+
+Check: Security tab shows zero open Critical alerts (Dependabot, code scanning); if one is open, answer Unmet and fix it first.
+
+**no_leaked_credentials** (Met)
+
+> The repository holds no private credentials. GitHub secret scanning and push protection are enabled; the release workflow uses npm trusted publishing (short-lived OIDC credential), so no long-lived registry token is stored. Contribution rules forbid tokens in code, tests or logs (CONTRIBUTING.md). https://github.com/okproof/okproof/blob/main/RELEASING.md
+
+Check: Settings, Code security shows secret scanning and push protection enabled, and the `NPM_TOKEN` secret is deleted (docs/maintainer-actions.md, item 1). Until trusted publishing is registered, say "the release token lives in the protected npm environment" instead.
+
+Also on the form: set the project and homepage URLs to okproof/okproof, and answer `vulnerabilities_fixed_60_days` (Met when the Security tab shows no medium-or-higher alert older than 60 days) and `dynamic_analysis` as described above.
+
+## Maintainer to-do
 
 1. Register the project at <https://www.bestpractices.dev> with the GitHub login that owns the repository, and note the numeric project id.
 2. Walk the form with this file open and change anything that is not true for you today.
 3. Check the real state behind each "Maintainer" row: recent issue responses, open code-scanning and Dependabot alerts, any CVEs.
-4. Once the badge shows at least "passing", uncomment the commented badge line in README.md and replace `NNNN` with the project id.
+4. The badge line in README.md already points at project 17307; check it shows "passing" once the open criteria below are answered.
 5. Do not claim the silver or gold level yet: they need, among other things, two unassociated significant contributors and independent review, which the project does not have (see [maintainers.md](maintainers.md)).

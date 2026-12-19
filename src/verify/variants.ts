@@ -14,6 +14,7 @@
 // is conservative: a variant that changes what the assertion looks for (empty input
 // against an assertion that expects the typed text) is `not-comparable`, never a pass.
 // Results are saved in the repro file as `variants: [{name, result}]`.
+import { errorMessage } from '../errors.js';
 import { writeFile } from 'node:fs/promises';
 import { Browser, type WaitUntil } from '../driver/index.js';
 import { newBrowserContext } from '../driver/contexts.js';
@@ -144,7 +145,7 @@ export async function runVariants(repro: Repro, o: RunVariantsOptions): Promise<
         else if (r.abortedAt !== undefined) out.push({ name: s.name, result: 'error', note: `step ${r.abortedAt + 1} could not run: ${r.abortReason ?? ''}` });
         else out.push({ name: s.name, result: 'passes' });
       } catch (e) {
-        out.push({ name: s.name, result: 'error', note: (e as Error).message });
+        out.push({ name: s.name, result: 'error', note: errorMessage(e) });
       } finally {
         await ctx.dispose();
       }

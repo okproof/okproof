@@ -6,15 +6,20 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isIgnored, patternMatches, repoFromRemote, runDoctor } from '../src/doctor.js';
+import { workflowCapabilityChecks, isIgnored, patternMatches, repoFromRemote, runDoctor } from '../src/doctor.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
 const WORKFLOW = `name: okproof
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 jobs:
   prove:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
       - uses: okproof/okproof@v0
@@ -129,6 +134,7 @@ test('doctor: the workflow must pass results and, with differential, fetch histo
     assert.deepEqual(level(await runDoctor({ cwd: diffShallow }), 'fetch-depth'), ['fail']);
     assert.deepEqual(level(await runDoctor({ cwd: diffDeep }), 'fetch-depth'), ['pass']);
     assert.deepEqual(level(await runDoctor({ cwd: noResults }), 'fetch-depth'), []);
+    assert.equal(level(await runDoctor({ cwd: cliGate }), 'base').length, 1, 'a gate run without --base gets the base hint');
   } finally {
     for (const d of [noResults, committedOk, none, cliGate, cliNoResults, diffShallow, diffDeep]) await rm(d, { recursive: true, force: true });
   }
@@ -211,7 +217,7 @@ test('doctor: patterns behave like CODEOWNERS and .gitignore', () => {
 });
 
 test('doctor: repoFromRemote drops credentials and rejects other hosts', () => {
-  assert.equal(repoFromRemote('https://rudr19@github.com/okproof/okproof.git\n'), 'okproof/okproof');
+  assert.equal(repoFromRemote('https://someuser@github.com/okproof/okproof.git\n'), 'okproof/okproof');
   assert.equal(repoFromRemote('https://github.com/o/r'), 'o/r');
   assert.equal(repoFromRemote('git@github.com:o/r.git'), 'o/r');
   assert.equal(repoFromRemote('https://example.com/o/r.git'), undefined);
@@ -233,5 +239,28 @@ test('okproof doctor --no-network runs offline and exits 1 on a failure', async 
   } finally {
     await rm(bad, { recursive: true, force: true });
     await rm(good, { recursive: true, force: true });
+  }
+});
+
+test('doctor: warns about a workflow without checks: write and without labeled/unlabeled triggers (#41)', () => {
+  const bad = WORKFLOW.replace('      checks: write\n', '').replace('types: [opened, synchronize, reopened, labeled, unlabeled]', 'types: [opened, synchronize]');
+  const w = workflowCapabilityChecks('okproof.yml', bad);
+  assert.deepEqual(w.map((c) => [c.id, c.level]), [['workflow-checks', 'warn'], ['workflow-labeled', 'warn']]);
+  assert.match(w[0]!.message, /checks: write/);
+  assert.match(w[1]!.message, /labeled, unlabeled\]/);
+  const bare = workflowCapabilityChecks('x.yml', WORKFLOW.replace(/    types:.*\n/, ''));
+  assert.equal(bare.find((c) => c.id === 'workflow-labeled')!.level, 'warn');
+  const good = workflowCapabilityChecks('okproof.yml', WORKFLOW);
+  assert.deepEqual(good.map((c) => c.level), ['pass', 'pass']);
+});
+
+test('doctor: runDoctor surfaces the workflow capability warnings and stays quiet for a good workflow', async () => {
+  const cwd = await repo({ ...GOOD, '.github/workflows/okproof.yml': WORKFLOW.replace('      checks: write\n', '') });
+  try {
+    const r = await runDoctor({ cwd });
+    assert.deepEqual(level(r, 'workflow-checks'), ['warn']);
+    assert.deepEqual(level(r, 'workflow-labeled'), ['pass']);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 });

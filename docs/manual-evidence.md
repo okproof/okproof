@@ -1,0 +1,72 @@
+# Manual tester evidence
+
+Some criteria cannot be automated ("the printed invoice looks right"). A named person tests them and leaves a record
+that okproof can bind to the criterion, the criteria text, the commit and the person.
+
+```sh
+npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
+  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+npx okproof manual check
+npx okproof gate --results junit.xml --accept-manual
+```
+
+## The record
+
+`.okproof/manual-<issue>.json`:
+
+```json
+{ "schemaVersion": 1, "issue": "142", "criteriaHash": "<sha256 of the proof file's criteria>",
+  "records": [ { "criterion": "142.look", "tester": "alice@example.com", "date": "2026-12-01",
+                 "build": "<commit sha>", "result": "pass", "notes": "...", "expires": "2027-03-01",
+                 "sha256": "<digest>", "signature": "-----BEGIN SSH SIGNATURE-----..." } ] }
+```
+
+- `sha256` is computed over the criteria hash, criterion, tester, date, build, result, notes and expiry. Edit any field
+  and the record no longer matches: the gate fails and names the record. `okproof manual add` writes the digest for you.
+- `criteriaHash` binds the file to the proof file. Reword a criterion and the file counts for nothing (with a note);
+  test again and re-record.
+- `build` is the commit tested. When the commit under test is known (`--expect-commit`, `OKPROOF_EXPECT_COMMIT`, which
+  the Action sets) a record for another commit is ignored.
+- `expires` (optional) ends the record's life. After that day it is ignored.
+- The tester is an id or an email (letters, digits, `. _ @ + -`).
+- The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## Signatures
+
+A signature is an SSH signature over the digest (`ssh-keygen -Y sign`, namespace `okproof-manual`), checked with the
+platform's own `ssh-keygen -Y verify`, so okproof adds no dependency. The keys that may sign are listed in
+`.okproof/testers.json`, which a CODEOWNERS rule should protect (a pull request that changes it fails `criteria-diff` and
+the gate unless a reviewer adds the override label):
+
+```json
+{ "testers": [ { "name": "alice@example.com", "publicKey": "ssh-ed25519 AAAA... alice" } ] }
+```
+
+Create a key with `ssh-keygen -t ed25519 -f okproof_ed25519` and sign with `--sign-key <private key file>` (an
+unencrypted key file).
+
+GnuPG signatures are not supported; only SSH.
+
+## What a record is worth
+
+| Record | Evidence level |
+| --- | --- |
+| Signature verified against `testers.json` | E2 |
+| No signature, or one that cannot be checked (no `ssh-keygen`, tester not listed, no `testers.json`) | E1 |
+| A signature that is checked and does not verify | refused, and the gate fails |
+| `result: fail` | the criterion is failed |
+
+Nothing manual reaches E3 or E4, so a manual criterion can never satisfy `{E3}`. With the default minimum of E2, an
+unsigned record leaves the criterion below its level (`insufficient`) unless its proof line says `{E1}`. A record is
+read only for a criterion with no tagged test; a criterion that has tests is judged by them. The ledger entry carries
+`manual: { tester, date, result, signed, notes }`, so reports show which criteria rest on a person.
+
+## Policy
+
+Records are ignored unless the policy accepts them: `okproof gate --accept-manual`, or `OKPROOF_ACCEPT_MANUAL=1` (the
+MCP tools read it too). Without it the gate adds a note that `manual-<issue>.json` was ignored.
+
+## Not covered
+
+A tester who signs without testing. The record only moves the claim from an agent to a named person, and a signature
+proves who, not what they did.

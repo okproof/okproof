@@ -1,5 +1,6 @@
 // okproof explain <id>: which tests claim a criterion, what each one did, and why
 // the criterion is in the state it is in.
+import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
@@ -138,7 +139,7 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
         try {
           ledgers = await ledgersFromResults(dir, results, { format: opts.format, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel, tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, report: (l) => quiet.push(l) });
         } catch (e) {
-          return { ok: false, error: `Could not read test results: ${(e as Error).message}` };
+          return { ok: false, error: `Could not read test results: ${errorMessage(e)}` };
         }
         entry = ledgers.find((l) => l.issue === proof.issue)?.entries.find((e) => e.id === id);
         source = 'results';
@@ -178,7 +179,7 @@ export async function runExplain(list: string[], opts: ExplainOptions = {}): Pro
     dirs = proofDirs(d.values, rest[1]);
     if (id === undefined) throw new Error('Name the criterion: okproof explain <issue>.<n> (for example okproof explain 142.3).');
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
   const json = opts.json === true || list.includes('--json');

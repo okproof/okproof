@@ -3,22 +3,27 @@
 // (no regular expression is ever built from the pattern: lint's globMatch does
 // the matching), every file is read with the size cap, and the outcomes are
 // merged with one dedupe rule that can only make a verdict worse, never better.
+import { toPosix } from './git-util.js';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
+import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
 import { parseJUnit } from './junit.js';
 import type { TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
 import { readResultsFile } from './results-file.js';
+import { streamResultsIfLarge } from './results-stream.js';
 
 export const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
-  if (format !== undefined && format !== 'junit' && format !== 'ctrf') throw new Error(`Unknown --format "${format}". Use junit or ctrf.`);
+  if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest or allure.`);
+  const extra = convertExtraFormat(text, file, format);
+  if (extra) return parseCTRF(extra);
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
   return kind === 'ctrf' ? parseCTRF(text) : parseJUnit(text);
 }
@@ -51,6 +56,10 @@ export interface RunIdentity {
   run_id?: string;
   /** Same as timestamp. */
   at: string;
+  /** The workflow file that ran (owner/repo/.github/workflows/x.yml, from GITHUB_WORKFLOW_REF). `attestation verify` pins the signer to it. */
+  workflow?: string;
+  /** The git ref the run was on (GITHUB_REF). `attestation verify` pins the source ref to it. */
+  ref?: string;
 }
 
 export interface LoadedResults {
@@ -65,7 +74,7 @@ export interface LoadedResults {
 }
 
 const hasGlob = (s: string): boolean => s.includes('*') || s.includes('?');
-const slashes = (s: string): string => s.split(sep).join('/').replace(/\\/g, '/');
+const slashes = toPosix;
 
 /** Splits `--results` values: one per line, so a glob or path with spaces survives. Empty lines are dropped. */
 export function splitResultsSpec(values: string[]): string[] {
@@ -108,7 +117,7 @@ async function expandGlob(spec: string, cwd: string): Promise<string[]> {
 }
 
 /**
- * Turns `--results` values into a sorted list of distinct files. A value with
+ * Turns `--results` values into a sorted list of distinct files. A folder stands for the *-result.json files in it (Allure). A value with
  * `*` or `?` is a glob matched from its first non-glob directory; any other
  * value is a file that must exist. A glob that matches nothing is an error, so
  * a typo can never turn into "no results".
@@ -121,7 +130,14 @@ export async function expandResults(specs: string[], cwd: string = process.cwd()
       if (hits.length === 0) throw new Error(`No file matches --results "${spec}". Quote the glob so your shell does not expand it, and check the path.`);
       for (const h of hits) files.add(resolve(h));
     } else {
-      files.add(resolve(cwd, spec));
+      const one = resolve(cwd, spec);
+      // An Allure results folder: every *-result.json in it (not its subfolders) is one test.
+      const entries = await readdir(one, { withFileTypes: true }).catch(() => undefined);
+      if (entries) {
+        const results = entries.filter((e) => e.isFile() && e.name.endsWith('-result.json')).map((e) => join(one, e.name));
+        if (results.length === 0) throw new Error(`--results "${spec}" is a folder with no *-result.json files (Allure results).`);
+        for (const r of results) files.add(r);
+      } else files.add(one);
     }
     if (files.size > MAX_RESULT_FILES) throw new Error(`--results matches more than ${MAX_RESULT_FILES} files.`);
   }
@@ -183,6 +199,17 @@ export async function loadResults(specs: string[], opts: { format?: string; cwd?
   const warnings: string[] = [];
   let total = 0;
   for (const p of paths) {
+    // Above the in-memory cap, JUnit and CTRF are read as a stream (results-stream.ts); other formats keep the size error below.
+    const big = await streamResultsIfLarge(p, opts.format);
+    if (big) {
+      const rel = slashes(relative(cwd, p));
+      if (big.playwrightJUnit) warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
+      warnings.push(`okproof: ${rel} is ${Math.round(big.bytes / (1024 * 1024))} MB; it was read as a stream.`);
+      parts.push(big.outcomes);
+      metas.push(big.meta);
+      files.push({ path: rel, sha256: big.sha256 });
+      continue;
+    }
     const text = await readResultsFile(p);
     if (looksLikePlaywrightJUnit(text)) {
       warnings.push(`okproof: ${slashes(relative(cwd, p))} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
@@ -217,11 +244,15 @@ export function runIdentity(env: NodeJS.ProcessEnv = process.env, now: Date = ne
     }
   }
   const timestamp = now.toISOString();
+  const workflow = clean(env.GITHUB_WORKFLOW_REF?.split('@')[0], /^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$/);
+  const ref = clean(env.GITHUB_REF, /^refs\/[A-Za-z0-9._/-]{1,200}$/);
   return {
     ...(runId ? { id: attempt ? `${runId}.${attempt}` : runId, run_id: runId } : {}),
     ...(sha ? { sha: sha.toLowerCase(), commit: sha.toLowerCase() } : {}),
     timestamp,
     at: timestamp,
+    ...(workflow ? { workflow } : {}),
+    ...(ref ? { ref } : {}),
   };
 }
 

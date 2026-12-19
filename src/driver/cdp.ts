@@ -1,3 +1,6 @@
+import { errorMessage } from '../errors.js';
+import type { Readable, Writable } from 'node:stream';
+import { PipeSocket } from './pipe.js';
 // Minimal Chrome DevTools Protocol client over Node's built-in WebSocket.
 // Flat sessions: every message carries an optional sessionId.
 
@@ -51,6 +54,11 @@ export class Cdp {
     return c;
   }
 
+  /** Talks to a browser started with --remote-debugging-pipe: `write` is the child's fd 3, `read` its fd 4. */
+  static fromPipe(write: Writable, read: Readable, opts: { callTimeoutMs?: number } = {}): Cdp {
+    return Cdp.fromWebSocket(new PipeSocket(write, read) as unknown as WebSocket, opts);
+  }
+
   static connect(wsUrl: string, timeoutMs = 10000): Promise<Cdp> {
     const WS = (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
     if (!WS) {
@@ -94,7 +102,7 @@ export class Cdp {
         this.ws.send(JSON.stringify(msg));
       } catch (e) {
         this.pending.delete(id);
-        reject(new CdpError(`${method}: ${(e as Error).message}`));
+        reject(new CdpError(`${method}: ${errorMessage(e)}`));
       }
     });
   }

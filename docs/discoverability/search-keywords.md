@@ -8,10 +8,10 @@ game ranking.
 | Phrase | Intent | Target | Where it is answered |
 | --- | --- | --- | --- |
 | acceptance criteria per pull request | check a PR against its issue | Home, README intro | "okproof checks a pull request against the acceptance criteria in its issue" |
-| definition of done CI gate | enforce done in CI | Home, [Reference: GitHub Action](https://okproof.github.io/okproof/reference.html#github-action) | merge gate that fails until every criterion is met |
+| definition of done CI gate | enforce done in CI | Home, [Reference: GitHub Action](https://okproof.github.io/okproof/github-action.html) | merge gate that fails until every criterion is met |
 | verify AI agent pull requests | trust agent-written code | Home, [Why](https://okproof.github.io/okproof/why.html) | "an auditor that tries to disprove done" |
 | coding agent says it's done but tests missing | catch false completion | [Why](https://okproof.github.io/okproof/why.html), README "See it in action" | the 5/5 versus 3 met example |
-| trace acceptance criteria to tests | traceability | [Reference: write a proof file](https://okproof.github.io/okproof/reference.html#1-write-a-proof-file) | `[okproof:<id>]` tags in test titles |
+| trace acceptance criteria to tests | traceability | [Reference: write a proof file](https://okproof.github.io/okproof/proof-files-and-gate.html#1-write-a-proof-file) | `[okproof:<id>]` tags in test titles |
 | requirements traceability matrix from CI | traceability report | Reference: build the ledger | the ledger table and JSON |
 | fail CI if acceptance criteria not tested | gate | Reference: GitHub Action | `gate` input, check fails |
 | junit xml acceptance criteria | runner-agnostic | Reference: Works with | table of runners and reporter flags |

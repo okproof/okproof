@@ -9,8 +9,10 @@ import { join, resolve, relative, sep } from 'node:path';
 import { claimedCriteria, parseProof, readProofFileSafe, readRegularFileCapped } from './proof.js';
 import { staleSourceTags, staleTagMessage, type StaleTag } from './taghash.js';
 import type { TestOutcome } from './ledger.js';
-import { bodyWords, criterionKeywords, missingKeywords, stripTags, topWords } from './relevance.js';
+import { bodyWords, criterionKeywords, detectLang, missingKeywords, splitWords, stripTags, topWords } from './relevance.js';
 import { judge, type WeakDetail } from './weak-signals.js';
+import { pytestMarkersAsTags } from './pytest-marker.js';
+import { OTHER_TEST_NAME, analyzeOther, otherLangOf } from './lint-langs.js';
 
 export interface LintOptions {
   /** Project root: where test files are searched and where ".okproof" lives. Default ".". */
@@ -100,7 +102,7 @@ const MAX_LIT_CHARS = 2000;
 const MAX_PY_BLOCK_LINES = 2000;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git']);
-const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'py', 'go', 'java', 'kt', 'cs']);
+const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'py', 'go', 'java', 'kt', 'cs', 'rb', 'php', 'rs']);
 /** Languages whose tests are methods in classes, with braces for bodies. */
 const CLIKE_EXT = new Set(['java', 'kt', 'cs']);
 /** JavaScript and TypeScript extensions of a file under a `__tests__` folder (Jest treats every file there as a test). */
@@ -317,7 +319,7 @@ interface FileFindings {
   tags: { id: string; hash?: string; line: number; title: string }[];
 }
 
-const TAG_AT = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#([0-9a-f]{4}))?\]/y;
+const TAG_AT = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#([0-9a-f]{8}|[0-9a-f]{4}))?\]/y;
 
 function lineAt(src: string, idx: number, cache: { pos: number; line: number; nl: number }): number {
   // Tags arrive in ascending order; each newline is found once (amortised linear).
@@ -476,13 +478,18 @@ const hasWord = (text: string, word: string): boolean => text.split(/[^A-Za-z0-9
 
 const SUITE_CALLS = ['describe(', 'describe.', 'suite(', 'context('];
 
-/** True when the tag sits in the title of a describe/suite/context call (JS and TS). */
-function suiteCallBefore(src: string, idx: number): boolean {
+/** Calls that start a test nested in another test: node:test `t.test(`, `t.it(`, Playwright `test.step(`. */
+const NESTED_CALLS = ['.test(', '.it(', '.step(', 'test(', 'it('];
+
+/** True when the tag sits in the title of a describe/suite/context call (JS and TS), or of one of `calls`. */
+function suiteCallBefore(src: string, idx: number, calls: string[] = SUITE_CALLS, after = -1): boolean {
   const lineStart = src.lastIndexOf('\n', idx - 1) + 1;
   const prefix = src.slice(Math.max(lineStart, idx - PREFIX_WINDOW), idx);
-  return SUITE_CALLS.some((c) => {
+  return calls.some((c) => {
     const at = prefix.lastIndexOf(c);
-    return at !== -1 && (at === 0 || !isIdentChar(prefix[at - 1]) || prefix[at - 1] === '.');
+    // `after`: the call must start after this offset, so a second tag in the title of the test just seen is not a new call.
+    // A tag earlier in the same call's title means this tag belongs to that call, not to one nested in it.
+    return at !== -1 && idx - prefix.length + at > after && (at === 0 || !isIdentChar(prefix[at - 1]) || prefix[at - 1] === '.') && !prefix.includes('[okproof:', at);
   });
 }
 
@@ -493,6 +500,9 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
   const pyTestAtDef = new Map<number, FoundTest>();
   let lastEnd = -1;
   let lastTest: FoundTest | undefined;
+  let lastTestAt = -1;
+  let subEnd = -1;
+  let sub: FoundTest | undefined;
   let pos = 0;
   while (out.tags.length < MAX_TAGS_PER_FILE) {
     const idx = src.indexOf('[okproof:', pos);
@@ -528,6 +538,23 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
       continue;
     }
 
+    // A subtest (t.test('... [okproof:1.2]')) inside a test is its own test with its own claims, not part of the parent's.
+    if (!python && !clike && idx < subEnd && sub) {
+      if (!sub.ids.includes(id)) sub.ids.push(id);
+      continue;
+    }
+    if (!python && !clike && idx < lastEnd && lastTest && !lastTest.suite && suiteCallBefore(src, idx, NESTED_CALLS, lastTestAt)) {
+      const window = src.slice(Math.max(0, idx - PREFIX_WINDOW), idx);
+      const nlInWindow = window.lastIndexOf('\n');
+      const from = idx - window.length + (nlInWindow === -1 ? 0 : nlInWindow + 1);
+      const scan = scanBraces(src, from, idx);
+      subEnd = scan.end;
+      const own = scan.lits.find((l) => l.includes('[okproof:'));
+      sub = { line, title: lineText(src, idx), ids: [id], ...judge(scan.code), name: own === undefined ? '' : stripTags(own), words: bodyWords(scan.code, scan.lits.filter((l) => !l.includes('[okproof:'))) };
+      if (sub.name === '') sub.name = stripTags(sub.title);
+      out.tests.push(sub);
+      continue;
+    }
     if (idx < lastEnd && lastTest) {
       if (!lastTest.ids.includes(id)) lastTest.ids.push(id);
       if (lastTest.suite) lastTest.inner = (lastTest.inner ?? 0) + 1;
@@ -541,6 +568,7 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
       }
       lastEnd = cs.end;
       const display = nameAround(src, idx);
+      lastTestAt = idx;
       lastTest = {
         line,
         title: lineText(src, idx),
@@ -560,6 +588,7 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
     const scan = scanBraces(src, from, idx);
     lastEnd = scan.end;
     const own = scan.lits.find((l) => l.includes('[okproof:'));
+    lastTestAt = idx;
     lastTest = {
       line,
       title: lineText(src, idx),
@@ -706,7 +735,7 @@ async function walk(base: string, root: string, filter: ((rel: string) => boolea
       } else if (e.isFile()) {
         const rel = relative(root, full).split(sep).join('/');
         const ext = e.name.slice(e.name.lastIndexOf('.') + 1);
-        if (!SOURCE_EXT.has(ext) || !(TEST_NAME.test(rel) || inDunderTests(rel))) continue;
+        if (!SOURCE_EXT.has(ext) || !(TEST_NAME.test(rel) || OTHER_TEST_NAME.test(rel) || inDunderTests(rel))) continue;
         if (filter && !filter(rel)) continue;
         if (files.length >= MAX_FILES) {
           truncated = true;
@@ -808,7 +837,8 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
       continue;
     }
     scanned++;
-    const found = analyzeSource(src, f.endsWith('.py'), CLIKE_EXT.has(f.slice(f.lastIndexOf('.') + 1)));
+    const other = otherLangOf(f);
+    const found = other ? analyzeOther(src, other) : analyzeSource(f.endsWith('.py') ? pytestMarkersAsTags(src) : src, f.endsWith('.py'), CLIKE_EXT.has(f.slice(f.lastIndexOf('.') + 1)));
     for (const t of found.tests) {
       if (t.weak) weak.push({ file: rel, line: t.line, ids: t.ids, title: t.title, reason: t.trivial ? 'trivial' : 'none', name: t.name, ...(t.detail ? { detail: t.detail } : {}) });
       else asserting.push({ file: rel, line: t.line, ids: t.ids, title: t.title, name: t.name });
@@ -821,7 +851,10 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
         if (text === undefined) continue;
         const keys = criterionKeywords(text);
         if (keys.length === 0) continue; // nothing to compare: all stopwords
-        if (missingKeywords(keys, t.words).length === keys.length) {
+        // The test title counts too: it often holds the criterion's words while the body only calls helpers.
+        const titleWords = new Set(splitWords(stripTags(t.title), [], 400));
+        const words = titleWords.size === 0 ? t.words : new Set([...t.words, ...titleWords]);
+        if (missingKeywords(keys, words, detectLang(text)).length === keys.length) {
           unrelated.push({ file: rel, line: t.line, id, test: t.name, criterion: text, missing: topWords(keys) });
         }
       }
@@ -939,7 +972,7 @@ export function applyLintToOutcomes(
       // that is evidence enough not to punish runners (node:test, vitest, jest) that report no counts.
       if (o.assertions === undefined && strongHit) {
         upgraded.push(o.title);
-        return { ...o, assertions: 1 };
+        return { ...o, assertions: 1, assertionsFrom: 'lint' as const };
       }
       return o;
     }
@@ -982,7 +1015,6 @@ export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcome
   // Remember which criteria lint thinks a test is unrelated to: such a test cannot reach evidence level E2 for them.
   const marked = applied.outcomes.map((o) => {
     const ids = claimedCriteria(o.title);
-    const title = norm(o.title);
     const to = ids.filter((id) => lint.unrelated.some((u) => u.id === id && sameFile(u.file, o.file) && matchTestName(u.test, o.title) !== undefined));
     return to.length > 0 ? { ...o, unrelatedTo: to } : o;
   });

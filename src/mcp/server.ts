@@ -1,13 +1,13 @@
 // Wires the protocol to a pair of streams (stdin/stdout for `okproof mcp`).
 // stdout carries protocol messages only; everything else goes to stderr.
-import { readFileSync } from 'node:fs';
+import { errorMessage } from '../errors.js';
+import { packageVersion as releaseVersion } from '../release-info.js';
 import type { Readable, Writable } from 'node:stream';
 import { createProtocol } from './protocol.js';
 
 function packageVersion(): string {
   try {
-    const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version?: string };
-    return pkg.version ?? '0.0.0';
+    return releaseVersion();
   } catch {
     return '0.0.0';
   }
@@ -29,7 +29,7 @@ export function createQueue(max: number, log: (message: string) => void): { subm
       pending++;
       chain = chain
         .then(task)
-        .catch((e) => log(`unhandled: ${(e as Error).message}`))
+        .catch((e) => log(`unhandled: ${errorMessage(e)}`))
         .then(() => {
           pending--;
         });
@@ -64,7 +64,7 @@ export function startMcpServer(input: Readable, output: Writable, options: McpSe
   };
   let busy: Promise<void> = Promise.resolve();
   const handle = (line: string): void => {
-    if (!queue.submit(() => protocol.handleLine(line))) busy = busy.then(() => protocol.rejectBusy(line)).catch((e) => log(`unhandled: ${(e as Error).message}`));
+    if (!queue.submit(() => protocol.handleLine(line))) busy = busy.then(() => protocol.rejectBusy(line)).catch((e) => log(`unhandled: ${errorMessage(e)}`));
   };
   const tooLong = (): void => then(() => protocol.rejectLine(`Input line is longer than ${MAX_LINE_CHARS} characters and was dropped.`));
   let buf = '';

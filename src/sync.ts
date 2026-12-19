@@ -8,9 +8,12 @@
 //   - if the body has a heading named "Acceptance criteria" (any level, an
 //     optional trailing colon), ONLY the checkboxes under it count, up to the
 //     next heading of the same or a higher level. Otherwise every checkbox does.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { safeWriteFile } from './safe-write.js';
+import { mkdir, readFile } from 'node:fs/promises';
+import { slugFor } from './stable-ids.js';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { formatCriterionFlags, parseProof, splitCriterionFlags } from './proof.js';
+import { formatCriterionFlags, neutraliseTags, parseProof, splitCriterionFlags } from './proof.js';
 import { apiBase } from './github.js';
 import { describeDrift, driftCause, formatMarker, issueDigest, parseMarker, proofDigest, withoutMarker, type DriftCause } from './provenance.js';
 
@@ -95,7 +98,7 @@ export function issueCriteria(body: string): string[] {
     }
     const item = ITEM.exec(line);
     if (item) {
-      const text = norm(item[1]);
+      const text = neutraliseTags(norm(item[1]));
       all.push(text);
       if (sectionLevel) scoped.push(text);
     }
@@ -197,6 +200,8 @@ export interface SyncOptions {
   cwd?: string;
   /** The issue's updated_at, recorded for people to read (never compared). */
   issueUpdatedAt?: string;
+  /** Give new criteria a stable {#slug} id instead of a positional one. `okproof sync` turns this on unless --positional-ids. */
+  stableIds?: boolean;
 }
 
 /**
@@ -242,7 +247,7 @@ export async function syncProofFile(opts: SyncOptions): Promise<SyncResult> {
     } catch (e) {
       // A file with a heading for another issue is a real conflict; an empty or
       // unparseable one is just rewritten.
-      if (/describes issue #/.test((e as Error).message)) throw e;
+      if (/describes issue #/.test(errorMessage(e))) throw e;
     }
   }
 
@@ -256,7 +261,9 @@ export async function syncProofFile(opts: SyncOptions): Promise<SyncResult> {
       kept.push({ text: o.text, oldIndex: o.index, stableId: o.stableId ?? hit.stableId, level: o.level ?? hit.level, pre: o.pre ?? hit.pre });
     } else removedOld.push(o);
   }
-  const added = free.filter((f) => !f.used).map<Item>((f) => ({ text: f.text, ...(f.stableId ? { stableId: f.stableId } : {}), ...(f.level !== undefined ? { level: f.level } : {}), ...(f.pre ? { pre: f.pre } : {}) }));
+  // New criteria get a stable {#slug} unless the caller opted out (docs/stable-ids-default.md).
+  const takenIds = new Set<string>([...old, ...free].flatMap((o) => (o.stableId ? [o.stableId] : [])));
+  const added = free.filter((f) => !f.used).map<Item>((f) => ({ text: f.text, ...(f.stableId ? { stableId: f.stableId } : opts.stableIds ? { stableId: slugFor(f.text, takenIds) } : {}), ...(f.level !== undefined ? { level: f.level } : {}), ...(f.pre ? { pre: f.pre } : {}) }));
 
   // A stable id is the id; a positional one is the 1-based position.
   const id = (n: number, stable?: string): string => `${opts.issue}.${stable ?? n}`;
@@ -281,13 +288,13 @@ export async function syncProofFile(opts: SyncOptions): Promise<SyncResult> {
 
   if (result.changed && opts.write !== false) {
     await mkdir(dir, { recursive: true });
-    await writeFile(path, render(opts.issue, title, finalItems, oldRequireVerify, issueRecord));
+    await safeWriteFile(path, render(opts.issue, title, finalItems, oldRequireVerify, issueRecord));
   } else if (!result.changed && existing !== undefined && opts.write !== false) {
     // In step with the issue: only record where the file came from. Anything else in the file is left alone.
     const have = parseMarker(existing);
     const stale = have?.issueSha256 !== issueRecord.issueSha256 || have.proofSha256 !== proofDigest(existing) || (opts.issueUpdatedAt !== undefined && have.updatedAt !== opts.issueUpdatedAt);
     if (stale) {
-      await writeFile(path, withRecord(existing, issueRecord));
+      await safeWriteFile(path, withRecord(existing, issueRecord));
       result.recordRefreshed = true;
     }
   }

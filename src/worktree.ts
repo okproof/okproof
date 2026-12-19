@@ -4,6 +4,7 @@
 // caller's working tree, index, branches and config are never touched: the only
 // repository state we create is the worktree's own metadata, and it is removed
 // (and pruned) in a finally block.
+import { errorMessage } from './errors.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,17 +14,10 @@ import { parseCTRF } from './ctrf.js';
 import { parseJUnit } from './junit.js';
 import type { TestOutcome } from './ledger.js';
 import { scrubEnv } from './scrub-env.js';
+import { assertSafeRef, gitText } from './git-util.js';
 
 /** Runs git with an argument array (never a shell). Throws with git's own message on failure. */
-export function git(args: string[], cwd: string): string {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-  if (r.error) throw new Error(`Could not run git: ${r.error.message}`);
-  if (r.status !== 0) {
-    const sub = args.find((a) => !a.startsWith('-')) ?? 'git';
-    throw new Error(`git ${sub} failed: ${(r.stderr || r.stdout || `exit ${r.status}`).trim()}`);
-  }
-  return r.stdout;
-}
+export const git = gitText;
 
 export function gitAvailable(): boolean {
   const r = spawnSync('git', ['--version'], { encoding: 'utf8' });
@@ -49,7 +43,7 @@ export function resolveRevisions(root: string, ref: string | undefined): Revisio
   let baseRef = '';
   let refSha = '';
   for (const c of candidates) {
-    if (c === '' || c.startsWith('-') || c.includes('\0')) throw new Error(`Invalid --base "${c}".`);
+    assertSafeRef(c, '--base');
     const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${c}^{commit}`], { cwd: root, encoding: 'utf8' });
     const out = r.stdout.trim();
     if (r.status === 0 && isSha(out)) {
@@ -344,7 +338,7 @@ export async function runTests(tree: string, command: string, resultsRel: string
   try {
     return { run, outcomes: parseOutcomes(text, file, format) };
   } catch (e) {
-    return { run, problem: `could not read ${resultsRel}: ${(e as Error).message}` };
+    return { run, problem: `could not read ${resultsRel}: ${errorMessage(e)}` };
   }
 }
 

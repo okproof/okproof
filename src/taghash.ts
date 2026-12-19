@@ -1,6 +1,6 @@
-// Optional text hash on a criterion tag: [okproof:142.3#a1b2].
+// Optional text hash on a criterion tag: [okproof:142.3#a1b2c3d4].
 //
-// The four hex digits are the start of the sha256 of the criterion text
+// The eight hex digits (four on older tags, still read) are the start of the sha256 of the criterion text
 // (whitespace collapsed, lower-cased). When the proof file's criterion is edited,
 // a tag that carries the old hash no longer matches, and the gate and lint say
 // "criterion text changed since this test was tagged", so the test is re-read
@@ -13,7 +13,7 @@ import { parseProof, type ProofFile } from './proof.js';
 import type { Ledger } from './ledger.js';
 
 /** The same tag shape as proof.ts, with the optional hash captured. */
-const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#([0-9a-f]{4}))?\]/g;
+const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#([0-9a-f]{8}|[0-9a-f]{4}))?\]/g;
 
 export interface TagRef {
   id: string;
@@ -26,10 +26,15 @@ export function claimedTags(title: string): TagRef[] {
   return [...title.matchAll(TAG)].map((m) => (m[2] ? { id: m[1]!, hash: m[2] } : { id: m[1]! }));
 }
 
-/** First 4 hex of sha256 of the whitespace-normalised, lower-cased criterion text. */
-export function criterionTextHash(text: string): string {
+/** First 8 hex (new tags) or 4 hex (old tags, still read) of sha256 of the whitespace-normalised, lower-cased criterion text. */
+export function criterionTextHash(text: string, len: 4 | 8 = 8): string {
   const norm = text.split(/\s+/).filter((t) => t !== '').join(' ').toLowerCase();
-  return createHash('sha256').update(norm).digest('hex').slice(0, 4);
+  return createHash('sha256').update(norm).digest('hex').slice(0, len);
+}
+
+/** True when a tag's hash (4 or 8 digits) matches the criterion text at the tag's own length. */
+export function tagHashMatches(had: string, text: string): boolean {
+  return criterionTextHash(text, had.length === 4 ? 4 : 8) === had;
 }
 
 export function formatTag(id: string, text: string): string {
@@ -45,11 +50,10 @@ export function staleTagProblems(proof: ProofFile, ledger: Ledger): string[] {
   const out: string[] = [];
   const entries = Array.isArray(ledger.entries) ? ledger.entries : [];
   for (const c of proof.criteria) {
-    const now = criterionTextHash(c.text);
     const e = entries.find((x) => x.id === c.id);
     for (const t of Array.isArray(e?.tests) ? e!.tests : []) {
       for (const tag of claimedTags(String(t.title))) {
-        if (tag.id === c.id && tag.hash !== undefined && tag.hash !== now) out.push(`#${proof.issue} ${staleTagMessage(c.id, String(t.title), tag.hash, now)}`);
+        if (tag.id === c.id && tag.hash !== undefined && !tagHashMatches(tag.hash, c.text)) out.push(`#${proof.issue} ${staleTagMessage(c.id, String(t.title), tag.hash, criterionTextHash(c.text, tag.hash.length === 4 ? 4 : 8))}`);
       }
     }
   }
@@ -71,8 +75,7 @@ export function staleSourceTags(pending: { file: string; tags: { id: string; has
     for (const t of p.tags) {
       const text = textOf.get(t.id);
       if (t.hash === undefined || text === undefined) continue;
-      const now = criterionTextHash(text);
-      if (t.hash !== now) out.push({ file: p.file, line: t.line, id: t.id, had: t.hash, now });
+      if (!tagHashMatches(t.hash, text)) out.push({ file: p.file, line: t.line, id: t.id, had: t.hash, now: criterionTextHash(text, t.hash.length === 4 ? 4 : 8) });
     }
   }
   return out;

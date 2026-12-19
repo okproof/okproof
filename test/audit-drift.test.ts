@@ -1,4 +1,4 @@
-// Audit gap 3: `okproof check --issue-body <file>` compares the proof file's
+// `okproof check --issue-body <file>` compares the proof file's
 // criteria with the checkboxes in an issue body. No network.
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';

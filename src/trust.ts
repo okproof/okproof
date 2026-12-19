@@ -7,7 +7,7 @@
 // from being renamed or swapped for a different issue's.
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { evaluateGate, parseIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
+import { parseIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
 import { buildLedger, parseLedgerText, type Ledger, type TestOutcome } from './ledger.js';
 import { proofDirs } from './args.js';
 import { loadResults, parseResults, runIdentity, sha256Hex, splitResultsSpec, type LoadedResults, type RunIdentity } from './results-merge.js';
@@ -47,9 +47,15 @@ export interface FromResultsOptions {
   lint?: LintRequest;
   report?: (line: string) => void;
   minLevel?: EvidenceLevel;
+  /** Policy: E4 also needs a red-first record for every criterion not marked pre. */
+  requireRedFirst?: boolean;
+  /** Policy: count manual tester records (okproof manual add) for criteria with no tagged test. */
+  acceptManual?: boolean;
   proofMatchesBase?: boolean;
   tagScope?: TagScope;
   allowQuarantined?: boolean;
+  /** Strict policy: a count filled in by lint does not make a test count as asserting (default: OKPROOF_EXCLUDE_LINT_UPGRADED=1). */
+  excludeLintUpgraded?: boolean;
   /** Results already read (several proof folders share one run). */
   loaded?: LoadedResults;
   /** Called with the lint run, so a caller can point at file:line. */
@@ -88,15 +94,17 @@ export async function ledgersFromResults(dir: string, results: string | string[]
       continue; // evaluateGate reports the unparseable file
     }
     // Adversarial evidence (verify-, diff-, revert-*.json) counts only when this job produced it; say why a file was not used.
-    const adv = await readAdversarialDetailed(dir, proof);
+    const adv = await readAdversarialDetailed(dir, proof, { acceptManual: opts.acceptManual });
     for (const note of adv.ignored) opts.report?.(`okproof: ${note}`);
     // Built here from a results file read in this job, so this is the one place E4 can be attested.
     const built = buildLedger(proof, outcomes, {
       strictAssertions: opts.strictAssertions,
       minLevel: opts.minLevel,
+      requireRedFirst: opts.requireRedFirst,
       adversarial: adv.evidence,
       ci: { resultsBound: true, proofMatchesBase: opts.proofMatchesBase === true },
       run: assessed,
+      excludeLintUpgraded: opts.excludeLintUpgraded === true || process.env.OKPROOF_EXCLUDE_LINT_UPGRADED === '1',
     });
     let ledger: Ledger = { ...built, results_sha256, proof_sha256: sha256Hex(source), results: loaded.files, run };
     // A confirmed verifier refutation can only make a criterion fail, never pass.
@@ -112,7 +120,7 @@ export { proofNameProblems, parseIssueList, requiredIssueProblems };
 /** Why the committed ledgers cannot be trusted as evidence of a test run in this job. */
 export async function unboundLedgerWarnings(dir: string): Promise<string[]> {
   const lines = [
-    `warning: ledger is not bound to a test run in this job. The gate is trusting ${dir}/ledger-*.json as committed, and anyone who can commit can hand-write one. Pass --results <junit.xml|ctrf.json> to rebuild the ledgers from this job's own test results.`,
+    `warning: UNTRUSTED ledger: it is not bound to a test run in this job. The gate is trusting ${dir}/ledger-*.json as committed, and anyone who can commit can hand-write one. Pass --results <junit.xml|ctrf.json> to rebuild the ledgers from this job's own test results.`,
   ];
   let names: string[] = [];
   try {
@@ -148,6 +156,10 @@ export interface GateArgs {
   allowUncovered: boolean;
   allowSurvivors: boolean;
   requireVerify: boolean;
+  /** Every criterion not marked pre needs a red-first record (okproof red-first). */
+  requireRedFirst: boolean;
+  /** Accept manual tester records for criteria with no tagged test (okproof manual add). */
+  acceptManual: boolean;
   allowQuarantined: boolean;
   json: boolean;
   /** Replay results written by okproof verify --replay-only --json <file>. */
@@ -163,11 +175,23 @@ export interface GateArgs {
   skipCriteriaCheck: boolean;
   /** With --base: do not run the test-tampering check. */
   skipTamperCheck: boolean;
+  /** With --base: a changed proof file that still has positional ids fails the gate instead of warning. */
+  strictIds?: boolean;
+  /** Write a SARIF 2.1.0 file with one result per unmet criterion. */
+  sarif?: string;
+  /** Fail (not warn) when there is no --base. */
+  requireBase: boolean;
+  /** An override (--allow-criteria-change, --allow-test-change) stands only when the labeler is a code owner. */
+  overrideRequiresOwner: boolean;
+  /** Strict policy: lint-upgraded assertion counts do not lift E1 to E2. */
+  excludeLintUpgraded: boolean;
+  /** Fail (not warn) when ledgers are read from git instead of rebuilt from --results. */
+  refuseCommittedLedgers: boolean;
 }
 
 /** Parses the arguments after `okproof gate`. `--format` and `--lint` are handled by the caller. */
 export function parseGateArgs(list: string[]): GateArgs {
-  const out: GateArgs = { dirs: [], results: [], requireIssues: [], allowEmpty: false, allowPreexisting: false, allowUncovered: false, allowSurvivors: false, requireVerify: false, allowQuarantined: false, json: false, requireReplays: false, allowCriteriaChange: false, allowTestChange: false, skipCriteriaCheck: false, skipTamperCheck: false };
+  const out: GateArgs = { dirs: [], results: [], requireIssues: [], allowEmpty: false, allowPreexisting: false, allowUncovered: false, allowSurvivors: false, requireVerify: false, requireRedFirst: false, acceptManual: false, allowQuarantined: false, json: false, requireReplays: false, allowCriteriaChange: false, allowTestChange: false, skipCriteriaCheck: false, skipTamperCheck: false, requireBase: false, overrideRequiresOwner: false, excludeLintUpgraded: false, refuseCommittedLedgers: false };
   const dirFlags: string[] = [];
   let positional: string | undefined;
   const need = (flag: string, v: string | undefined): string => {
@@ -181,6 +205,8 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--allow-uncovered') out.allowUncovered = true;
     else if (a === '--allow-survivors') out.allowSurvivors = true;
     else if (a === '--require-verify') out.requireVerify = true;
+    else if (a === '--require-red-first') out.requireRedFirst = true;
+    else if (a === '--accept-manual') out.acceptManual = true;
     else if (a === '--allow-quarantined') out.allowQuarantined = true;
     else if (a === '--json') out.json = true;
     else if (a === '--require-replays') out.requireReplays = true;
@@ -188,6 +214,13 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--allow-test-change') out.allowTestChange = true;
     else if (a === '--skip-criteria-check') out.skipCriteriaCheck = true;
     else if (a === '--skip-tamper-check') out.skipTamperCheck = true;
+    else if (a === '--strict-ids') out.strictIds = true;
+    else if (a === '--sarif') out.sarif = need(a, list[++i]);
+    else if (a.startsWith('--sarif=')) out.sarif = a.slice('--sarif='.length);
+    else if (a === '--require-base') out.requireBase = true;
+    else if (a === '--override-requires-code-owner') out.overrideRequiresOwner = true;
+    else if (a === '--exclude-lint-upgraded') out.excludeLintUpgraded = true;
+    else if (a === '--refuse-committed-ledgers') out.refuseCommittedLedgers = true;
     else if (a === '--base') out.base = need(a, list[++i]);
     else if (a.startsWith('--base=')) out.base = a.slice('--base='.length);
     else if (a === '--replays') out.replays = need(a, list[++i]);

@@ -55,6 +55,21 @@ invites forgery. Keep proof files in git and ledgers out:
 .okproof/verify-*.json
 ```
 
+## Policy switches that turn a warning into a failure
+
+These are off by default, so an existing setup does not change. Each is a flag and an environment variable.
+
+| Flag | Variable | Effect |
+| --- | --- | --- |
+| `--require-base` | `OKPROOF_REQUIRE_BASE=1` | A gate run with proof files but no `--base` fails. Without a base, a criterion edited after its tests were written (and a changed test) goes unnoticed. `okproof doctor` warns about a workflow that runs the gate without `--base`. |
+| `--refuse-committed-ledgers` | `OKPROOF_REFUSE_COMMITTED_LEDGERS=1` | A gate run without `--results` fails. The committed ledgers are always reported as UNTRUSTED. |
+| `--exclude-lint-upgraded` | `OKPROOF_EXCLUDE_LINT_UPGRADED=1` | An assertion count that only lint supplied (the runner gave none) does not lift E1 to E2. The ledger records those tests as `lint-upgraded` either way. |
+| `--override-requires-code-owner` | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER=1` (Action input `override-requires-code-owner`) | The override labels (`okproof-criteria-change`, `okproof-test-change`) stand only when the person who added the label is a code owner, read from CODEOWNERS at the base commit. A team owner needs a token that can read team membership. When okproof cannot tell who added the label, the override is refused. |
+
+A committed ledger entry at E3 is credited with E2 unless a valid verify, diff or revert file backs it in this run (it must carry the proof file's `criteriaHash`, and in GitHub Actions this job's run stamp). A committed ledger is never credited with E4.
+
+`okproof attestation verify` pins the signer workflow and the source ref the ledger records (`run.workflow`, `run.ref`) by default; `--no-pin` turns that off, and `--signer-workflow` / `--source-ref` set them by hand.
+
 ## Refutations in CI
 
 Commit `.okproof/repro/*.json` (they are model-free and reviewable) and keep
@@ -150,10 +165,10 @@ storage-state file out of git.
 `okproof verify` drives a real Chrome and, on the model path, a model API. Read this before pointing it at anything
 that matters.
 
-- **The DevTools endpoint is unauthenticated.** Chrome is started with `--remote-debugging-port=0`: a random localhost TCP
-  port that any other local user or process on the machine can connect to while the run lasts. There is no token, and
-  okproof does not pass `--remote-allow-origins`. Do not run `verify` on a shared machine with sessions you cannot lose.
-  (Switching to `--remote-debugging-pipe` is not done yet.)
+- **The DevTools connection is a pipe.** Chrome is started with `--remote-debugging-pipe`: the protocol runs over two inherited
+  pipes, and no TCP port is opened, so no other process on the machine can attach. If the pipe transport cannot start the
+  browser, the launch is retried once with `--remote-debugging-port=0` (a random loopback port with no token, reachable by
+  any local process while the run lasts); `Browser.launch({ transport: 'port' })` forces it.
 - **The model sees the page.** On the model path, accessibility snapshots and screenshots are sent to the model API. If
   you pass `--header`, `--storage-state` or `--login`, those pages can be from an authenticated session and
   can contain personal or confidential data. `--probes-only` and `--replay-only` send nothing to a model.
@@ -164,6 +179,15 @@ that matters.
   `--allow-external-navigation` is passed; it does not block the request that caused the navigation, and subresources
   and scripts from other hosts still load.
 - **Do not run `verify` against untrusted pages with real credentials.** Use a disposable environment and test accounts.
+
+## Threat-model notes
+
+- **Split trust.** The single-job workflow runs the pull request's own code (`npm ci`, the test command, `diff` and `revert-check`) in the same job that later runs the gate and may hold write permissions. Code from the pull request can therefore tamper with what the gate reads. For repositories that accept pull requests from people you do not trust, use `okproof init --workflow --split`: the untrusted job runs the tests with read-only permissions and uploads results, and a separate `workflow_run` job with the base branch's workflow file runs the gate. Test commands started by `diff`, `revert-check`, `mutate` and `verify-findings` run with secret-looking environment variables removed (set `OKPROOF_INHERIT_ENV=1` to keep them for a worktree command).
+- **Prompt injection is lowered, not solved.** Criterion text and page content reach the verifier model inside delimited data blocks, which a determined page can still try to argue with. What protects the result is that violations must reproduce on a model-free replay and that `held` needs a passed assertion.
+- **`held` is not proof.** It means the model concluded the criterion holds and at least one assertion passed. It is not replayed in CI. Treat it as E3 evidence at most, never as a substitute for a test.
+- **What `verify` sends to the model.** On the model path: the criterion text, accessibility snapshots, and screenshots of the pages visited, including pages behind any `--header`, `--storage-state` or `--login` session. Nothing is sent by `--probes-only` or `--replay-only`.
+- **Browser and launcher.** Chrome's DevTools port is an unauthenticated loopback port for the length of a run, and Chrome runs with `--no-sandbox` when started as root. Package launchers (`npx --yes okproof@<version>` in the PyPI and crates wrappers and the Stop hook) trust npm's registry; pin a version and verify provenance with `npm audit signatures` where that matters.
+- **Alignment with the evidence files.** This page and the `verify-<n>.json`, `diff-<n>.json` and `revert-<n>.json` files describe the same rules: those files count only when they carry the proof file's `criteriaHash` and, in GitHub Actions, a `produced` stamp from the reading job's run. A file committed to a branch supplies no evidence.
 
 ## Optional peer dependency
 

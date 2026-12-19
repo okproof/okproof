@@ -1,7 +1,7 @@
 // Changelog fragments, so two pull requests never edit the same lines of CHANGELOG.md.
 //
 // A change adds one small file to changelog.d/, named <topic>.<category>.md, for example
-// changelog.d/matrix-problems.fixed.md. The category is added, changed, deprecated, removed, fixed or security.
+// changelog.d/matrix-problems.fixed.md. The category is breaking, added, changed, deprecated, removed, fixed or security.
 // The file holds the entry: one or more lines starting with "- ", or plain text that becomes one bullet.
 //
 //   node scripts/changelog.mjs --check      every fragment is named and filled in properly (exit 1 if not)
@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const CATEGORIES = ['added', 'changed', 'deprecated', 'removed', 'fixed', 'security'];
+export const CATEGORIES = ['breaking', 'added', 'changed', 'deprecated', 'removed', 'fixed', 'security'];
 // `none` says "no user-visible change" (CI, tests, internal refactor). It satisfies --require-added but is not copied
 // into CHANGELOG.md; it is deleted at release like any other fragment.
 const ALLOWED = [...CATEGORIES, 'none'];

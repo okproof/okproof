@@ -1,5 +1,6 @@
 // Publishes ledgers on GitHub: always to the job summary, and as one pull
 // request comment that is updated in place on reruns.
+import { errorMessage } from './errors.js';
 import { appendFile, readFile } from 'node:fs/promises';
 import type { Ledger } from './ledger.js';
 import { COMMENT_MARKER, REPO_PATTERN, renderReport, runUrl, truncateAtRow } from './comment.js';
@@ -55,8 +56,8 @@ export async function pullRequestNumber(env: GitHubEnv): Promise<number | undefi
 /** GitHub rejects comments over 65,536 characters; stay under it. */
 export const MAX_COMMENT_CHARS = 60_000;
 
-export function capBody(body: string): string {
-  return truncateAtRow(body, MAX_COMMENT_CHARS, 'the job summary or the check run');
+export function capBody(body: string, max = MAX_COMMENT_CHARS): string {
+  return truncateAtRow(body, max, 'the job summary or the check run');
 }
 
 /** The API origin: https only, no credentials, query or fragment. */
@@ -95,7 +96,7 @@ export async function publishToGitHub(
   env: GitHubEnv = process.env as GitHubEnv,
   fetchImpl: typeof fetch = fetch,
   gate?: Pick<GateResult, 'ok' | 'problems'>,
-  opts: { body?: string; comment?: boolean } = {},
+  opts: { body?: string; comment?: boolean; /** Appended to the PR comment only (not the job summary), within the size limit. */ commentExtra?: string } = {},
 ): Promise<PublishResult> {
   if (env.GITHUB_ACTIONS !== 'true') {
     return { summary: false, comment: 'skipped', reason: 'not running in GitHub Actions' };
@@ -108,7 +109,7 @@ export async function publishToGitHub(
       await appendFile(env.GITHUB_STEP_SUMMARY, body.replace(COMMENT_MARKER + '\n', '') + '\n');
       summary = true;
     } catch (e) {
-      return { summary, comment: 'skipped', reason: `writing the job summary failed (${(e as Error).message})` };
+      return { summary, comment: 'skipped', reason: `writing the job summary failed (${errorMessage(e)})` };
     }
   }
 
@@ -147,15 +148,16 @@ export async function publishToGitHub(
       if (comments.length < 100) break;
     }
 
+    const commentBody = opts.commentExtra ? capBody(opts.body ?? renderComment(ledgers, gate, { runUrl: runUrl(env) }), MAX_COMMENT_CHARS - opts.commentExtra.length) + opts.commentExtra : body;
     const res = mine
-      ? await fetchImpl(`${base}/comments/${mine.id}`, { method: 'PATCH', headers, body: JSON.stringify({ body }) })
-      : await fetchImpl(`${base}/${pr}/comments`, { method: 'POST', headers, body: JSON.stringify({ body }) });
+      ? await fetchImpl(`${base}/comments/${mine.id}`, { method: 'PATCH', headers, body: JSON.stringify({ body: commentBody }) })
+      : await fetchImpl(`${base}/${pr}/comments`, { method: 'POST', headers, body: JSON.stringify({ body: commentBody }) });
     if (!res.ok) {
       // A fork's pull_request token is read-only: say so instead of failing the run.
       return { summary, comment: 'skipped', reason: `posting the comment failed (${res.status})` };
     }
     return { summary, comment: mine ? 'updated' : 'created' };
   } catch (e) {
-    return { summary, comment: 'skipped', reason: `GitHub request failed (${(e as Error).message})` };
+    return { summary, comment: 'skipped', reason: `GitHub request failed (${errorMessage(e)})` };
   }
 }

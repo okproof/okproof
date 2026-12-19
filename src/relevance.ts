@@ -2,6 +2,10 @@
 // and does it assert anything non-trivial? Plain string code and bounded
 // regexes only; every pass is linear in its (capped) input.
 
+import { STOP_BY_LANG, detectLang, foreignForms, type Lang } from './lang.js';
+
+export { detectLang, type Lang };
+
 const MAX_WORDS = 5000;
 
 const STOP = new Set(
@@ -27,7 +31,9 @@ const CODE_NOISE = new Set(
   ).split(' '),
 );
 
-const isLower = (c: number): boolean => (c >= 97 && c <= 122) || c > 127;
+// Non-ASCII: a letter or combining mark of any script is a word character; punctuation such as curly quotes or dashes separates words.
+const NON_ASCII_LETTER = /[\p{L}\p{M}]/u;
+const isLower = (c: number): boolean => (c >= 97 && c <= 122) || (c > 127 && NON_ASCII_LETTER.test(String.fromCharCode(c)));
 const isUpper = (c: number): boolean => c >= 65 && c <= 90;
 
 /** Split identifiers and prose into lowercase words: camelCase, snake_case, kebab-case, acronyms (HTMLParser -> html, parser). Digits and punctuation separate. */
@@ -79,8 +85,9 @@ export function forms(w: string): string[] {
 export function criterionKeywords(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
+  const extra = STOP_BY_LANG[detectLang(text)];
   for (const w of splitWords(text.slice(0, 2000), [], 400)) {
-    if (w.length < 3 || STOP.has(w) || seen.has(w)) continue;
+    if (w.length < 3 || STOP.has(w) || extra.has(w) || seen.has(w)) continue;
     seen.add(w);
     out.push(w);
   }
@@ -107,8 +114,46 @@ export function bodyWords(code: string, literals: string[]): Set<string> {
 }
 
 /** Keywords of the criterion that the test body never mentions (all of them when the test is unrelated). */
-export function missingKeywords(keys: string[], words: Set<string>): string[] {
-  return keys.filter((k) => !forms(k).some((f) => words.has(f)));
+export function missingKeywords(keys: string[], words: Set<string>, lang?: Lang): string[] {
+  // English (lint and suggest pass the detected language): exact words and simple stems only, so "payment" never matches "paymentconfirmation".
+  if (lang === 'en') return keys.filter((k) => !forms(k).some((f) => words.has(f)));
+  // Language unknown: also accept compounds and inflected forms of long words (relatedWord).
+  if (lang === undefined) {
+    let list: string[] | undefined;
+    return keys.filter((k) => {
+      if (forms(k).some((f) => words.has(f))) return false;
+      if (k.length < MIN_RELATED) return true;
+      list ??= [...words].filter((w) => w.length >= MIN_RELATED);
+      return !list.some((w) => relatedWord(k, w));
+    });
+  }
+  // German, Spanish, French: compare stems, and let a compound match its parts (Haustür / Haus).
+  const stems = new Set<string>();
+  const long: string[] = [];
+  for (const w of words) {
+    for (const f of foreignForms(w, lang)) stems.add(f);
+    if (w.length >= 5) long.push(w);
+  }
+  return keys.filter((k) => {
+    if (foreignForms(k, lang).some((f) => stems.has(f))) return false;
+    if (k.length < 5) return true;
+    return !long.some((w) => w.includes(k) || (k.includes(w) && w.length >= 5));
+  });
+}
+
+/** Shortest word that may match by compound or inflection. Shorter words match only exactly (or by the simple stems in forms()). */
+const MIN_RELATED = 5;
+
+/**
+ * Words of languages that inflect and compound (German "Garten", "Gartens", "Gartentor"): one contains the
+ * other, or they share a long prefix (at most two letters differ at the end). Both are at least MIN_RELATED long.
+ */
+export function relatedWord(a: string, b: string): boolean {
+  if (a.includes(b) || b.includes(a)) return true;
+  const n = Math.min(a.length, b.length);
+  let p = 0;
+  while (p < n && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  return p >= MIN_RELATED && p >= n - 2;
 }
 
 /** The longest few keywords, as the "never mentions" hint. */

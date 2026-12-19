@@ -27,12 +27,16 @@
 // okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir]
 //                                 revert each changed source file and see which criteria's tests notice
 // okproof report [--out file.html] <ledger.json|dir>...   one static HTML report from ledger files (history when several)
+// okproof page [--out file.html] [--title t] <ledger.json|dir>...   one static proof page: criteria by run, with ledger digests
 // okproof attestation verify <ledger.json> --repo owner/name   check a signed ledger with gh attestation verify
 // okproof mcp [--allow-commands]     serve okproof to coding agents over MCP (stdio); the flag lets the agent run repro commands from findings
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { safeWriteFile } from './safe-write.js';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
-import { fetchIssue, syncProofFile, describeSync, issueCriteria } from './sync.js';
+import { FILE_SOURCES, githubSource } from './issue-sources.js';
+import { syncProofFile, describeSync, issueCriteria } from './sync.js';
 import type { LintRequest } from './trust.js';
 import { runGate } from './gate-run.js';
 import { runIngest } from './ingest-run.js';
@@ -59,19 +63,35 @@ import { SPEC_FORMATS, specCriteria, specCriteriaBody } from './specs/index.js';
 import { norm as specNorm } from './specs/common.js';
 import { lintTests } from './lint.js';
 import { runInit, RUNNERS, type Runner } from './init.js';
-import { runDiffCommand, runRevertCommand } from './techcli.js';
+import { runManualCommand } from './manual-cli.js';
+import { runDiffCommand, runRevertCommand, runRedFirstCommand } from './techcli.js';
 import { DEFAULT_MIN_LEVEL, parseLevel, type EvidenceLevel } from './evidence.js';
 import { repoFromRemote, runDoctor } from './doctor.js';
 import { spawnSync } from 'node:child_process';
 import { runReportCommand } from './report.js';
+import { runPageCommand } from './proof-page.js';
+import { runHardenCommand } from './harden.js';
 import { runAttestationCommand } from './attestation.js';
 import { pushMissingCriteria } from './sync-push.js';
+import { runMigrateIds } from './stable-ids.js';
+import { EXTRA_FORMATS } from './formats.js';
 import { runTagHash } from './taghash.js';
 import { runVerifyFindingsCli } from './findings-cli.js';
 import { runBriefCheckCli } from './brief-cli.js';
+import { packageVersion } from './release-info.js';
 
-const USAGE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] | okproof report [--out file.html] <ledger.json|dir>... | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
+const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--require-base] [--refuse-committed-ledgers] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] | okproof report [--out file.html] <ledger.json|dir>... | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
+/** The usage text, one command per line (the source string keeps commands apart with " | "). */
+const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
+if (argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
+  console.log(packageVersion());
+  process.exit(0);
+}
 const JSON_COMMANDS = new Set(['check', 'gate', 'lint', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;
@@ -144,12 +164,22 @@ function flags(argv: string[]): Map<string, string | true> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (!a.startsWith('--')) continue;
+    const eq = a.indexOf('=');
+    if (eq !== -1) { out.set(a.slice(2, eq), a.slice(eq + 1)); continue; }
     const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) out.set(a.slice(2), true);
     else { out.set(a.slice(2), next); i++; }
   }
   return out;
 }
+
+/** The first flag in `f` that is not in `known`, as a CLI error message; undefined when all are known. A typo must fail, not be ignored. */
+function unknownFlag(f: Map<string, string | true>, known: readonly string[], command: string): string | undefined {
+  for (const k of f.keys()) if (!known.includes(k)) return `Unknown option --${k} for okproof ${command}. Run okproof --help for the options.`;
+  return undefined;
+}
+
+const VERIFY_FLAGS = ['dir', 'issue', 'url', 'max-steps', 'budget-tokens', 'timeout', 'allow-external-navigation', 'wait-until', 'confirm', 'allow-destructive', 'read-only', 'concurrency', 'replay-only', 'dry-run', 'no-probes', 'probes-only', 'model', 'effort', 'strict-detectors', 'check-links', 'no-variants', 'no-sequences', 'variants', 'json', 'header', 'header-b', 'storage-state', 'storage-state-b', 'login'] as const;
 
 /** --storage-state, --login and every --header 'Name: value'. Throws a message that never repeats a secret. */
 function authFlags(list: string[], str: (k: string) => string | undefined): AuthOptions {
@@ -168,6 +198,11 @@ function authFlagsB(list: string[], str: (k: string) => string | undefined): Aut
 async function runVerify(): Promise<number> {
   const f = flags(args.slice(1));
   const str = (k: string): string | undefined => (typeof f.get(k) === 'string' ? (f.get(k) as string) : undefined);
+  const badFlag = unknownFlag(f, VERIFY_FLAGS, 'verify');
+  if (badFlag) {
+    console.error(badFlag);
+    return 2;
+  }
   let auth: AuthOptions;
   let authB: AuthOptions | undefined;
   try {
@@ -176,7 +211,7 @@ async function runVerify(): Promise<number> {
     await prepareAuth(auth); // fail on a bad file or login script before anything else
     if (authB) await prepareAuth(authB);
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
   const dir = str('dir') ?? '.okproof';
@@ -197,7 +232,7 @@ async function runVerify(): Promise<number> {
     budgetTokens = parseBudgetTokens(f.has('budget-tokens') ? (str('budget-tokens') ?? '') : undefined);
     timeoutSeconds = parseTimeoutSeconds(f.has('timeout') ? (str('timeout') ?? '') : undefined);
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
   setAllowExternalNavigationDefault(f.get('allow-external-navigation') === true);
@@ -215,7 +250,7 @@ async function runVerify(): Promise<number> {
     try {
       confirm = parseConfirm(str('confirm') ?? '');
     } catch (e) {
-      console.error((e as Error).message);
+      console.error(errorMessage(e));
       return 2;
     }
   }
@@ -241,7 +276,7 @@ async function runVerify(): Promise<number> {
     try {
       results = await replayOnly({ dir, issue, baseUrl: url, chrome: process.env.OKPROOF_CHROME, waitUntil, confirm, variants: f.get('variants') === true, authB, ...auth });
     } catch (e) {
-      console.error((e as Error).message);
+      console.error(errorMessage(e));
       return 2;
     }
     if (results.length === 0) {
@@ -258,7 +293,7 @@ async function runVerify(): Promise<number> {
     }
     if (jsonFlag !== undefined) {
       const payload = JSON.stringify({ at: new Date().toISOString(), results: results.map(({ file, sha256, criterionId, reproduced: rep, aborted, refused }) => ({ file, sha256, criterionId, reproduced: rep, ...(aborted ? { aborted } : {}), ...(refused ? { refused } : {}) })) }, null, 2);
-      if (typeof jsonFlag === 'string') await writeFile(jsonFlag, payload + '\n');
+      if (typeof jsonFlag === 'string') await safeWriteFile(jsonFlag, payload + '\n');
       else process.stdout.write(payload + '\n');
     }
     return reproduced ? 1 : 0;
@@ -275,7 +310,7 @@ async function runVerify(): Promise<number> {
   try {
     model = new AnthropicModel({ model: str('model'), effort: str('effort') as Effort | undefined });
   } catch (e) {
-    const message = (e as Error).message;
+    const message = errorMessage(e);
     console.error(message === MISSING_KEY_MESSAGE ? `${message}\nTo re-run saved repro scripts without a model, add --replay-only.` : message);
     return 2;
   }
@@ -305,16 +340,18 @@ function positional(list: string[], valued: string[]): string[] {
 }
 /** okproof sync: parses its own flags because --check is a bare switch. */
 async function runSync(): Promise<number> {
-  const valued = new Set(['issue', 'repo', 'body-file', 'title', 'table', 'id-col', 'text-col', 'from']);
+  const valued = new Set(['issue', 'repo', 'body-file', 'title', 'table', 'id-col', 'text-col', 'from', 'source', 'ref']);
   const v = new Map<string, string>();
   let check = false;
   let push = false;
+  let positionalIds = process.env.OKPROOF_POSITIONAL_IDS === '1';
   const rest: string[] = [];
   const list = args.slice(1);
   for (let i = 0; i < list.length; i++) {
     const a = list[i]!;
     if (a === '--check') check = true;
     else if (a === '--push') push = true;
+    else if (a === '--positional-ids') positionalIds = true;
     else if (a.startsWith('--')) {
       const eq = a.indexOf('=');
       const k = eq === -1 ? a.slice(2) : a.slice(2, eq);
@@ -364,7 +401,26 @@ async function runSync(): Promise<number> {
   let body: string;
   let updatedAt: string | undefined;
   const bodyFile = v.get('body-file');
-  if (bodyFile !== undefined) {
+  const srcName = v.get('source');
+  let fromSource: Awaited<ReturnType<ReturnType<(typeof FILE_SOURCES)[string]>['read']>> | undefined;
+  if (srcName !== undefined) {
+    const make = Object.hasOwn(FILE_SOURCES, srcName) ? FILE_SOURCES[srcName] : undefined;
+    if (!make || !v.get('ref')) {
+      console.error(`--source takes one of ${Object.keys(FILE_SOURCES).join(', ')} and needs --ref <path>. ${USAGE}`);
+      return 2;
+    }
+    try {
+      fromSource = await make().read(v.get('ref')!);
+    } catch (e) {
+      console.error(`--source ${srcName}: ${(e as Error).message}`);
+      return 2;
+    }
+  }
+  if (fromSource) {
+    title = title ?? fromSource.title;
+    body = fromSource.body;
+    updatedAt = fromSource.updatedAt;
+  } else if (bodyFile !== undefined) {
     body = await readFile(bodyFile, 'utf8');
     if (title === undefined) {
       for (const line of body.split(/\r?\n/)) {
@@ -389,12 +445,11 @@ async function runSync(): Promise<number> {
       console.error(`Name the repository with --repo owner/name or GITHUB_REPOSITORY, or use --body-file. ${USAGE}`);
       return 2;
     }
-    const fetched = await fetchIssue({
+    const fetched = await githubSource({
       repo,
-      issue,
       token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
       apiUrl: process.env.GITHUB_API_URL,
-    });
+    }).read(String(issue));
     title = title ?? fetched.title;
     body = fetched.body;
     updatedAt = fetched.updatedAt;
@@ -416,7 +471,7 @@ async function runSync(): Promise<number> {
     try {
       body = tableCriteriaBody(body, { heading: tableHeading === '' ? undefined : tableHeading, idCol: v.get('id-col') ?? 'ID', textCol: v.get('text-col') ?? 'Expected' });
     } catch (e) {
-      console.error(`--table: ${(e as Error).message}`);
+      console.error(`--table: ${errorMessage(e)}`);
       return 2;
     }
   }
@@ -437,16 +492,16 @@ async function runSync(): Promise<number> {
         if (kept !== undefined && kept !== c.id) idNotes.push(`warning: the proof file keeps id "${kept}" for "${c.text.slice(0, 60)}", but the spec now implies "${c.id}". Tests keep using "${kept}". To adopt the spec's ids, delete ${join(dir, `${issue}.md`)}, run okproof sync again and re-tag the tests.`);
       }
     } catch (e) {
-      console.error(`--from ${from}: ${(e as Error).message}`);
+      console.error(`--from ${from}: ${errorMessage(e)}`);
       return 2;
     }
   }
   let result;
   try {
-    result = await syncProofFile({ dir, issue, title, body, write: !check, issueUpdatedAt: updatedAt });
+    result = await syncProofFile({ dir, issue, title, body, write: !check, issueUpdatedAt: updatedAt, stableIds: !positionalIds });
   } catch (e) {
-    if (from !== undefined && /duplicate criterion id/.test((e as Error).message)) {
-      console.error(`--from ${from}: ${(e as Error).message} The spec's ids shifted (a criterion was inserted or renumbered) while the proof file keeps the ids it already had. Delete ${join(dir, `${issue}.md`)}, run okproof sync again and re-tag the tests.`);
+    if (from !== undefined && /duplicate criterion id/.test(errorMessage(e))) {
+      console.error(`--from ${from}: ${errorMessage(e)} The spec's ids shifted (a criterion was inserted or renumbered) while the proof file keeps the ids it already had. Delete ${join(dir, `${issue}.md`)}, run okproof sync again and re-tag the tests.`);
       return 2;
     }
     throw e;
@@ -495,7 +550,7 @@ async function runInitCmd(): Promise<number> {
     for (const l of result.lines) console.log(l);
     return 0;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(errorMessage(e));
     return 2;
   }
 }
@@ -541,6 +596,11 @@ async function main(): Promise<number> {
     const dirFlags = takeValues(args.slice(1), 'dir');
     const f = flags(dirFlags.rest);
     const value = (k: string): string | undefined => (typeof f.get(k) === 'string' ? (f.get(k) as string) : undefined);
+    const badFlag = unknownFlag(f, ['issue-body', 'issue'], 'check');
+    if (badFlag) {
+      console.error(badFlag);
+      return 2;
+    }
     const bodyFile = value('issue-body');
     if (f.get('issue-body') === true) {
       console.error(`--issue-body needs a file holding the issue text. ${USAGE}`);
@@ -559,6 +619,7 @@ async function main(): Promise<number> {
         proofs.push(proof);
         inDir.push({ issue: proof.issue, title: proof.title, criteria: proof.criteria.map((c) => ({ id: c.id, text: c.text, ...(c.level !== undefined ? { level: c.level } : {}) })) });
         say(`#${proof.issue} ${proof.title}`);
+        if (proof.ticked?.length) console.error(`note: #${proof.issue} has ${proof.ticked.length} criterion line${proof.ticked.length === 1 ? '' : 's'} ticked by hand ([x]); the tick is ignored. Only a passing tagged test proves a criterion.`);
         for (const c of proof.criteria) say(`  [okproof:${c.id}] ${c.text}${c.level !== undefined ? ` (requires E${c.level})` : ''}`);
       }
       doc.dirs.push({ dir, proofs: inDir });
@@ -592,9 +653,10 @@ async function main(): Promise<number> {
   }
   if (cmd === 'sync') return runSync();
   if (cmd === 'tag-hash') return runTagHash(args.slice(1));
+  if (cmd === 'migrate-ids') return runMigrateIds(args.slice(1));
   if (cmd === 'ingest') {
-    if (format !== undefined && format !== 'junit' && format !== 'ctrf') {
-      console.error(`Unknown --format "${format}". Use junit or ctrf. ${USAGE}`);
+    if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) {
+      console.error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest or allure. ${USAGE}`);
       return 2;
     }
     return runIngest(args.slice(1), {
@@ -608,6 +670,8 @@ async function main(): Promise<number> {
       allowQuarantined,
       // The GitHub Action sets this when its `comment` input is false.
       noComment: process.env.OKPROOF_NO_COMMENT === '1',
+      // The GitHub Action sets this when its `reviewer-table` input is true.
+      ...(process.env.OKPROOF_REVIEWER_COMMENT === '1' ? { reviewerTable: { base: process.env.OKPROOF_REVIEW_BASE || undefined } } : {}),
     });
   }
   if (cmd === 'gate') {
@@ -643,6 +707,8 @@ async function main(): Promise<number> {
   if (cmd === 'matrix') return runMatrixCommand(args.slice(1), format, jsonFlag, { minLevel: minLevel(), proofMatchesBase, tagScope: tagScope(), allowQuarantined, strictAssertions });
   if (cmd === 'diff') return runDiffCommand(args.slice(1), format);
   if (cmd === 'revert-check') return runRevertCommand(args.slice(1), format);
+  if (cmd === 'manual') return runManualCommand(args.slice(1));
+  if (cmd === 'red-first') return runRedFirstCommand(args.slice(1), format);
   if (cmd === 'mcp') {
     const allowCommands = args.includes('--allow-commands') || process.env.OKPROOF_MCP_ALLOW_COMMANDS === '1';
     await startMcpServer(process.stdin, process.stdout, { allowCommands });
@@ -654,6 +720,8 @@ async function main(): Promise<number> {
   if (cmd === 'init') return runInitCmd();
   if (cmd === 'doctor') return runDoctorCmd();
   if (cmd === 'report') return runReportCommand(args.slice(1));
+  if (cmd === 'page') return runPageCommand(args.slice(1));
+  if (cmd === 'harden') return runHardenCommand(args.slice(1));
   if (cmd === 'attestation') return runAttestationCommand(args.slice(1));
   console.error(`Unknown command "${cmd}". ${USAGE}`);
   return 2;

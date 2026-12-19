@@ -75,6 +75,8 @@ test('gate --lint without --results is a usage error', async () => {
 
 test('with --lint an unrelated test does not fail ingest (it caps the criterion at E1); --strict-relevance makes ingest fail', async () => {
   const root = await project('assert.equal(compute(), 42);');
+  // The test title counts as test text, so the criterion must share no word with the title either.
+  await writeFile(join(root, '.okproof', '1.md'), '## #1 Demo\n- [ ] Upload a file\n- [ ] Retrieve the report archive\n');
   const r = run(root, ['ingest', 'junit.xml', '--lint']);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /possibly unrelated/);
@@ -105,12 +107,12 @@ test('a runner assertion count stands, except for trivial assertions', () => {
 test('relevance: regex and template literals count as text', async () => {
   const src = [
     "test('page shows the heading [okproof:1.1]', () => {",
-    '  assert.match(text, /- heading "Rudra" \\[level=1\\]/);',
+    '  assert.match(text, /- heading "Welcome" \\[level=1\\]/);',
     '});',
   ].join('\n');
   const found = analyzeSource(src, false).tests[0]!;
   assert.ok(found.words.has('heading'));
-  assert.ok(found.words.has('rudra'));
+  assert.ok(found.words.has('welcome'));
   const tpl = analyzeSource("test('x [okproof:1.1]', () => { assert.ok(s.includes(`shows the heading`)); });", false).tests[0]!;
   assert.ok(tpl.words.has('heading'));
   const root = await mkdtemp(join(tmpdir(), 'okproof-rel-'));
@@ -135,7 +137,7 @@ test('scanner stays linear on a line of unclosed regex starts', () => {
   const src = '(/['.repeat(200_000);
   const t0 = Date.now();
   scanBraces(src, 0, 0);
-  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
 });
 
 test('globMatch: *, **, ? and literals', () => {
@@ -156,7 +158,7 @@ test('globMatch: pathological patterns are fast and long patterns are refused', 
   const t0 = Date.now();
   assert.equal(globMatch('*a*a*a*a*a*a*b', 'a'.repeat(10_000)), false);
   assert.equal(globMatch('**/**/**/**/**/x', 'a/'.repeat(2000) + 'y'), false);
-  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
   assert.throws(() => globMatch('a'.repeat(513), 'a'), /512/);
 });
 

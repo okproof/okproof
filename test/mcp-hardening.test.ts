@@ -163,7 +163,7 @@ test('add_criterion: creating and appending to a regular file still works', asyn
   assert.equal(a.isError, false, a.text);
   const b = await call(cwd, 'okproof_add_criterion', { issue: '9', text: 'second' });
   assert.equal(b.isError, false, b.text);
-  assert.equal(await readFile(join(cwd, '.okproof', '9.md'), 'utf8'), '## #9 New\n\n- [ ] first\n- [ ] second\n');
+  assert.equal(await readFile(join(cwd, '.okproof', '9.md'), 'utf8'), '## #9 New\n\n- [ ] {#first} first\n- [ ] {#second} second\n');
 });
 
 test('init: refuses to write through symlinks (AGENTS.md, .mcp.json, .github, .claude)', async (t) => {

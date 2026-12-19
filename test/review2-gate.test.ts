@@ -1,4 +1,4 @@
-// Independent review, round 2: gate bypasses (deleted verifier file, placeholder proof file).
+// Gate bypasses (deleted verifier file, placeholder proof file).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';

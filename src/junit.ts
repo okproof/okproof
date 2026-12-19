@@ -7,11 +7,13 @@
 // character is visited once, so the cost is linear in the input; an unclosed
 // <testcase> is finished by the next one (or the end of the document).
 import type { TestOutcome } from './ledger.js';
+import { markerIds, withMarkerTags } from './pytest-marker.js';
 
 /** Largest results document accepted (characters for a string, bytes for a file). */
 export const MAX_RESULTS_BYTES = 50 * 1024 * 1024;
 
 const FLAKY_TAGS = new Set(['flakyfailure', 'flakyerror', 'rerunfailure', 'rerunerror']);
+const ASSERTION_PROPS = new Set(['assertions', 'okproof.assertions']);
 const RERUN_PROPS = new Set(['rerun', 'reruns', 'rerun_count']);
 
 const isSpace = (c: number): boolean => c === 32 || c === 9 || c === 10 || c === 13;
@@ -144,7 +146,14 @@ interface Open {
   skipped: boolean;
   failed: boolean;
   flaky: boolean;
+  /** From <property name="assertions" value="N"/> inside the testcase, when the attribute is absent. */
+  assertions?: number;
+  /** Criteria claimed by a pytest marker the run reported as a property (pytest-marker.ts). */
+  claims?: string[];
 }
+
+/** A title is shown at the start of output lines; a line break in it could begin a `::command::` line in a CI log. */
+export const oneLine = (s: string): string => s.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ');
 
 function outcomeOf(t: Open): TestOutcome {
   const { attrs } = t;
@@ -152,9 +161,9 @@ function outcomeOf(t: Open): TestOutcome {
   const seconds = attrs.time ? Number(attrs.time) : undefined;
   const where = attrs.classname ? ` (${attrs.classname})` : '';
   // PHPUnit and some pytest plugins write assertions="N"; absent means unknown.
-  const counted = attrs.assertions !== undefined && /^\d{1,9}$/.test(attrs.assertions.trim()) ? Number(attrs.assertions) : undefined;
+  const counted = attrs.assertions !== undefined && /^\d{1,9}$/.test(attrs.assertions.trim()) ? Number(attrs.assertions) : t.assertions;
   return {
-    title: attrs.name ?? '',
+    title: withMarkerTags(oneLine(attrs.name ?? ''), t.claims ?? []),
     ...(attrs.file ? { file: attrs.file } : {}),
     status,
     evidence: `${status}${seconds !== undefined && !Number.isNaN(seconds) ? ` in ${seconds.toFixed(1)}s` : ''}${where}`,
@@ -240,6 +249,12 @@ export function parseJUnit(xml: string): TestOutcome[] {
     else if (FLAKY_TAGS.has(tag.name)) open.flaky = true;
     else if (tag.name === 'property') {
       const name = tag.attrs.name;
+      if (name !== undefined && ASSERTION_PROPS.has(name.toLowerCase())) {
+        const v = (tag.attrs.value ?? '').trim();
+        if (/^[0-9]{1,9}$/.test(v)) open.assertions = Number(v);
+      }
+      const claimed = markerIds(name, tag.attrs.value);
+      if (claimed.length > 0) open.claims = [...(open.claims ?? []), ...claimed];
       if (name !== undefined && RERUN_PROPS.has(name.toLowerCase())) {
         const value = (tag.attrs.value ?? '1').trim().toLowerCase();
         if (value !== '0' && value !== '' && value !== 'false') open.flaky = true;

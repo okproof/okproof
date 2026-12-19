@@ -1,4 +1,4 @@
-// Independent review, round 2: stronger weak-assertion detection, overclaiming tests,
+// Stronger weak-assertion detection, overclaiming tests,
 // and lint upgrading an unknown assertion count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
