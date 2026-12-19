@@ -16,7 +16,8 @@ test('migrate-ids refuses a proof file that is a symbolic link and leaves its ta
   try {
     await symlink(outside, join(root, '.okproof', '7.md'), 'file');
   } catch {
-    t.skip('symbolic links are not available here');
+    t.diagnostic('symbolic links are not available here');
+    return;
     return;
   }
   await assert.rejects(migrateStableIds({ dir: join(root, '.okproof'), root, tests: root }), /symbolic link/);

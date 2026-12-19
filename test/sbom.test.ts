@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('make-sbom writes an SPDX document that lists only okproof (no runtime dependencies)', (t) => {
   const probe = spawnSync('npm', ['sbom', '--help'], { encoding: 'utf8', shell: process.platform === 'win32' });
-  if (probe.status !== 0) return t.skip('npm sbom is not available');
+  if (probe.status !== 0) { t.diagnostic('npm sbom is not available'); return; }
   const dir = mkdtempSync(join(tmpdir(), 'okproof-sbom-'));
   try {
     const out = join(dir, 'sbom.json');

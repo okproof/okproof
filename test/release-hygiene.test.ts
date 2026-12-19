@@ -5,13 +5,14 @@ import { spawnSync } from 'node:child_process';
 
 const version: string = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const read = (p: string) => readFileSync(p, 'utf8');
+const versionPattern = version.split('.').join('[.]');
 
 test('launchers, citation and changelog carry the package.json version', () => {
-  assert.match(read('CITATION.cff'), new RegExp(`^version: ${version.replace(/\./g, '\.')}$`, 'm'));
-  assert.match(read('packaging/crates/Cargo.toml'), new RegExp(`^version = "${version.replace(/\./g, '\.')}"$`, 'm'));
-  assert.match(read('packaging/pypi/pyproject.toml'), new RegExp(`^version = "${version.replace(/\./g, '\.')}"$`, 'm'));
-  assert.match(read('packaging/pypi/okproof/__init__.py'), new RegExp(`__version__ = "${version.replace(/\./g, '\.')}"`));
-  assert.match(read('packaging/docker/Dockerfile'), new RegExp(`ARG OKPROOF_VERSION=${version.replace(/\./g, '\.')}`));
+  assert.match(read('CITATION.cff'), new RegExp(`^version: ${versionPattern}$`, 'm'));
+  assert.match(read('packaging/crates/Cargo.toml'), new RegExp(`^version = "${versionPattern}"$`, 'm'));
+  assert.match(read('packaging/pypi/pyproject.toml'), new RegExp(`^version = "${versionPattern}"$`, 'm'));
+  assert.match(read('packaging/pypi/okproof/__init__.py'), new RegExp(`__version__ = "${versionPattern}"`));
+  assert.match(read('packaging/docker/Dockerfile'), new RegExp(`ARG OKPROOF_VERSION=${versionPattern}`));
   const top = /^## \[(\d+\.\d+\.\d+)\]/m.exec(read('CHANGELOG.md'));
   assert.equal(top?.[1], version, 'the newest released section of CHANGELOG.md is the package version');
 });

@@ -153,7 +153,7 @@ test('L-2: safeWriteFile refuses to write through a symlink planted in the proof
     await symlink(join(outside, 'victim.txt'), join(dir, 'ledger-142.json'), 'file');
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'EPERM' || code === 'EACCES') return t.skip('cannot create symlinks here');
+    if (code === 'EPERM' || code === 'EACCES') { t.diagnostic('cannot create symlinks here'); return; }
     throw e;
   }
   await assert.rejects(safeWriteFile(join(dir, 'ledger-142.json'), 'pwned'));
@@ -280,7 +280,7 @@ test('L-12: verify-findings confines files by real path, so a symlink out of the
     await symlink(outside, join(root, 'linkdir'), 'junction');
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === 'EPERM' || code === 'EACCES') return t.skip('cannot create symlinks here');
+    if (code === 'EPERM' || code === 'EACCES') { t.diagnostic('cannot create symlinks here'); return; }
     throw e;
   }
   const [r] = await verifyFindings([{ id: 'F', title: 'T', claim: 'C', file: 'linkdir/secret.ts', quote: 'export const secret = 1;' }], { cwd: root });

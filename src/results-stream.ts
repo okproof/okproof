@@ -13,7 +13,7 @@
 // One pass also hashes the raw bytes (the ledger records that digest) and counts testcases. A file above
 // MAX_STREAM_BYTES is still refused.
 import { createHash } from 'node:crypto';
-import { open, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
 import { MAX_RESULTS_BYTES, parseJUnit, readTag, skipDeclaration } from './junit.js';
 import { parseCTRF } from './ctrf.js';
@@ -433,11 +433,11 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
  * keeps its "larger than the limit" error).
  */
 export async function streamResultsIfLarge(path: string, format?: string, cap: number = MAX_RESULTS_BYTES): Promise<StreamedResults | undefined> {
-  const st = await stat(path);
-  if (!st.isFile() || st.size <= cap) return undefined;
   const fh = await open(path, 'r');
   let head: string;
   try {
+    const st = await fh.stat();
+    if (!st.isFile() || st.size <= cap) return undefined;
     const b = Buffer.alloc(16384);
     const { bytesRead } = await fh.read(b, 0, b.length, 0);
     head = b.subarray(0, bytesRead).toString('utf8');

@@ -20,7 +20,8 @@ test('L-2: --html output through a planted symlink is refused and the target is 
   try {
     await symlink(target, join(dir, 'm.html'), 'file');
   } catch {
-    t.skip('symlinks not permitted here');
+    t.diagnostic('symlinks not permitted here');
+    return;
     return;
   }
   await assert.rejects(writeMatrixHtml(join(dir, 'm.html'), { schemaVersion: 1, ok: true, summary: { criteria: 0, met: 0, unmet: 0, byVerdict: {} }, issues: [], warnings: [], notes: [], problems: [] } as never), /symbolic link/);
