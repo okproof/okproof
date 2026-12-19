@@ -4,6 +4,7 @@
 // OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) a test that existed at the base and changed only by gaining the tag fails.
 import { gitTry } from './git-util.js';
 import { analyzeFile, scanBraces } from './lint.js';
+import { MAPPING_FILE, parseMapping } from './mapping.js';
 import { changedFiles, isTestFile } from './worktree.js';
 
 /** At most this many changed test files are read on each side. */
@@ -95,6 +96,40 @@ export function retaggedProblems(found: Retagged[]): string[] {
   return found
     .filter((r) => r.onlyRetagged)
     .map((r) => `${r.gained.join(', ')}: claimed only by retagging ${r.file}:${r.line} '${r.test}', a test that existed at the base without that tag and did not otherwise change. The policy (--require-new-tests-for-new-claims or OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) requires a new or changed test for a new claim.`);
+}
+
+/** A claim a proof folder's mapping.json makes at HEAD and did not make at the base. */
+export interface MappedClaim {
+  file: string;
+  id: string;
+  test: string;
+}
+
+/**
+ * Claims added to `<dirRel>/mapping.json` since the base. A mapping entry attaches a criterion to a test by title, so
+ * the test source never changes: the retag check above cannot see it, and nothing shows the test was written for it.
+ */
+export function mappedClaimsGained(root: string, baseSha: string, dirRel: string): MappedClaim[] {
+  const prefix = dirRel.split('\\').join('/').replace(/^\.\//, '').replace(/\/$/, '');
+  const path = prefix === '' || prefix === '.' ? MAPPING_FILE : `${prefix}/${MAPPING_FILE}`;
+  const head = show(root, 'HEAD', path);
+  if (head === undefined) return [];
+  const base = show(root, baseSha, path);
+  const key = (e: { id: string; title: string; file?: string }): string => `${e.id}\0${e.title}\0${e.file ?? ''}`;
+  const before = new Set(base === undefined ? [] : parseMapping(base).entries.map(key));
+  return parseMapping(head)
+    .entries.filter((e) => !before.has(key(e)))
+    .map((e) => ({ file: path, id: e.id, test: e.title }));
+}
+
+/** One note line per claim gained through mapping.json. */
+export function mappedClaimLines(found: MappedClaim[]): string[] {
+  return found.map((m) => `okproof: ${m.file} newly maps [okproof:${m.id}] to the test '${m.test}'; check that test was written to prove that criterion`);
+}
+
+/** Gate problems under --require-new-tests-for-new-claims: a mapping entry cannot show its test is new, so it fails. */
+export function mappedClaimProblems(found: MappedClaim[]): string[] {
+  return found.map((m) => `${m.id}: claimed through a new ${m.file} entry for '${m.test}'. A mapping changes no test, so it cannot show a new or changed test proves the claim, which the policy (--require-new-tests-for-new-claims or OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) requires. Tag the test in its source instead.`);
 }
 
 export function requireNewTestsOn(flag: boolean | undefined, env: NodeJS.ProcessEnv = process.env): boolean {

@@ -12,7 +12,8 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
   ```
 
   The tag is added to the matching test's title when the results are read (ingest, gate, review). Entries that match
-  no test are listed, and the file is under the same CODEOWNERS rule as the proof files.
+  no test are listed, and the file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
+  each entry added since the base, and `--require-new-tests-for-new-claims` fails it (see [trust.md](trust.md)).
 - **pytest marker.** `@pytest.mark.okproof("7.1")` (several ids: `@pytest.mark.okproof("7.1", "7.2")`) claims criterion
   `7.1`. pytest does not write markers to JUnit XML, so add this to `conftest.py`, which records each marker as a
   testcase property that pytest does write:

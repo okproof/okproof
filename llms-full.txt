@@ -677,6 +677,7 @@ change that needs a reviewer:
 - `verify-*.json`, `diff-*.json` or `revert-*.json` added or changed in a proof folder. Remove the committed file.
 - any change to `quarantine.json` (a pull request could otherwise quarantine its own failing tests).
 - a `repro/<id>.json` removed or changed (a pull request could otherwise drop a confirmed refutation). Adding a new repro file is allowed.
+- `holdout.lock.json` removed or changed (a pull request could otherwise drop the holdout criteria, see [holdout-criteria.md](holdout-criteria.md)). Adding one is allowed.
 
 A reviewer approves any of these with the `okproof-criteria-change` label (or `--allow-criteria-change`). Line endings alone are not a change.
 
@@ -1993,6 +1994,11 @@ Things the gate does not do, stated once so nobody has to find them out the hard
 | **`held` is the model's word plus one passed assertion.** It is not replayed in CI. | A violation can be replayed; the absence of one cannot. | Treat it as at most E3 evidence, never as a replacement for a test ([trust.md](trust.md)). |
 | **The browser verifier supports Chrome only**, and the free probes (persistence, double submit) say nothing on a simple form with no saved state. | Scope of the current driver. | Expect `inconclusive`, not a pass. |
 | **Playwright's JUnit hides retries.** A test that passed on retry is a plain pass. | The format has no field for it. | Use the okproof reporter or CTRF ([recipes/playwright.md](recipes/playwright.md)). |
+| **The results file is the runner's word.** okproof reads statuses and assertion counts as the file states them: a count larger than the test could hold, or a JSON key written twice (the last one wins, as in `JSON.parse`), is not questioned. Without `--strict-assertions` a passing test with no count is not weak. | A results file has no signature; okproof cannot re-run the test. | Produce the results in the gate job itself (`--results`, never a committed file), bind them to the build with `--expect-commit`, and turn on `--strict-assertions`. |
+| **The age of a results file is not checked.** A `timestamp` attribute is not compared with anything. | Clocks and time zones differ between runners; a date proves nothing about which code ran. | `--expect-commit` (or `GITHUB_SHA` in the report) ties the results to a commit; the Action runs the tests in the same job. |
+| **An incomplete run warns, and fails only the criteria it left untested.** A truncated report, a summary or TAP plan larger than the run, `Bail out!`, a crashed Jest file or an aborted TRX run prints `warning: the test results look incomplete`; a criterion whose tests are in the file still reads met. | A test that ran and passed is evidence even when a later one is missing. | Treat the warning as a reason to re-run, and pass `--baseline <n>` so a shrinking run is caught. The TRX `Counters` totals are not compared (data-driven rows make them differ from the result list). |
+| **A tag on a describe block counts in Playwright and Jest results.** Their reported title includes the describe titles, so a tag there claims every test inside (each must still pass and assert). JUnit and CTRF suites need `--tag-scope suite`. | That is how those runners name a test. | Tag the test itself ([results-and-runners.md](results-and-runners.md)). |
+| **Assertion removal is a note, not a failure.** The tamper check notes "fewer assertions" when a changed test file loses assertion calls, but does not fail the gate: refactors move assertions into helpers. | The count is a token heuristic. | Read the note in the gate output; `--strict-assertions` with a runner that reports counts makes an empty test unproven. |
 | **okproof does not judge whether a test is good**, only that a tagged, passing test asserted something and, by keyword, mentions the criterion. | That is a different problem; an optional semantic check is on the roadmap. | Review the tests of criteria that matter ([criterion-quality.md](criterion-quality.md)). |
 
 ---
@@ -2403,7 +2409,8 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
   ```
 
   The tag is added to the matching test's title when the results are read (ingest, gate, review). Entries that match
-  no test are listed, and the file is under the same CODEOWNERS rule as the proof files.
+  no test are listed, and the file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
+  each entry added since the base, and `--require-new-tests-for-new-claims` fails it (see [trust.md](trust.md)).
 - **pytest marker.** `@pytest.mark.okproof("7.1")` (several ids: `@pytest.mark.okproof("7.1", "7.2")`) claims criterion
   `7.1`. pytest does not write markers to JUnit XML, so add this to `conftest.py`, which records each marker as a
   testcase property that pytest does write:
@@ -3126,8 +3133,9 @@ Source file: docs/results-formats.md
 
 Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
 ("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
-incomplete. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
-with any failed step fails, one with undefined or skipped steps counts as skipped. In Allure results each test is its own file: pass the glob `'allure-results/*-result.json'` (quoted), or the
+incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed
+to run, or a TRX run whose `ResultSummary` outcome is `Aborted`, also marks the run incomplete. In Cucumber JSON a scenario tag `@okproof:7.1` becomes `[okproof:7.1]` on the test title; a scenario
+with any failed step or failed hook (the `before`/`after` lists Cucumber-JVM and Ruby write, on the scenario or on a step) fails, one with undefined or skipped steps counts as skipped. In Allure results each test is its own file: pass the glob `'allure-results/*-result.json'` (quoted), or the
 `allure-results` folder, which stands for the `*-result.json` files directly inside it (container files, attachments and
 `environment.properties` are ignored). `broken` counts as failed, `skipped` as skipped, `unknown` as not passed; a passed
 test with `statusDetails.flaky: true` is flaky. A label `tag` with the value `okproof:7.1` becomes `[okproof:7.1]` on
@@ -4026,6 +4034,11 @@ the same as at the base apart from its tags fails. Limits: a test is matched by 
 file, so a test moved to another file in the same pull request counts as new; the "only the tag changed" comparison is
 made for JavaScript and TypeScript, and in other languages a test that existed at the base counts as unchanged. Adding a
 tag to a test is not reported as a removed test by the tamper check.
+
+A claim made through `.okproof/mapping.json` changes no test file, so nothing can show the test was written for it. The
+gate (with `--base`) lists every mapping entry added since the base (`okproof: .okproof/mapping.json newly maps
+[okproof:7.2] to the test '...'`), and under `--require-new-tests-for-new-claims` such an entry fails: tag the test in
+its source instead.
 
 ## Phantom results
 

@@ -11,11 +11,12 @@ import { join, relative, resolve, sep } from 'node:path';
 import { DEFAULT_MIN_LEVEL } from './evidence.js';
 import { parseProof, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
 import { QUARANTINE_FILE } from './quarantine.js';
+import { HOLDOUT_LOCK } from './holdout.js';
 import { realOrResolved } from './worktree.js';
 
 export type ChangeKind = 'added' | 'removed' | 'edited' | 'level-lowered' | 'level-raised' | 'pre-added' | 'pre-removed' | 'verify-dropped' | 'renumbered' | 'file-removed'
   // Files around the proof files that a pull request must not quietly add or change (docs/adversarial-evidence.md).
-  | 'artifact-committed' | 'quarantine-changed' | 'testers-changed' | 'repro-removed' | 'repro-changed';
+  | 'artifact-committed' | 'quarantine-changed' | 'testers-changed' | 'repro-removed' | 'repro-changed' | 'holdout-changed';
 
 export interface CriteriaChange {
   kind: ChangeKind;
@@ -34,7 +35,7 @@ export interface CriteriaChange {
   weakens: boolean;
 }
 
-const WEAKENING = new Set<ChangeKind>(['removed', 'edited', 'level-lowered', 'pre-added', 'verify-dropped', 'renumbered', 'file-removed', 'artifact-committed', 'quarantine-changed', 'testers-changed', 'repro-removed', 'repro-changed']);
+const WEAKENING = new Set<ChangeKind>(['removed', 'edited', 'level-lowered', 'pre-added', 'verify-dropped', 'renumbered', 'file-removed', 'artifact-committed', 'quarantine-changed', 'testers-changed', 'repro-removed', 'repro-changed', 'holdout-changed']);
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** The level a criterion requires: its own `{E3}`, else the floor the gate is run with (`--min-level`, default E2). */
@@ -134,6 +135,7 @@ export function describeChange(c: CriteriaChange): string {
     case 'testers-changed': return `${c.file} was ${c.detail}: it lists the keys whose signatures make a manual test record count as E2. Revert the change, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves it.`;
     case 'repro-removed': return `${c.file} was REMOVED: it is a confirmed refutation of the criterion. Restore it, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves dropping it (fix the bug first).`;
     case 'repro-changed': return `${c.file} was CHANGED: it is a confirmed refutation of the criterion. Restore it, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves the new script.`;
+    case 'holdout-changed': return `${c.file} was ${c.detail}: it is the commitment to the holdout criteria, and without it the gate checks none of them. Restore it, or add the "${CRITERIA_OVERRIDE_LABEL}" label if a reviewer approves the new commitment.`;
     case 'added': return `#${c.issue} ${c.id} added: "${t(c.text)}"`;
   }
 }
@@ -179,10 +181,11 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
     if (size === undefined || Number(size) > MAX_SIDE_FILE_BYTES) return undefined; // too big to compare: counts as changed
     return gitOut(root, ['show', `${rev}:${path}`]);
   };
-  const watched = (path: string): 'artifact' | 'quarantine' | 'testers' | 'repro' | undefined => {
+  const watched = (path: string): 'artifact' | 'quarantine' | 'testers' | 'repro' | 'holdout' | undefined => {
     const rel = prefix === '' ? path : path.startsWith(`${prefix}/`) ? path.slice(prefix.length + 1) : undefined;
     if (rel === undefined) return undefined;
     if (rel === QUARANTINE_FILE) return 'quarantine';
+    if (rel === HOLDOUT_LOCK) return 'holdout';
     if (rel === 'testers.json') return 'testers';
     if (!rel.includes('/')) return isArtifact(rel) ? 'artifact' : undefined;
     return rel.startsWith('repro/') && !rel.slice(6).includes('/') && rel.endsWith('.json') ? 'repro' : undefined;
@@ -206,6 +209,9 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
       else if (inBase && inHead) push('repro-changed', path, 'changed');
     } else if (what === 'testers') {
       push('testers-changed', path, inBase ? (inHead ? 'changed' : 'removed') : 'added');
+    } else if (what === 'holdout') {
+      // Adding a commitment only adds criteria; changing or removing one can drop them.
+      if (inBase) push('holdout-changed', path, inHead ? 'changed' : 'removed');
     } else if (what === 'quarantine') {
       push('quarantine-changed', path, inBase ? (inHead ? 'changed' : 'removed') : 'added');
     } else if (inHead) {

@@ -216,6 +216,11 @@ file, so a test moved to another file in the same pull request counts as new; th
 made for JavaScript and TypeScript, and in other languages a test that existed at the base counts as unchanged. Adding a
 tag to a test is not reported as a removed test by the tamper check.
 
+A claim made through `.okproof/mapping.json` changes no test file, so nothing can show the test was written for it. The
+gate (with `--base`) lists every mapping entry added since the base (`okproof: .okproof/mapping.json newly maps
+[okproof:7.2] to the test '...'`), and under `--require-new-tests-for-new-claims` such an entry fails: tag the test in
+its source instead.
+
 ## Phantom results
 
 A results file is data, and a pull request can write one that names a passing test that does not exist. Give the gate

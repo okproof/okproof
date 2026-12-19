@@ -57,6 +57,7 @@ export function trxToCtrf(xml: string): CtrfLike {
   const classOf = new Map<string, string>();
   const rows: Array<{ name: string; status: string; duration?: number; testId?: string }> = [];
   let unitId: string | undefined;
+  let aborted = false;
   let i = 0;
   const n = xml.length;
   while (i < n) {
@@ -96,6 +97,7 @@ export function trxToCtrf(xml: string): CtrfLike {
     }
     if (tag.name === 'unittest') unitId = tag.attrs.id;
     else if (tag.name === 'testmethod' && unitId !== undefined && tag.attrs.classname) classOf.set(unitId, tag.attrs.classname);
+    else if (tag.name === 'resultsummary' && (tag.attrs.outcome ?? '').toLowerCase() === 'aborted') aborted = true;
     else if (tag.name === 'unittestresult' && tag.attrs.testname !== undefined) {
       const status = TRX_STATUS[(tag.attrs.outcome ?? '').toLowerCase()] ?? 'other';
       const duration = trxSeconds(tag.attrs.duration);
@@ -106,7 +108,8 @@ export function trxToCtrf(xml: string): CtrfLike {
     const cls = r.testId ? classOf.get(r.testId) : undefined;
     return { name: r.name, status: r.status, ...(r.duration !== undefined ? { duration: r.duration } : {}), ...(cls ? { suite: cls } : {}) };
   });
-  return { results: { tests, summary: { tests: tests.length } } };
+  // A run VSTest reports as aborted may have lost results: the gate then says the run looks incomplete.
+  return { results: { tests, summary: { tests: tests.length }, ...(aborted ? { extra: { aborted: true } } : {}) } };
 }
 
 // ----------------------------------------------------------------------------- TAP
@@ -134,7 +137,8 @@ export function tapToCtrf(text: string): CtrfLike {
     let desc = m[3] ?? '';
     // A SKIP/TODO directive follows a "#" at the start of the description or after whitespace ("ok 3 # SKIP x" has no
     // description at all). Missing it would count a skipped test, and any tag after the directive, as passed.
-    const dm = /(?:^|\s)#\s*((?:skip|todo)\b.*)$/i.exec(desc);
+    // TAP::Parser reads any word starting with SKIP as the directive ("# SKIPPED: reason"), so that spelling skips too.
+    const dm = /(?:^|\s)#\s*((?:skip\w*|todo)\b.*)$/i.exec(desc);
     const skipped = dm !== null;
     if (dm) desc = desc.slice(0, dm.index);
     tests.push({ name: desc.trim() || `test ${m[2] ?? tests.length + 1}`, status: skipped ? 'skipped' : m[1] === 'ok' ? 'passed' : 'failed' });
@@ -166,8 +170,14 @@ export function cucumberToCtrf(text: string): CtrfLike {
         .map((t) => (isObj(t) && typeof t.name === 'string' ? CUKE_TAG.exec(t.name) : null))
         .filter((m): m is RegExpExecArray => m !== null)
         .map((m) => `[okproof:${m[1]}${m[2] ?? ''}]`);
-      const steps = (Array.isArray(el.steps) ? el.steps : []).filter(isObj).map((s) => (isObj(s.result) && typeof s.result.status === 'string' ? s.result.status.toLowerCase() : 'undefined'));
-      const status = steps.includes('failed') ? 'failed' : steps.length > 0 && steps.every((s) => s === 'passed') ? 'passed' : 'skipped';
+      const statusOf = (s: Record<string, unknown>): string => (isObj(s.result) && typeof s.result.status === 'string' ? s.result.status.toLowerCase() : 'undefined');
+      const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : []);
+      const stepList = list(el.steps);
+      const steps = stepList.map(statusOf);
+      // Cucumber-JVM and Ruby write hooks beside the steps (scenario before/after, and per step before/after). A failed
+      // hook fails the scenario, so a hook that did not pass keeps it from counting as passed.
+      const hooks = [...list(el.before), ...list(el.after), ...stepList.flatMap((s) => [...list(s.before), ...list(s.after)])].map(statusOf);
+      const status = steps.includes('failed') || hooks.includes('failed') ? 'failed' : steps.length > 0 && steps.every((s) => s === 'passed') && hooks.every((s) => s === 'passed') ? 'passed' : 'skipped';
       tests.push({ name: [el.name, ...tags].join(' '), status, ...(uri ? { filePath: uri } : {}), ...(feature ? { suite: feature } : {}) });
     }
   }
@@ -209,7 +219,9 @@ export function jestToCtrf(text: string): CtrfLike {
     }
   }
   const declared = typeof doc.numTotalTests === 'number' && Number.isInteger(doc.numTotalTests) ? doc.numTotalTests : tests.length;
-  return { results: { tests, summary: { tests: declared } } };
+  // A test file that failed to run (a syntax error, a crash in setup) reports no tests at all: the run is incomplete.
+  const crashed = (typeof doc.numRuntimeErrorTestSuites === 'number' && doc.numRuntimeErrorTestSuites > 0) || doc.testResults.some((f) => isObj(f) && f.testExecError !== undefined && f.testExecError !== null);
+  return { results: { tests, summary: { tests: declared }, ...(crashed ? { extra: { aborted: true } } : {}) } };
 }
 
 // ----------------------------------------------------------------------------- Allure results

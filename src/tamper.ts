@@ -256,7 +256,7 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
   const addedTitles = new Set<string>();
   const removedTitles: { title: string; file: string; line: number }[] = [];
   const deletedWithoutTitles: string[] = [];
-  const perFile: { file: string; removedAsserts: number; addedAsserts: number; hadRemovedTest: boolean }[] = [];
+  const perFile: { file: string; removedAsserts: number; addedAsserts: number; removedTitles: string[] }[] = [];
   let testFiles = 0;
 
   for (const d of diffs) {
@@ -266,7 +266,7 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
     if (!isTestFile(d.path)) continue;
     if (++testFiles > MAX_TEST_FILES) continue;
 
-    let fileRemovedTitles = 0;
+    const fileRemovedTitles: string[] = [];
     let removedAsserts = 0;
     let addedAsserts = 0;
     for (const l of d.removed) {
@@ -274,7 +274,7 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
       const title = untagged(declaredTitle(l.text));
       if (title !== undefined) {
         removedTitles.push({ title, file: d.path, line: l.line });
-        fileRemovedTitles++;
+        fileRemovedTitles.push(title);
       }
     }
     for (const l of d.addedLines) {
@@ -288,8 +288,8 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
       const exit = exitShortcut(l.text);
       if (exit) findings.push({ kind: 'exit-shortcut', severity: 'error', file: d.path, line: l.line, text: `${exit} added, which ends the run with a success status: ${l.text.trim().slice(0, 100)}` });
     }
-    if (d.deleted && fileRemovedTitles === 0) deletedWithoutTitles.push(d.path);
-    perFile.push({ file: d.path, removedAsserts, addedAsserts, hadRemovedTest: fileRemovedTitles > 0 });
+    if (d.deleted && fileRemovedTitles.length === 0) deletedWithoutTitles.push(d.path);
+    perFile.push({ file: d.path, removedAsserts, addedAsserts, removedTitles: fileRemovedTitles });
   }
 
   if (testFiles > MAX_TEST_FILES) {
@@ -304,7 +304,10 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
     findings.push({ kind: 'test-removed', severity: 'error', file: f, text: 'test file deleted (its tests cannot be itemised for this language)' });
   }
   for (const f of perFile) {
-    if (!f.hadRemovedTest && f.removedAsserts > f.addedAsserts) {
+    // A removed test is already an error. A test whose declaring line was rewritten (a one-line test with its
+    // assertion taken out) is declared again, so it still counts here.
+    const hadRemovedTest = f.removedTitles.some((t) => !addedTitles.has(t));
+    if (!hadRemovedTest && f.removedAsserts > f.addedAsserts) {
       findings.push({ kind: 'assertions-removed', severity: 'warn', file: f.file, text: `fewer assertions (${f.removedAsserts} removed, ${f.addedAsserts} added)` });
     }
   }
