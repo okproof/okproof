@@ -1,1 +1,0 @@
-- `okproof gate --tests-list <file>` (`OKPROOF_TESTS_LIST`) checks tagged results against the saved output of `npx playwright test --list` (or one title per line) and fails on a result that names a test the suite does not have.

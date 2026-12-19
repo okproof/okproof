@@ -1,1 +1,0 @@
-- Committed ledgers are validated: a ledger that is malformed, has an unknown verdict or level, or whose `proven` disagrees with its entries is a gate failure that names the file, where before some of these crashed or were skipped. Ledgers written by okproof carry `"schemaVersion": 1`. Migration: rebuild ledgers with `okproof ingest`; do not edit them by hand.

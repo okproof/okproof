@@ -1,1 +1,0 @@
-- tsconfig: noUnusedLocals, noUnusedParameters and noImplicitReturns on; one errorMessage() helper replaces the Error casts.

@@ -1,1 +1,0 @@
-- `okproof check` and `okproof verify` reject a flag they do not know (exit 2) instead of ignoring it, so a script with a misspelled flag that used to run now fails. Migration: run `okproof --help` and fix the flag.

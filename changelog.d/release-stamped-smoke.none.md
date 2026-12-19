@@ -1,1 +1,0 @@
-- Release: the stamped build is packed and smoke-tested (packed CLI, stamped commit, pinned workflow) before it is attested and published.

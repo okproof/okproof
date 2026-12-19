@@ -1,1 +1,0 @@
-- The README is now a short entry page. The reference sections moved to `docs/` (proof files and the gate, results and runners, evidence levels, weak tests, differential proof and revert check, reviewing and sync, the GitHub Action, the browser driver and verifier); the section anchors in the README that moved are now links on those pages.

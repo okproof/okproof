@@ -1,2 +1,0 @@
-- `docs/environment.md`: every `OKPROOF_*` environment variable in one table, checked against the code by a test; `docs/ROADMAP.md`, `docs/adr/` (decision records), `docs/maintainer-actions.md` and `examples/agent-demo` (a skipped and an assertionless test that okproof blocks, no browser needed).
-- SECURITY.md states fix-time targets and the disclosure window.

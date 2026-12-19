@@ -1,1 +1,0 @@
-- `okproof --help`, `-h` and `help` print the usage (one command per line) and exit 0; `--version`, `-v` and `version` print the version. Before, `okproof --help` exited 2, which also broke the Docker image's default command. `okproof check` and `okproof verify` now stop with exit 2 and "Unknown option --x" on a flag they do not know, instead of ignoring a typo.

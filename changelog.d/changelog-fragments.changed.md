@@ -1,1 +1,0 @@
-- Changelog fragments: each change adds a small file to `changelog.d/` instead of editing `CHANGELOG.md`, so pull requests no longer conflict on it. `node scripts/changelog.mjs --release` moves them into Unreleased at release time, and CI checks they are well-formed.

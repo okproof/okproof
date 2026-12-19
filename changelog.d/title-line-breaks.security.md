@@ -1,1 +1,0 @@
-- Test titles have their line breaks stripped before they reach workflow-command output (a title containing a line break could start a `::` command), and more output writers refuse a symbolic link at the target.

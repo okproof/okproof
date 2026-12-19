@@ -1,1 +1,0 @@
-- A tag on a test with nested subtests is reported with the untagged subtests listed; `--tag-scope suite` hands the parent tag to `Parent > child` entries. JUnit reads an `assertions` property as the assertion count when the attribute is absent.

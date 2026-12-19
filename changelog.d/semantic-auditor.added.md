@@ -1,1 +1,0 @@
-- Optional advisory semantic auditor scaffold in packages/semantic-auditor (separate package, bring your own model) and a documented advice reader in the core (docs/semantic-auditor.md).

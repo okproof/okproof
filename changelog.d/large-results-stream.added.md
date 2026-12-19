@@ -1,1 +1,0 @@
-- Results files above 50 MB are read as a stream when they are JUnit XML or CTRF JSON (up to 2 GB), without loading the whole file; TRX, TAP, Cucumber and Jest JSON keep the size limit (issue #42).

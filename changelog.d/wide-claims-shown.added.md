@@ -1,1 +1,0 @@
-- The PR comment, job summary, HTML report and gate output always list tests that claim more than 2 criteria, with the count, whether or not a `--max-claims` limit is set. The gate result is unchanged unless a limit is set.

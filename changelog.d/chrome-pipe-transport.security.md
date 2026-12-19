@@ -1,1 +1,0 @@
-- The browser driver talks to Chrome over --remote-debugging-pipe by default, so no loopback debugging port is opened; the launch falls back to a port when the pipe cannot start, and `transport: 'port'` forces it.

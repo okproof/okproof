@@ -1,1 +1,0 @@
-- Playwright `test.fail()`, `test.fixme()` and `test.skip()` tests are no longer credited as proof. With `--lint`, a tagged JUnit pass whose test source carries one of these calls (conditional or not) is withheld with a reason; the okproof Playwright reporter does not credit a test Playwright expected not to pass.

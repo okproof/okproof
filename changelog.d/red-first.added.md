@@ -1,1 +1,0 @@
-- `okproof red-first` and `gate --require-red-first` (or `OKPROOF_REQUIRE_RED_FIRST=1`): a criterion test must fail on the base commit and pass on HEAD; E4 under the policy needs it; ledger entries gain `redFirst` (docs/red-first.md).

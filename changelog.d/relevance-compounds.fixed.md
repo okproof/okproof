@@ -1,1 +1,0 @@
-- Relevance lint matches inflected forms and compounds (German "Rechnung" and "Rechnungsnummer"). A second tag in the same test title is no longer read as a subtest.

@@ -1,1 +1,0 @@
-- `okproof sync` reads the GitHub issue through the `IssueSource` interface (`githubSource`) instead of calling the fetcher directly; behaviour is unchanged. The Markdown and JSON-export readers refuse files over 1 MiB and non-regular files.

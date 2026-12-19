@@ -1,1 +1,0 @@
-- `okproof sync --source markdown|json-export --ref <path>` reads an issue from a Markdown file or a Jira, Linear or GitLab JSON export; new `IssueSource` interface (docs/issue-sources.md). Holdout criteria: a hash-committed file read only at gate time (docs/holdout-criteria.md).

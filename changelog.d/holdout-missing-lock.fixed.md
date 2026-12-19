@@ -1,1 +1,0 @@
-- `okproof gate` no longer fails with ENOENT when the proof folder has no holdout.lock.json.

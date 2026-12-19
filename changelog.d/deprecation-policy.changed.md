@@ -1,1 +1,0 @@
-- The changelog has a `breaking` fragment category (a **Breaking** section with the migration step), and RELEASING.md states the deprecation policy: what is public, a deprecation window of two minor releases before removal until 1.0, and the per-format stability of the proof file, the ledger and the draft files.

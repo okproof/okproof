@@ -1,1 +1,0 @@
-- Gate policy switches: `--require-base` (`OKPROOF_REQUIRE_BASE=1`) fails a run that has criteria but no `--base`; `--refuse-committed-ledgers` (`OKPROOF_REFUSE_COMMITTED_LEDGERS=1`) fails a run without `--results`. A committed ledger is reported as UNTRUSTED, and `okproof doctor` hints at the base.

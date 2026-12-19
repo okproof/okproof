@@ -1,1 +1,0 @@
-- Pinned dependencies (OpenSSF Scorecard): the Docker image installs the npm tarball only after its pinned SHA-512 matches, and the release workflow checks the `mcp-publisher` archive against a pinned SHA-256 before the signature check.

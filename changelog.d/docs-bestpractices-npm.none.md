@@ -1,1 +1,0 @@
-- OpenSSF Best Practices: ready-to-paste answers for the four unfilled Passing fields, and npm hygiene steps (deprecate the stub version, old bug URLs) in docs/maintainer-actions.md.

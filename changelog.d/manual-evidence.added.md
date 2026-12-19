@@ -1,1 +1,0 @@
-- `okproof manual add|check` and `gate --accept-manual` (or `OKPROOF_ACCEPT_MANUAL=1`): signed manual tester records for criteria with no tagged test; signed records count as E2, unsigned as E1 (docs/manual-evidence.md). Changing `.okproof/testers.json` in a pull request now needs the criteria-change override.

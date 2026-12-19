@@ -1,1 +1,0 @@
-- `okproof doctor` warns when the workflow checks out with depth 1 while the criteria guard is on (the guards compare with the merge base, which a depth-1 checkout does not have). Use `fetch-depth: 0`, or let the Action deepen the fetch.

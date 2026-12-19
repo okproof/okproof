@@ -1,1 +1,0 @@
-- `okproof attestation verify` pins the signer workflow and source ref the ledger records (run.workflow, run.ref) by default; `--no-pin` turns it off. Ledgers now record both.
