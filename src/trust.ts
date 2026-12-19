@@ -187,6 +187,10 @@ export interface GateArgs {
   excludeLintUpgraded: boolean;
   /** Fail (not warn) when ledgers are read from git instead of rebuilt from --results. */
   refuseCommittedLedgers: boolean;
+  /** With --base: fail when a test that existed at the base only gained a criterion tag. */
+  requireNewTestsForNewClaims?: boolean;
+  /** The suite's real test list (`npx playwright test --list` output): a tagged result not in it fails. */
+  testsList?: string;
 }
 
 /** Parses the arguments after `okproof gate`. `--format` and `--lint` are handled by the caller. */
@@ -221,6 +225,9 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--override-requires-code-owner') out.overrideRequiresOwner = true;
     else if (a === '--exclude-lint-upgraded') out.excludeLintUpgraded = true;
     else if (a === '--refuse-committed-ledgers') out.refuseCommittedLedgers = true;
+    else if (a === '--require-new-tests-for-new-claims') out.requireNewTestsForNewClaims = true;
+    else if (a === '--tests-list') out.testsList = need(a, list[++i]);
+    else if (a.startsWith('--tests-list=')) out.testsList = a.slice('--tests-list='.length);
     else if (a === '--base') out.base = need(a, list[++i]);
     else if (a.startsWith('--base=')) out.base = a.slice('--base='.length);
     else if (a === '--replays') out.replays = need(a, list[++i]);

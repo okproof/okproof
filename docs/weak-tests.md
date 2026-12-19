@@ -53,7 +53,12 @@ assertions only inside `if (false)` or after a `return`, only inside a local
 function the test never calls, or only inside a `try { } catch { }` that swallows
 the failure. One real assertion next to a trivial one is enough to pass this
 check. A test that claims more criteria than `--max-claims` (default 3) is
-reported `OVERCLAIM`: advisory, and a failure with `--strict-relevance`. It also reports tags naming a
+reported `OVERCLAIM`: advisory, and a failure with `--strict-relevance`. Whatever the limit, the PR comment, the job
+summary, `okproof report` and the gate output always list each test that claims more than 2 criteria, with the count,
+so one weak test standing in for many criteria is visible; the gate result changes only when a limit is set
+(`--max-claims` or `OKPROOF_MAX_CLAIMS`) together with `--strict-relevance`. A tagged test that calls `test.fail(`,
+`test.fixme(` or `test.skip(` is reported `EXPECTED`, and with `--lint` its JUnit pass is withheld
+(see [What counts as an assertion](assertion-proof.md#testfail-testfixme-and-testskip-in-junit)). It also reports tags naming a
 criterion that no proof file lists, and criteria no tagged test claims. It
 exits 1 on a weak test or a dangling tag. Untested criteria are listed but do
 not fail the run. Also available as `lintTests()` and the `okproof_lint` MCP tool.

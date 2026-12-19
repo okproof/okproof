@@ -1,0 +1,1 @@
+- With `--base`, the gate and `okproof review` list tests that existed at the base and gained a criterion tag in the pull request. The policy switch `--require-new-tests-for-new-claims` (`OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`) fails such a test when only its tag changed. Adding a tag to a test is no longer reported as a removed test by the tamper check.

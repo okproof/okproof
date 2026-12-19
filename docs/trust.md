@@ -63,6 +63,8 @@ These are off by default, so an existing setup does not change. Each is a flag a
 | --- | --- | --- |
 | `--require-base` | `OKPROOF_REQUIRE_BASE=1` | A gate run with proof files but no `--base` fails. Without a base, a criterion edited after its tests were written (and a changed test) goes unnoticed. `okproof doctor` warns about a workflow that runs the gate without `--base`. |
 | `--refuse-committed-ledgers` | `OKPROOF_REFUSE_COMMITTED_LEDGERS=1` | A gate run without `--results` fails. The committed ledgers are always reported as UNTRUSTED. |
+| `--require-new-tests-for-new-claims` | `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1` | Needs `--base`. A test that existed at the base without a criterion's tag and changed only by gaining it fails: a new claim needs a new or changed test. Without the switch the same tests are listed as notes (see "Tags moved onto older tests" below). |
+| `--tests-list <file>` | `OKPROOF_TESTS_LIST=<file>` | A tagged result whose title is not in the suite's real test list fails (see "Phantom results" below). |
 | `--exclude-lint-upgraded` | `OKPROOF_EXCLUDE_LINT_UPGRADED=1` | An assertion count that only lint supplied (the runner gave none) does not lift E1 to E2. The ledger records those tests as `lint-upgraded` either way. |
 | `--override-requires-code-owner` | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER=1` (Action input `override-requires-code-owner`) | The override labels (`okproof-criteria-change`, `okproof-test-change`) stand only when the person who added the label is a code owner, read from CODEOWNERS at the base commit. A team owner needs a token that can read team membership. When okproof cannot tell who added the label, the override is refused. |
 
@@ -195,3 +197,38 @@ that matters.
 `okproof verify` when it calls the Claude API. It is pinned to
 `>=1.0.0 <2.0.0` (the current major is 1.x), so a future breaking major is not
 picked up silently. Everything else in okproof has zero runtime dependencies.
+
+## Tags moved onto older tests
+
+A tag can be added to a test that was already green before the pull request, so the test "proves" a criterion it was
+never written for. With `--base`, `okproof gate` notes every test in a changed test file that existed at the base and
+gained a criterion tag, per criterion id, for example:
+
+```
+okproof: tests/pay.test.js:4 test 'refund works' existed at the base and gained [okproof:7.refund] with no other change; check it was written to prove that criterion
+```
+
+`okproof review --base <ref>` lists the same tests under "Existing tests that gained a criterion tag" (and as
+`retagged` in `--json`), so they appear in the reviewer table of the PR comment. The gate result does not change unless
+`--require-new-tests-for-new-claims` (or `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`) is set; then a test whose code is
+the same as at the base apart from its tags fails. Limits: a test is matched by its title (or function name) in the same
+file, so a test moved to another file in the same pull request counts as new; the "only the tag changed" comparison is
+made for JavaScript and TypeScript, and in other languages a test that existed at the base counts as unchanged. Adding a
+tag to a test is not reported as a removed test by the tamper check.
+
+## Phantom results
+
+A results file is data, and a pull request can write one that names a passing test that does not exist. Give the gate
+the list of tests the suite really has, produced in the same job, and any tagged result not in it fails:
+
+```yaml
+- run: npx playwright test --list > okproof-tests.txt
+- run: npx playwright test --reporter=junit > results.xml
+- run: npx okproof gate --results results.xml --tests-list okproof-tests.txt
+```
+
+okproof reads the `--list` output (`[project] › file:line:col › describe › title`), `--reporter=list` lines, and a plain
+file with one title per line; it runs nothing and makes no network call. A result matches when its whole title path or
+its last part is listed, tags included, so a tag the reporter adds from an annotation (it is not in the `--list`
+output) does not match: put the tag in the title when you use `--tests-list`. With `--tests-list` and no `--results`,
+or a list that is missing or names no test, the gate stops with exit 2.

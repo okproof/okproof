@@ -12,6 +12,7 @@ import type { LintResult } from './lint.js';
 import { loadResults, splitResultsSpec } from './results-merge.js';
 import { ledgersFromResults, type LintRequest } from './trust.js';
 import { repoRoot } from './worktree.js';
+import { retaggedTests, type Retagged } from './retagged.js';
 import { spawnSync } from 'node:child_process';
 
 export interface ReviewTest {
@@ -46,6 +47,8 @@ export interface Review {
   warnings: string[];
   /** Criteria changes with no row to attach to (removed criteria). */
   removed: CriteriaChange[];
+  /** With a base: tests that existed at the base and gained a criterion tag in this pull request. */
+  retagged?: Retagged[];
 }
 
 export interface ReviewOptions {
@@ -96,7 +99,8 @@ export async function buildReview(opts: ReviewOptions): Promise<Review> {
     }
     removed.push(...changes.filter((c) => c.kind === 'removed' || c.kind === 'file-removed'));
   }
-  return { schemaVersion: 1, ...(baseSha ? { base: baseSha } : {}), rows, warnings, removed };
+  const retagged = baseSha ? retaggedTests(root, baseSha).found : undefined;
+  return { schemaVersion: 1, ...(baseSha ? { base: baseSha } : {}), rows, warnings, removed, ...(retagged && retagged.length > 0 ? { retagged } : {}) };
 }
 
 function rowFor(issue: string, e: LedgerEntry, changes: CriteriaChange[], locs: { file: string; line: number }[], changedFiles: Set<string> | undefined): ReviewRow {
@@ -150,6 +154,10 @@ export function renderReviewMarkdown(r: Review): string {
   if (r.removed.length > 0) {
     lines.push('', '**Removed from the proof in this pull request:**');
     for (const c of r.removed) lines.push(`- ${describeChange(c)}`);
+  }
+  if (r.retagged && r.retagged.length > 0) {
+    lines.push('', '**Existing tests that gained a criterion tag in this pull request** (they were there before the claim; check each was written to prove it):');
+    for (const t of r.retagged) lines.push(`- ${t.gained.map((id) => `\`${id}\``).join(', ')}: ${cell(t.test)} (${t.file}:${t.line}${t.onlyRetagged ? ', only the tag changed' : ', test also changed'})`);
   }
   return lines.join('\n');
 }

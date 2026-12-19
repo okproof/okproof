@@ -12,6 +12,7 @@ import { safeWriteFile } from './safe-write.js';
 import { join } from 'node:path';
 import { MAX_RESULTS_BYTES } from './junit.js';
 import { validateLedger, type Ledger, type LedgerEntry } from './ledger.js';
+import { WIDE_CLAIM_NOTE_ABOVE, wideClaims } from './wide-claims.js';
 
 export interface ReportRun {
   /** What to call this run in the history: a file name, a date or a run number. */
@@ -90,6 +91,8 @@ export function buildReportHtml(runs: ReportRun[]): string {
     const history = list.length > 1 ? `<h3>History (${list.length} runs, oldest first)</h3>${historyTable(list)}` : '';
     return `<section><h2>#${esc(issue)} ${esc(latest.ledger.title)}</h2>${historyTable([latest])}${history}<h3>Criteria in ${esc(latest.label)}</h3>${criteriaTable(latest.ledger)}</section>`;
   });
+  const wide = wideClaims(runs.map((r) => r.ledger));
+  const wideHtml = wide.length ? `<section><h2>Tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria</h2><p class="mute">One test standing in for many criteria: check it really proves each one, or set a limit with --max-claims.</p><ul>${wide.map((w) => `<li>${esc(w.title)}: ${w.ids.length} criteria (${esc(w.ids.join(', '))})</li>`).join('')}</ul></section>` : '';
   const all = runs.flatMap((r) => r.ledger.entries);
   const total = countEntries(all);
   return `<!doctype html>
@@ -99,6 +102,7 @@ export function buildReportHtml(runs: ReportRun[]): string {
 <h1>okproof report</h1>
 <p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${issues.size} issue${issues.size === 1 ? '' : 's'}. Static file: no scripts, no external assets. Verdicts are those in the ledger files; this report does not re-judge them. ${total.flaky} flaky test result${total.flaky === 1 ? '' : 's'} across all runs.</p>
 ${sections.join('\n')}
+${wideHtml}
 </body></html>
 `;
 }

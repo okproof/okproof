@@ -7,6 +7,7 @@
 // reviewer can allow a change on purpose. Plain string code only (no pattern is built from the input), so a hostile
 // diff cannot make it slow. No model, no network.
 import { changedFiles, git, isTestFile } from './worktree.js';
+import { stripTags } from './relevance.js';
 
 export type TamperKind = 'test-removed' | 'skip-added' | 'only-added' | 'snapshot-changed' | 'exit-shortcut' | 'assertions-removed' | 'too-many-files';
 
@@ -239,6 +240,9 @@ export function declaredTitle(line: string): string | undefined {
   return j < t.length && title !== '' ? title : undefined;
 }
 
+/** A title with its [okproof:...] tags removed: adding or moving a tag does not remove a test (retagging is reported on its own, see retagged.ts). */
+const untagged = (title: string | undefined): string | undefined => (title === undefined ? undefined : stripTags(title).replace(/\s+/g, ' ').trim() || title);
+
 export function isSnapshotPath(path: string): boolean {
   const p = path.toLowerCase();
   return p.endsWith('.snap') || p.includes('/__snapshots__/') || p.startsWith('__snapshots__/') || p.includes('.approved.') || p.includes('.verified.');
@@ -267,7 +271,7 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
     let addedAsserts = 0;
     for (const l of d.removed) {
       removedAsserts += assertionCount(l.text);
-      const title = declaredTitle(l.text);
+      const title = untagged(declaredTitle(l.text));
       if (title !== undefined) {
         removedTitles.push({ title, file: d.path, line: l.line });
         fileRemovedTitles++;
@@ -275,7 +279,7 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
     }
     for (const l of d.addedLines) {
       addedAsserts += assertionCount(l.text);
-      const title = declaredTitle(l.text);
+      const title = untagged(declaredTitle(l.text));
       if (title !== undefined) addedTitles.add(title);
       const skip = skipMarker(l.text);
       if (skip) findings.push({ kind: 'skip-added', severity: 'error', file: d.path, line: l.line, text: `${skip} added: ${l.text.trim().slice(0, 100)}` });

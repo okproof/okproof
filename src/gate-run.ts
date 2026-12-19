@@ -26,6 +26,9 @@ import { pullRequestNumber } from './github.js';
 import { CRITERIA_OVERRIDE_LABEL } from './criteria-diff.js';
 import { TEST_CHANGE_OVERRIDE_LABEL } from './tamper.js';
 import { committedLedgerProblem, gatePolicy, requireBaseProblem } from './gate-policy.js';
+import { requireNewTestsOn, retaggedLines, retaggedProblems, retaggedTests } from './retagged.js';
+import { phantomProblems, phantomResults, readTestsList, type TestsList } from './tests-list.js';
+import { wideClaimLines, wideClaims, WIDE_CLAIM_NOTE_ABOVE } from './wide-claims.js';
 
 export const GATE_JSON_VERSION = 1;
 
@@ -131,6 +134,21 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
       loaded = await loadResults(a.results, { format: opts.format });
     } catch (e) {
       console.error(`Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
+      return 2;
+    }
+  }
+
+  const testsListFile = a.testsList ?? (process.env.OKPROOF_TESTS_LIST || undefined);
+  let testsList: TestsList | undefined;
+  if (testsListFile !== undefined) {
+    if (!loaded) {
+      console.error(`--tests-list needs --results: it checks the tagged results against the suite's real test list.`);
+      return 2;
+    }
+    try {
+      testsList = await readTestsList(testsListFile);
+    } catch (e) {
+      console.error(errorMessage(e));
       return 2;
     }
   }
@@ -242,11 +260,26 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   if (loaded) {
     const outcomes = preparedOutcomes ?? applyTagScope(loaded.outcomes, opts.tagScope ?? 'test');
     warnings.push(...danglingWarnings(danglingTags(outcomes, await knownCriterionIds(a.dirs))));
+    // Phantom results: a tagged result naming a test the suite does not have.
+    if (testsList && testsListFile !== undefined) extraProblems.push(...phantomProblems(phantomResults(loaded.outcomes, testsList), testsListFile));
   }
+
+  // Tags moved onto tests that already existed at the base: always listed, a failure under the policy.
+  const extraNotes: string[] = [];
+  if (criteriaRoot && criteriaBase) {
+    const re = retaggedTests(criteriaRoot, criteriaBase);
+    extraNotes.push(...retaggedLines(re.found), ...re.notes.map((n) => `okproof: ${n}`));
+    if (requireNewTestsOn(a.requireNewTestsForNewClaims)) extraProblems.push(...retaggedProblems(re.found));
+  } else if (requireNewTestsOn(a.requireNewTestsForNewClaims)) {
+    extraProblems.push('--require-new-tests-for-new-claims needs --base: a retagged test is found by comparing the test files with the base branch.');
+  }
+  // One test claiming many criteria: always shown; it fails only under --max-claims (lint --strict-relevance).
+  const wide = wideClaims(groups.flatMap((g) => g.ledgers));
+  if (wide.length > 0) extraNotes.push(`okproof: tests claiming more than ${WIDE_CLAIM_NOTE_ABOVE} criteria (check each claim is real, or set --max-claims):`, ...wideClaimLines(wide).map((l) => `  ${l}`));
 
   const problems = [...results.flatMap((r) => (multi ? r.problems.map((p) => `[${r.dir}] ${p}`) : r.problems)), ...extraProblems];
   const ok = results.every((r) => r.ok) && extraProblems.length === 0;
-  const notes = results.flatMap((r) => (multi ? r.notes.map((n) => `[${r.dir}] ${n}`) : r.notes));
+  const notes = [...results.flatMap((r) => (multi ? r.notes.map((n) => `[${r.dir}] ${n}`) : r.notes)), ...extraNotes];
 
   let checkLine: string | undefined;
   if (opts.checks === true || a.sarif !== undefined) {

@@ -839,6 +839,12 @@ export async function discoverTestFiles(root: string, tests?: string): Promise<{
   return { files, notes };
 }
 
+/** The tagged tests and tags of one file's source, read the way lint reads them for its language. */
+export function analyzeFile(path: string, src: string) {
+  const other = otherLangOf(path);
+  return other ? analyzeOther(src, other) : analyzeSource(path.endsWith('.py') ? pytestMarkersAsTags(src) : src, path.endsWith('.py'), CLIKE_EXT.has(path.slice(path.lastIndexOf('.') + 1)));
+}
+
 export async function lintTests(options: LintOptions = {}): Promise<LintResult> {
   const root = resolve(options.dir ?? '.');
   const { files, notes } = await discoverTestFiles(root, options.tests);
@@ -870,8 +876,7 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
       continue;
     }
     scanned++;
-    const other = otherLangOf(f);
-    const found = other ? analyzeOther(src, other) : analyzeSource(f.endsWith('.py') ? pytestMarkersAsTags(src) : src, f.endsWith('.py'), CLIKE_EXT.has(f.slice(f.lastIndexOf('.') + 1)));
+    const found = analyzeFile(f, src);
     for (const t of found.tests) {
       if (t.weak) weak.push({ file: rel, line: t.line, ids: t.ids, title: t.title, reason: t.trivial ? 'trivial' : 'none', name: t.name, ...(t.detail ? { detail: t.detail } : {}) });
       else asserting.push({ file: rel, line: t.line, ids: t.ids, title: t.title, name: t.name });

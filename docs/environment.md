@@ -20,6 +20,8 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_EXPECT_COMMIT` | CLI, Action | Commit(s) the tests must have run against. A result recorded for another build is `wrong-build`. |
 | `OKPROOF_EXPECT_URL` | CLI, Action | URL (origin) the tests must have run against. |
 | `OKPROOF_REQUIRE_BASE` | CLI | `1`: same as `okproof gate --require-base`: a gate run with proof files but no `--base` fails instead of warning that weakened criteria go unnoticed. |
+| `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS` | CLI | `1`: same as `gate --require-new-tests-for-new-claims`: with `--base`, a test that existed at the base and only gained a criterion tag fails (docs/trust.md). |
+| `OKPROOF_TESTS_LIST` | CLI | Path of the saved `npx playwright test --list` output (or one title per line); same as `gate --tests-list`: a tagged result not in it fails (docs/trust.md). |
 | `OKPROOF_REFUSE_COMMITTED_LEDGERS` | CLI | `1`: same as `--refuse-committed-ledgers`: a gate run without `--results` fails; ledgers committed to git are untrusted. |
 | `OKPROOF_EXCLUDE_LINT_UPGRADED` | CLI | `1`: same as `okproof gate --exclude-lint-upgraded`: an assertion count that only lint supplied (recorded as `lint-upgraded` in the ledger) does not lift E1 to E2. |
 | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER` | CLI, Action | `1`: same as `okproof gate --override-requires-code-owner`: in GitHub Actions, `--allow-criteria-change` and `--allow-test-change` (the labels) stand only when the person who added the label is a code owner (CODEOWNERS at the base commit). If okproof cannot tell who labelled, the override is refused. |

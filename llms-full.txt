@@ -855,6 +855,23 @@ okproof: pwjunit.xml looks like Playwright's JUnit output, which shows a test th
 
 The warning is a heuristic on that marker. A Playwright JUnit file without any attachment does not trigger it, and the retry blind spot is still there. Use the okproof reporter, or a CTRF reporter that sets `flaky` or `retries`.
 
+### `test.fail()`, `test.fixme()` and `test.skip()` in JUnit
+
+A test marked `test.fail()` that fails is an *expected* result to Playwright, and its JUnit file writes it as a plain
+pass. JUnit has no field for the expected status, so okproof cannot tell it from a real pass by reading the file alone.
+With `--lint`, okproof reads the test source: a tagged test that calls `test.fail(`, `test.fixme(` or `test.skip(`
+(on the test itself or inside its body, with or without a condition) is withheld. Its result gets the status
+`expected-failure`, the criterion is `failed`, and the ledger's `reason` says why:
+
+```
+withheld: "upload a file [okproof:1.1]" is marked test.fail()/test.fixme()/test.skip(), and JUnit reports an expected failure as a pass; ...
+```
+
+`okproof lint` lists such tests as `EXPECTED`. Without `--lint` the JUnit path cannot see the annotation, so it is a
+known limit of that path. The strict paths are the okproof Playwright reporter and Playwright's JSON reporter
+(`--format playwright-json`), which carry the expected status: a result counts as passed only when Playwright
+expected it to pass and it did.
+
 ## CTRF JSON
 
 Source: `src/ctrf.ts`, function `parseCTRF`.
@@ -1224,6 +1241,8 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_EXPECT_COMMIT` | CLI, Action | Commit(s) the tests must have run against. A result recorded for another build is `wrong-build`. |
 | `OKPROOF_EXPECT_URL` | CLI, Action | URL (origin) the tests must have run against. |
 | `OKPROOF_REQUIRE_BASE` | CLI | `1`: same as `okproof gate --require-base`: a gate run with proof files but no `--base` fails instead of warning that weakened criteria go unnoticed. |
+| `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS` | CLI | `1`: same as `gate --require-new-tests-for-new-claims`: with `--base`, a test that existed at the base and only gained a criterion tag fails (docs/trust.md). |
+| `OKPROOF_TESTS_LIST` | CLI | Path of the saved `npx playwright test --list` output (or one title per line); same as `gate --tests-list`: a tagged result not in it fails (docs/trust.md). |
 | `OKPROOF_REFUSE_COMMITTED_LEDGERS` | CLI | `1`: same as `--refuse-committed-ledgers`: a gate run without `--results` fails; ledgers committed to git are untrusted. |
 | `OKPROOF_EXCLUDE_LINT_UPGRADED` | CLI | `1`: same as `okproof gate --exclude-lint-upgraded`: an assertion count that only lint supplied (recorded as `lint-upgraded` in the ledger) does not lift E1 to E2. |
 | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER` | CLI, Action | `1`: same as `okproof gate --override-requires-code-owner`: in GitHub Actions, `--allow-criteria-change` and `--allow-test-change` (the labels) stand only when the person who added the label is a code owner (CODEOWNERS at the base commit). If okproof cannot tell who labelled, the override is refused. |
@@ -1523,6 +1542,11 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `max-claims` (default 3),
 `require-linked` (default `true`), `require-linked-proof` (default: same as `require-linked`; fails when the PR adds or changes a proof file whose issue it does not link, and always warns),
 `require-verify` (default `false`), `allow-empty` (default `false`), `node-version` (default `22`), `github-token` (default `${{ github.token }}`).
+
+The gate policy switches that have no input (for example `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1` and
+`OKPROOF_TESTS_LIST`) are read from the environment, so set them with `env:` on the Action step. For `OKPROOF_TESTS_LIST`,
+save the suite's real test list in an earlier step of the same job (`npx playwright test --list > okproof-tests.txt`)
+and point the variable at that file; see [Trust](trust.md#phantom-results).
 
 For a required check that must run on every pull request, set `allow-empty: true`
 so a PR with no proof file passes (linked issues still need theirs), and do not
@@ -3098,6 +3122,7 @@ Source file: docs/results-formats.md
 | Cucumber JSON | an array of features with `elements` | `cucumber` |
 | Jest JSON (`jest --json`) | `testResults` with `assertionResults` | `jest` |
 | Allure results (`allure-results/*-result.json`) | an object with `uuid`, `name` and `status` | `allure` |
+| Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
 Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
 ("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
@@ -3108,6 +3133,12 @@ with any failed step fails, one with undefined or skipped steps counts as skippe
 test with `statusDetails.flaky: true` is flaky. A label `tag` with the value `okproof:7.1` becomes `[okproof:7.1]` on
 the title. The suite is the `parentSuite`, `suite` and `subSuite` labels (else `testClass`). A test that Allure retried
 appears in several files and is merged to its worst result, so a retried failure stays a failure.
+
+In Playwright JSON a result counts as passed only when its `expectedStatus` is `passed` and its last attempt passed. A
+`test.fail()` test (expected `failed`) is never credited, whether it failed as expected or passed by surprise: it gets
+the status `expected-failure` and its criterion is `failed`. An expected skip is `skipped`. A pass after a failed
+attempt (Playwright's `flaky`) is flaky. The title is the `describe` titles and the test title joined by ` > `. In Jest
+JSON a pass with `invocations` above 1 (`jest.retryTimes`) is flaky.
 
 ## Results larger than 50 MB
 
@@ -3843,6 +3874,8 @@ These are off by default, so an existing setup does not change. Each is a flag a
 | --- | --- | --- |
 | `--require-base` | `OKPROOF_REQUIRE_BASE=1` | A gate run with proof files but no `--base` fails. Without a base, a criterion edited after its tests were written (and a changed test) goes unnoticed. `okproof doctor` warns about a workflow that runs the gate without `--base`. |
 | `--refuse-committed-ledgers` | `OKPROOF_REFUSE_COMMITTED_LEDGERS=1` | A gate run without `--results` fails. The committed ledgers are always reported as UNTRUSTED. |
+| `--require-new-tests-for-new-claims` | `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1` | Needs `--base`. A test that existed at the base without a criterion's tag and changed only by gaining it fails: a new claim needs a new or changed test. Without the switch the same tests are listed as notes (see "Tags moved onto older tests" below). |
+| `--tests-list <file>` | `OKPROOF_TESTS_LIST=<file>` | A tagged result whose title is not in the suite's real test list fails (see "Phantom results" below). |
 | `--exclude-lint-upgraded` | `OKPROOF_EXCLUDE_LINT_UPGRADED=1` | An assertion count that only lint supplied (the runner gave none) does not lift E1 to E2. The ledger records those tests as `lint-upgraded` either way. |
 | `--override-requires-code-owner` | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER=1` (Action input `override-requires-code-owner`) | The override labels (`okproof-criteria-change`, `okproof-test-change`) stand only when the person who added the label is a code owner, read from CODEOWNERS at the base commit. A team owner needs a token that can read team membership. When okproof cannot tell who added the label, the override is refused. |
 
@@ -3975,6 +4008,41 @@ that matters.
 `okproof verify` when it calls the Claude API. It is pinned to
 `>=1.0.0 <2.0.0` (the current major is 1.x), so a future breaking major is not
 picked up silently. Everything else in okproof has zero runtime dependencies.
+
+## Tags moved onto older tests
+
+A tag can be added to a test that was already green before the pull request, so the test "proves" a criterion it was
+never written for. With `--base`, `okproof gate` notes every test in a changed test file that existed at the base and
+gained a criterion tag, per criterion id, for example:
+
+```
+okproof: tests/pay.test.js:4 test 'refund works' existed at the base and gained [okproof:7.refund] with no other change; check it was written to prove that criterion
+```
+
+`okproof review --base <ref>` lists the same tests under "Existing tests that gained a criterion tag" (and as
+`retagged` in `--json`), so they appear in the reviewer table of the PR comment. The gate result does not change unless
+`--require-new-tests-for-new-claims` (or `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1`) is set; then a test whose code is
+the same as at the base apart from its tags fails. Limits: a test is matched by its title (or function name) in the same
+file, so a test moved to another file in the same pull request counts as new; the "only the tag changed" comparison is
+made for JavaScript and TypeScript, and in other languages a test that existed at the base counts as unchanged. Adding a
+tag to a test is not reported as a removed test by the tamper check.
+
+## Phantom results
+
+A results file is data, and a pull request can write one that names a passing test that does not exist. Give the gate
+the list of tests the suite really has, produced in the same job, and any tagged result not in it fails:
+
+```yaml
+- run: npx playwright test --list > okproof-tests.txt
+- run: npx playwright test --reporter=junit > results.xml
+- run: npx okproof gate --results results.xml --tests-list okproof-tests.txt
+```
+
+okproof reads the `--list` output (`[project] › file:line:col › describe › title`), `--reporter=list` lines, and a plain
+file with one title per line; it runs nothing and makes no network call. A result matches when its whole title path or
+its last part is listed, tags included, so a tag the reporter adds from an annotation (it is not in the `--list`
+output) does not match: put the tag in the title when you use `--tests-list`. With `--tests-list` and no `--results`,
+or a list that is missing or names no test, the gate stops with exit 2.
 
 ---
 
@@ -4240,7 +4308,12 @@ assertions only inside `if (false)` or after a `return`, only inside a local
 function the test never calls, or only inside a `try { } catch { }` that swallows
 the failure. One real assertion next to a trivial one is enough to pass this
 check. A test that claims more criteria than `--max-claims` (default 3) is
-reported `OVERCLAIM`: advisory, and a failure with `--strict-relevance`. It also reports tags naming a
+reported `OVERCLAIM`: advisory, and a failure with `--strict-relevance`. Whatever the limit, the PR comment, the job
+summary, `okproof report` and the gate output always list each test that claims more than 2 criteria, with the count,
+so one weak test standing in for many criteria is visible; the gate result changes only when a limit is set
+(`--max-claims` or `OKPROOF_MAX_CLAIMS`) together with `--strict-relevance`. A tagged test that calls `test.fail(`,
+`test.fixme(` or `test.skip(` is reported `EXPECTED`, and with `--lint` its JUnit pass is withheld
+(see [What counts as an assertion](assertion-proof.md#testfail-testfixme-and-testskip-in-junit)). It also reports tags naming a
 criterion that no proof file lists, and criteria no tagged test claims. It
 exits 1 on a weak test or a dangling tag. Untested criteria are listed but do
 not fail the run. Also available as `lintTests()` and the `okproof_lint` MCP tool.

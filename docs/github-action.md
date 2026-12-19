@@ -45,6 +45,11 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `require-linked` (default `true`), `require-linked-proof` (default: same as `require-linked`; fails when the PR adds or changes a proof file whose issue it does not link, and always warns),
 `require-verify` (default `false`), `allow-empty` (default `false`), `node-version` (default `22`), `github-token` (default `${{ github.token }}`).
 
+The gate policy switches that have no input (for example `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1` and
+`OKPROOF_TESTS_LIST`) are read from the environment, so set them with `env:` on the Action step. For `OKPROOF_TESTS_LIST`,
+save the suite's real test list in an earlier step of the same job (`npx playwright test --list > okproof-tests.txt`)
+and point the variable at that file; see [Trust](trust.md#phantom-results).
+
 For a required check that must run on every pull request, set `allow-empty: true`
 so a PR with no proof file passes (linked issues still need theirs), and do not
 filter the workflow with `on.pull_request.paths`: a required check that is skipped

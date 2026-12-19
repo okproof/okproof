@@ -1,0 +1,102 @@
+// Tags moved onto older tests. A test that was already green at the base and only gains an [okproof:<id>] tag in the
+// pull request "proves" the new claim without having been written for it. With --base, okproof lists every test that
+// gained a tag relative to the base, per criterion id; under the policy --require-new-tests-for-new-claims (or
+// OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) a test that existed at the base and changed only by gaining the tag fails.
+import { gitTry } from './git-util.js';
+import { analyzeFile, scanBraces } from './lint.js';
+import { changedFiles, isTestFile } from './worktree.js';
+
+/** At most this many changed test files are read on each side. */
+const MAX_FILES = 500;
+/** A file larger than this is not read. */
+const MAX_BYTES = 1_000_000;
+
+export interface Retagged {
+  file: string;
+  /** The test's own title, without tags. */
+  test: string;
+  line: number;
+  /** Criterion ids the test claims now and did not claim at the base. */
+  gained: string[];
+  /** True when the test's code is the same as at the base apart from tags (JavaScript/TypeScript; other languages count as unchanged). */
+  onlyRetagged: boolean;
+}
+
+const TAGS = /\s*\[okproof:[^\]\r\n]{1,80}\]/g;
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const isJs = (p: string): boolean => /\.(?:[cm]?[jt]sx?)$/.test(p);
+
+/** Where `name` is declared in `src` as a test title or a function name, or -1. */
+function declaredAt(src: string, name: string): number {
+  if (name.trim() === '') return -1;
+  const n = escapeRe(name.trim());
+  const re = new RegExp(`(['"\`])\\s*${n}(?:\\s*\\[okproof:[^\\]\\r\\n]{1,80}\\])*\\s*\\1|\\b(?:def|func|fn|function|void)\\s+${n}\\s*\\(`);
+  const m = re.exec(src);
+  return m ? m.index : -1;
+}
+
+/** The test's source text with tags removed and whitespace collapsed (JavaScript/TypeScript only). */
+function bodyAt(src: string, at: number): string {
+  const lineStart = src.lastIndexOf('\n', at) + 1;
+  const scan = scanBraces(src, lineStart, at);
+  return src.slice(lineStart, scan.end).replace(TAGS, '').replace(/\s+/g, ' ').trim();
+}
+
+function show(root: string, rev: string, path: string): string | undefined {
+  const size = gitTry(root, ['cat-file', '-s', `${rev}:${path}`]);
+  if (!size.ok || Number(size.out.trim()) > MAX_BYTES) return undefined;
+  const r = gitTry(root, ['show', `${rev}:${path}`]);
+  return r.ok ? r.out : undefined;
+}
+
+/** Compares one test file's base and head text. Pure: the unit tests call it directly. */
+export function retaggedInFile(file: string, base: string, head: string): Retagged[] {
+  const out: Retagged[] = [];
+  const baseTests = analyzeFile(file, base).tests;
+  for (const t of analyzeFile(file, head).tests) {
+    if (t.suite) continue;
+    const before = baseTests.find((b) => b.name === t.name);
+    const at = declaredAt(base, t.name);
+    if (!before && at === -1) continue; // a new test: its claims are what it was written for
+    const gained = t.ids.filter((id) => !(before?.ids ?? []).includes(id));
+    if (gained.length === 0) continue;
+    let onlyRetagged = true;
+    if (isJs(file) && at !== -1) {
+      const now = declaredAt(head, t.name);
+      onlyRetagged = now !== -1 && bodyAt(base, at) === bodyAt(head, now);
+    }
+    out.push({ file, test: t.name, line: t.line, gained, onlyRetagged });
+  }
+  return out;
+}
+
+/** Tests in files changed between `baseSha` and HEAD that gained a criterion tag. */
+export function retaggedTests(root: string, baseSha: string): { found: Retagged[]; notes: string[] } {
+  const notes: string[] = [];
+  const paths = changedFiles(root, baseSha, 'HEAD').filter((c) => c.status === 'M' && isTestFile(c.path)).map((c) => c.path);
+  if (paths.length > MAX_FILES) notes.push(`retag check: read the first ${MAX_FILES} of ${paths.length} changed test files`);
+  const found: Retagged[] = [];
+  for (const p of paths.slice(0, MAX_FILES)) {
+    const base = show(root, baseSha, p);
+    const head = show(root, 'HEAD', p);
+    if (base === undefined || head === undefined) continue;
+    found.push(...retaggedInFile(p, base, head));
+  }
+  return { found, notes };
+}
+
+/** One note line per gained claim. */
+export function retaggedLines(found: Retagged[]): string[] {
+  return found.map((r) => `okproof: ${r.file}:${r.line} test '${r.test}' existed at the base and gained ${r.gained.map((id) => `[okproof:${id}]`).join(', ')}${r.onlyRetagged ? ' with no other change' : ''}; check it was written to prove ${r.gained.length === 1 ? 'that criterion' : 'those criteria'}`);
+}
+
+/** Gate problems under --require-new-tests-for-new-claims: one per test that changed only by gaining a tag. */
+export function retaggedProblems(found: Retagged[]): string[] {
+  return found
+    .filter((r) => r.onlyRetagged)
+    .map((r) => `${r.gained.join(', ')}: claimed only by retagging ${r.file}:${r.line} '${r.test}', a test that existed at the base without that tag and did not otherwise change. The policy (--require-new-tests-for-new-claims or OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) requires a new or changed test for a new claim.`);
+}
+
+export function requireNewTestsOn(flag: boolean | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return flag === true || env.OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS === '1';
+}
