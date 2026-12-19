@@ -16,7 +16,14 @@ import { criterionHash as vscodeHash } from '../editors/vscode/src/core.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
-test('hash is the first 8 hex of sha256 of the normalised text, and the VS Code extension agrees', () => {
+test('hash is the first 4 hex of sha256 of the normalised text, and the VS Code extension agrees', () => {
+  // The 4-digit form is the older tag length, still read and still computed on request.
+  const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 4);
+  assert.equal(criterionTextHash('  A  Member can\n upgrade ', 4), want);
+  assert.equal(vscodeHash('  A  Member can\n upgrade ', 4), want);
+});
+
+test('new tags carry the first 8 hex of the same hash, in the CLI core and the VS Code extension', () => {
   const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 8);
   assert.equal(criterionTextHash('  A  Member can\n upgrade '), want);
   assert.equal(vscodeHash('  A  Member can\n upgrade '), want);
