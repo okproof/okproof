@@ -96,5 +96,5 @@ test('Jest JSON: statuses, suite and file; not mistaken for CTRF', () => {
 });
 
 test('unknown --format is refused with the new list', () => {
-  assert.throws(() => parseResults('x', 'f', 'nope'), /trx, tap, cucumber, jest or allure/);
+  assert.throws(() => parseResults('x', 'f', 'nope'), /trx, tap, cucumber, jest, allure or playwright-json/);
 });

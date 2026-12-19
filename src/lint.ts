@@ -8,7 +8,7 @@ import { open, readdir } from 'node:fs/promises';
 import { join, resolve, relative, sep } from 'node:path';
 import { claimedCriteria, parseProof, readProofFileSafe, readRegularFileCapped } from './proof.js';
 import { staleSourceTags, staleTagMessage, type StaleTag } from './taghash.js';
-import type { TestOutcome } from './ledger.js';
+import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
 import { bodyWords, criterionKeywords, detectLang, missingKeywords, splitWords, stripTags, topWords } from './relevance.js';
 import { judge, type WeakDetail } from './weak-signals.js';
 import { pytestMarkersAsTags } from './pytest-marker.js';
@@ -65,8 +65,22 @@ export interface OverclaimFinding {
   max: number;
 }
 
+export interface AnnotatedFinding {
+  file: string;
+  line: number;
+  ids: string[];
+  /** The test's own title, without the tag. */
+  test: string;
+  annotation: Annotation;
+}
+
 export interface LintResult {
   weak: LintFinding[];
+  /**
+   * Tagged tests carrying test.fail()/test.fixme()/test.skip() (conditional or not). JUnit reports an expected failure
+   * as a pass, so such a test cannot prove its criterion from JUnit; read results with the okproof Playwright reporter.
+   */
+  annotated: AnnotatedFinding[];
   /** Tagged tests in which lint found at least one real, non-trivial assertion. */
   asserting: LintFinding[];
   /** Tests claiming more criteria than maxClaims. Advisory unless strictRelevance. */
@@ -313,7 +327,24 @@ interface FoundTest {
   suite?: boolean;
   /** Tags found inside the body of a suite-level tag. */
   inner?: number;
+  /** A Playwright test.fail()/test.fixme()/test.skip() annotation on (or inside) the test. */
+  annotation?: Annotation;
 }
+
+/** Playwright annotations that make a run's "pass" mean something other than "the test passed". */
+export type Annotation = 'fail' | 'fixme' | 'skip';
+const ANNOTATION_CALL = /(?<![\w$.])test\s*\.\s*(fail|fixme|skip)\s*\(/;
+
+/** The first test.fail(/test.fixme(/test.skip( call in blanked test code (conditional or not), if any. */
+export function annotationIn(code: string): Annotation | undefined {
+  const m = ANNOTATION_CALL.exec(code);
+  return m ? (m[1] as Annotation) : undefined;
+}
+
+const withAnnotation = (code: string): { annotation?: Annotation } => {
+  const a = annotationIn(code);
+  return a ? { annotation: a } : {};
+};
 interface FileFindings {
   tests: FoundTest[];
   tags: { id: string; hash?: string; line: number; title: string }[];
@@ -550,7 +581,7 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
       const scan = scanBraces(src, from, idx);
       subEnd = scan.end;
       const own = scan.lits.find((l) => l.includes('[okproof:'));
-      sub = { line, title: lineText(src, idx), ids: [id], ...judge(scan.code), name: own === undefined ? '' : stripTags(own), words: bodyWords(scan.code, scan.lits.filter((l) => !l.includes('[okproof:'))) };
+      sub = { line, title: lineText(src, idx), ids: [id], ...judge(scan.code), ...withAnnotation(scan.code), name: own === undefined ? '' : stripTags(own), words: bodyWords(scan.code, scan.lits.filter((l) => !l.includes('[okproof:'))) };
       if (sub.name === '') sub.name = stripTags(sub.title);
       out.tests.push(sub);
       continue;
@@ -594,6 +625,7 @@ export function analyzeSource(src: string, python: boolean, clike = false): File
       title: lineText(src, idx),
       ids: [id],
       ...judge(scan.code),
+      ...withAnnotation(scan.code),
       name: own === undefined ? '' : stripTags(own),
       words: bodyWords(scan.code, scan.lits.filter((l) => !l.includes('[okproof:'))),
       ...(suiteCallBefore(src, idx) ? { suite: true } : {}),
@@ -821,6 +853,7 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
   const unrelated: RelevanceFinding[] = [];
   const dangling: LintFinding[] = [];
   const suiteTagged: LintFinding[] = [];
+  const annotated: AnnotatedFinding[] = [];
   const seenIds = new Set<string>();
   const pending: { file: string; tags: FileFindings['tags'] }[] = [];
   let scanned = 0;
@@ -843,6 +876,8 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
       if (t.weak) weak.push({ file: rel, line: t.line, ids: t.ids, title: t.title, reason: t.trivial ? 'trivial' : 'none', name: t.name, ...(t.detail ? { detail: t.detail } : {}) });
       else asserting.push({ file: rel, line: t.line, ids: t.ids, title: t.title, name: t.name });
       if (t.suite && !t.inner && options.tagScope !== 'suite') suiteTagged.push({ file: rel, line: t.line, ids: t.ids, title: t.title });
+      const ann = (t as { annotation?: Annotation }).annotation;
+      if (ann) annotated.push({ file: rel, line: t.line, ids: t.ids, test: t.name, annotation: ann });
       if (t.ids.length > maxClaims) overclaims.push({ file: rel, line: t.line, ids: t.ids, test: t.name, max: maxClaims });
       // A test with no assertions is already reported weak; relevance is about the rest.
       if (t.weak && !t.trivial) continue;
@@ -885,6 +920,7 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
     lines.push(`UNRELATED ${u.file}:${u.line}  possibly unrelated: test '${u.test}' claims ${u.id} ('${text}') but never mentions ${u.missing.join(', ')}`);
   }
   for (const o of overclaims) lines.push(`OVERCLAIM ${o.file}:${o.line}  test '${o.test}' claims ${o.ids.length} criteria (${o.ids.join(', ')}); more than ${o.max} in one test is rarely real coverage. Split it, or raise --max-claims`);
+  for (const a of annotated) lines.push(`EXPECTED  ${a.file}:${a.line}  [okproof:${a.ids.join(', ')}] test '${a.test}' is marked test.${a.annotation}(): a JUnit "pass" may be an expected failure, so it proves nothing there. Remove the annotation or read results with the okproof Playwright reporter`);
   for (const g of suiteTagged) lines.push(`SUITE-TAG ${g.file}:${g.line}  [okproof:${g.ids.join(', ')}] is on a describe/suite/class and no test inside it carries a tag. Runners report test titles, so this claims nothing: tag each test, or use --tag-scope suite if your runner reports suite names`);
   for (const d of dangling) lines.push(`DANGLING  ${d.file}:${d.line}  [okproof:${d.ids[0]}] no such criterion in any proof file`);
   for (const s of staleTags) lines.push(`STALE-TAG ${s.file}:${s.line}  ${staleTagMessage(s.id, `[okproof:${s.id}#${s.had}]`, s.had, s.now)}`);
@@ -895,7 +931,7 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
   lines.push(
     `okproof lint: ${scanned} test file${scanned === 1 ? '' : 's'} scanned, ${weak.length} weak, ${unrelated.length} possibly unrelated${strictRelevance ? '' : ' (advisory)'}, ${overclaims.length} over-claiming${strictRelevance ? '' : ' (advisory)'}, ${dangling.length} dangling tag${dangling.length === 1 ? '' : 's'}, ${untested.length} untested criteri${untested.length === 1 ? 'on' : 'a'}`,
   );
-  return { weak, asserting, overclaims, unrelated, dangling, suiteTagged, untested, staleTags, filesScanned: scanned, notes, lines, ok };
+  return { weak, annotated, asserting, overclaims, unrelated, dangling, suiteTagged, untested, staleTags, filesScanned: scanned, notes, lines, ok };
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,9 +1054,19 @@ export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcome
     const to = ids.filter((id) => lint.unrelated.some((u) => u.id === id && sameFile(u.file, o.file) && matchTestName(u.test, o.title) !== undefined));
     return to.length > 0 ? { ...o, unrelatedTo: to } : o;
   });
-  applied.outcomes = marked;
+  // A test.fail()/fixme()/skip() test's "pass" in JUnit may be an expected failure: withhold it, never credit it.
+  const withheld: string[] = [];
+  applied.outcomes = marked.map((o) => {
+    if (o.status !== 'passed' && o.status !== 'flaky') return o;
+    const ids = claimedCriteria(o.title);
+    const a = lint.annotated.find((f) => f.ids.some((id) => ids.includes(id)) && sameFile(f.file, o.file) && matchTestName(f.test, o.title) !== undefined);
+    if (!a) return o;
+    withheld.push(o.title);
+    return { ...o, status: EXPECTED_FAILURE, evidence: `marked test.${a.annotation}() in ${a.file}:${a.line}; a JUnit pass cannot tell an expected failure from a real pass` };
+  });
   const lines: string[] = [];
   for (const m of applied.marked) lines.push(`okproof lint: marked weak (no real assertion): ${m}`);
+  for (const m of withheld) lines.push(`okproof lint: withheld (test.fail/fixme/skip annotation; use the okproof Playwright reporter for the real result): ${m}`);
   for (const m of applied.upgraded) lines.push(`okproof lint: real assertion found (runner reported no count): ${m}`);
   for (const o of lint.overclaims) lines.push(`okproof lint: over-claiming: test '${o.test}' claims ${o.ids.length} criteria (${o.ids.join(', ')}), more than ${o.max}`);
   for (const u of lint.unrelated) lines.push(`okproof lint: possibly unrelated: test '${u.test}' claims ${u.id} but never mentions ${u.missing.join(', ')}`);

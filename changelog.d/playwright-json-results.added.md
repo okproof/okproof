@@ -1,0 +1,1 @@
+- Playwright JSON reports (`--reporter=json`, `--format playwright-json`) are read: a result counts as passed only when its expected status is `passed` and it passed; a retry-only pass is flaky. Jest JSON passes that needed more than one invocation are flaky.

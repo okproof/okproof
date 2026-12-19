@@ -1,7 +1,7 @@
 // Reads CTRF (Common Test Report Format, ctrf.io) JSON into test outcomes.
 // Many runners have a CTRF reporter, so this covers them without JUnit.
 import { errorMessage } from './errors.js';
-import type { TestOutcome } from './ledger.js';
+import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
 import { MAX_RESULTS_BYTES } from './junit.js';
 
 interface CtrfAttachment {
@@ -31,6 +31,9 @@ function statusOf(t: CtrfTest): string {
     case 'skipped':
     case 'pending':
       return 'skipped';
+    // Written only by okproof's own converters (Playwright JSON): the runner expected the test not to pass.
+    case EXPECTED_FAILURE:
+      return EXPECTED_FAILURE;
     default:
       return 'other';
   }

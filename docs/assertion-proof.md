@@ -54,6 +54,23 @@ okproof: pwjunit.xml looks like Playwright's JUnit output, which shows a test th
 
 The warning is a heuristic on that marker. A Playwright JUnit file without any attachment does not trigger it, and the retry blind spot is still there. Use the okproof reporter, or a CTRF reporter that sets `flaky` or `retries`.
 
+### `test.fail()`, `test.fixme()` and `test.skip()` in JUnit
+
+A test marked `test.fail()` that fails is an *expected* result to Playwright, and its JUnit file writes it as a plain
+pass. JUnit has no field for the expected status, so okproof cannot tell it from a real pass by reading the file alone.
+With `--lint`, okproof reads the test source: a tagged test that calls `test.fail(`, `test.fixme(` or `test.skip(`
+(on the test itself or inside its body, with or without a condition) is withheld. Its result gets the status
+`expected-failure`, the criterion is `failed`, and the ledger's `reason` says why:
+
+```
+withheld: "upload a file [okproof:1.1]" is marked test.fail()/test.fixme()/test.skip(), and JUnit reports an expected failure as a pass; ...
+```
+
+`okproof lint` lists such tests as `EXPECTED`. Without `--lint` the JUnit path cannot see the annotation, so it is a
+known limit of that path. The strict paths are the okproof Playwright reporter and Playwright's JSON reporter
+(`--format playwright-json`), which carry the expected status: a result counts as passed only when Playwright
+expected it to pass and it did.
+
 ## CTRF JSON
 
 Source: `src/ctrf.ts`, function `parseCTRF`.

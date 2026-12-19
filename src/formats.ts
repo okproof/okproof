@@ -4,7 +4,7 @@
 // sees one shape. Sizes are capped by the caller (readResultsFile); every scan here is a single linear pass.
 import { readTag, skipDeclaration, MAX_RESULTS_BYTES } from './junit.js';
 
-export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure'] as const;
+export const EXTRA_FORMATS = ['trx', 'tap', 'cucumber', 'jest', 'allure', 'playwright-json'] as const;
 export type ExtraFormat = (typeof EXTRA_FORMATS)[number];
 
 export interface CtrfLike {
@@ -33,6 +33,7 @@ export function sniffExtraFormat(text: string, file: string): ExtraFormat | unde
     }
     if (Array.isArray(doc) && doc.some((f) => isObj(f) && (Array.isArray(f.elements) || f.keyword === 'Feature'))) return 'cucumber';
     if (isAllure(doc) || (Array.isArray(doc) && doc.length > 0 && doc.every(isAllure))) return 'allure';
+    if (isObj(doc) && Array.isArray(doc.suites) && !('results' in doc) && ('config' in doc || 'stats' in doc)) return 'playwright-json';
     if (isObj(doc) && Array.isArray(doc.testResults) && ('numTotalTests' in doc || doc.testResults.some((r) => isObj(r) && Array.isArray(r.assertionResults)))) return 'jest';
   }
   return undefined;
@@ -194,9 +195,13 @@ export function jestToCtrf(text: string): CtrfLike {
       if (!isObj(a)) continue;
       const name = typeof a.fullName === 'string' && a.fullName !== '' ? a.fullName : typeof a.title === 'string' ? a.title : '';
       const anc = Array.isArray(a.ancestorTitles) ? a.ancestorTitles.filter((s): s is string => typeof s === 'string').join(' > ') : '';
+      const status = JEST_STATUS[String(a.status)] ?? 'other';
+      // jest.retryTimes(): a pass that took more than one invocation passed only on retry.
+      const flaky = status === 'passed' && typeof a.invocations === 'number' && a.invocations > 1;
       tests.push({
         name,
-        status: JEST_STATUS[String(a.status)] ?? 'other',
+        status,
+        ...(flaky ? { flaky: true } : {}),
         ...(typeof a.duration === 'number' ? { duration: a.duration } : {}),
         ...(filePath ? { filePath } : {}),
         ...(anc ? { suite: anc } : {}),
@@ -268,7 +273,67 @@ export function convertExtraFormat(text: string, file: string, format?: string):
       return jestToCtrf(text);
     case 'allure':
       return allureToCtrf(text);
+    case 'playwright-json':
+      return playwrightJsonToCtrf(text);
     default:
       return undefined;
   }
+}
+
+// ----------------------------------------------------------------------------- Playwright JSON (`--reporter=json`)
+
+/** Status a converted test carries when Playwright expected it not to pass (test.fail(), test.fixme(), test.skip()). */
+export const EXPECTED_NOT_PASSED = 'expected-failure';
+const MAX_PW_DEPTH = 64;
+
+/**
+ * Playwright's JSON reporter. A test counts as passed only when its expectedStatus is "passed" and its last result
+ * passed: a test.fail() that failed is "expected" to Playwright but proves nothing, so it is never credited. A pass
+ * after a failed attempt (status "flaky", or a passing result with retry > 0) is flaky.
+ */
+export function playwrightJsonToCtrf(text: string): CtrfLike {
+  guard(text, 'Playwright JSON');
+  const doc: unknown = JSON.parse(text);
+  if (!isObj(doc) || !Array.isArray(doc.suites)) throw new Error('Not a Playwright JSON report: expected a top-level suites array.');
+  const tests: CtrfLike['results']['tests'] = [];
+  const walk = (suite: unknown, path: string[], depth: number, parentFile?: string): void => {
+    if (!isObj(suite) || depth > MAX_PW_DEPTH) return;
+    const title = typeof suite.title === 'string' ? suite.title : '';
+    const file = typeof suite.file === 'string' ? suite.file : parentFile;
+    // The file-level suite's title is the file name: not part of the test's title path.
+    const here = title !== '' && title !== file ? [...path, title] : path;
+    for (const spec of Array.isArray(suite.specs) ? suite.specs : []) {
+      if (!isObj(spec)) continue;
+      const name = [...here, typeof spec.title === 'string' ? spec.title : ''].filter((t) => t !== '').join(' > ');
+      const filePath = typeof spec.file === 'string' ? spec.file : file;
+      for (const t of Array.isArray(spec.tests) ? spec.tests : []) {
+        if (!isObj(t)) continue;
+        const results = (Array.isArray(t.results) ? t.results : []).filter(isObj);
+        const last = results[results.length - 1];
+        const lastStatus = typeof last?.status === 'string' ? last.status : undefined;
+        const expected = typeof t.expectedStatus === 'string' ? t.expectedStatus : 'passed';
+        let status: string;
+        let flaky = false;
+        if (expected !== 'passed') status = lastStatus === 'skipped' || t.status === 'skipped' ? 'skipped' : EXPECTED_NOT_PASSED;
+        else if (lastStatus === 'passed') {
+          status = 'passed';
+          flaky = t.status === 'flaky' || results.length > 1 || (typeof last?.retry === 'number' && last.retry > 0);
+        } else if (lastStatus === 'skipped' || (lastStatus === undefined && t.status === 'skipped')) status = 'skipped';
+        else status = 'failed';
+        const duration = typeof last?.duration === 'number' ? last.duration : undefined;
+        const suiteName = here.join(' > ');
+        tests.push({
+          name,
+          status,
+          ...(duration !== undefined ? { duration } : {}),
+          ...(filePath ? { filePath } : {}),
+          ...(suiteName ? { suite: suiteName } : {}),
+          ...(flaky ? { flaky: true } : {}),
+        });
+      }
+    }
+    for (const child of Array.isArray(suite.suites) ? suite.suites : []) walk(child, here, depth + 1, file);
+  };
+  for (const s of doc.suites) walk(s, [], 0);
+  return { results: { tests, summary: { tests: tests.length } } };
 }

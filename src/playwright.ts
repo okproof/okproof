@@ -7,7 +7,7 @@ import { mkdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
 import { dirname, isAbsolute, relative, basename } from 'node:path';
 import { finalize, type FinalizeOptions } from './finalize.js';
-import type { TestOutcome } from './ledger.js';
+import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
 
 interface PwTestCase {
   title: string;
@@ -16,6 +16,8 @@ interface PwTestCase {
   location?: { file?: string };
   /** `test.info().annotations` / `test('x', { annotation: { type: 'okproof', description: '142.3' } }, ...)`. */
   annotations?: Array<{ type?: string; description?: string }>;
+  /** "failed" under test.fail(), "skipped" under test.skip()/fixme(); "passed" otherwise. */
+  expectedStatus?: string;
 }
 
 interface PwStep {
@@ -130,7 +132,7 @@ export interface ReporterOptions extends FinalizeOptions {
 export function outcomesToCtrf(outcomes: TestOutcome[]): object {
   const tests = outcomes.map((o) => {
     const flaky = o.status === 'flaky';
-    const status = o.status === 'passed' || flaky ? 'passed' : o.status === 'skipped' ? 'skipped' : 'failed';
+    const status = o.status === 'passed' || flaky ? 'passed' : o.status === 'skipped' ? 'skipped' : o.status === EXPECTED_FAILURE ? EXPECTED_FAILURE : 'failed';
     return {
       name: o.title,
       status,
@@ -165,6 +167,8 @@ export default class OkproofPlaywrightReporter {
     const key = test.id ?? test.titlePath().join(' > ');
     let status = STATUS[result.status];
     if (status === 'passed' && result.retry > 0) status = 'flaky';
+    // A test.fail() test that happens to pass is still one Playwright expected not to pass: never credit it.
+    if ((status === 'passed' || status === 'flaky') && test.expectedStatus !== undefined && test.expectedStatus !== 'passed') status = EXPECTED_FAILURE;
     const trace = result.attachments.find((a) => a.name === 'trace' && a.path)?.path;
     const evidence = trace ? shortEvidencePath(trace) : `${status} in ${(result.duration / 1000).toFixed(1)}s`;
     const assertions = countAssertions(result.steps);

@@ -9,6 +9,7 @@
 | Cucumber JSON | an array of features with `elements` | `cucumber` |
 | Jest JSON (`jest --json`) | `testResults` with `assertionResults` | `jest` |
 | Allure results (`allure-results/*-result.json`) | an object with `uuid`, `name` and `status` | `allure` |
+| Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
 Notes: none of them carry an assertion count, so a criterion's evidence level is judged as for JUnit
 ("assertions unknown"). A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
@@ -19,6 +20,12 @@ with any failed step fails, one with undefined or skipped steps counts as skippe
 test with `statusDetails.flaky: true` is flaky. A label `tag` with the value `okproof:7.1` becomes `[okproof:7.1]` on
 the title. The suite is the `parentSuite`, `suite` and `subSuite` labels (else `testClass`). A test that Allure retried
 appears in several files and is merged to its worst result, so a retried failure stays a failure.
+
+In Playwright JSON a result counts as passed only when its `expectedStatus` is `passed` and its last attempt passed. A
+`test.fail()` test (expected `failed`) is never credited, whether it failed as expected or passed by surprise: it gets
+the status `expected-failure` and its criterion is `failed`. An expected skip is `skipped`. A pass after a failed
+attempt (Playwright's `flaky`) is flaky. The title is the `describe` titles and the test title joined by ` > `. In Jest
+JSON a pass with `invocations` above 1 (`jest.retryTimes`) is flaky.
 
 ## Results larger than 50 MB
 

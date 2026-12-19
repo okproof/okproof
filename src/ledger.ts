@@ -24,6 +24,12 @@ export const VERDICTS: readonly Verdict[] = Object.keys(VERDICT_KEYS) as Verdict
 /** The ledger format okproof writes. */
 export const LEDGER_SCHEMA_VERSION = 1 as const;
 
+/**
+ * Status lint gives a passing JUnit outcome whose test carries test.fail()/test.fixme()/test.skip(): JUnit reports an
+ * expected failure as a pass, so the result is withheld (never met) and the entry says why.
+ */
+export const EXPECTED_FAILURE = 'expected-failure';
+
 export interface TestOutcome {
   title: string;
   /** Runner result status: passed | failed | flaky | timed-out | skipped | ... */
@@ -158,6 +164,8 @@ export function buildLedger(proof: ProofFile, outcomes: TestOutcome[], options: 
     if (interrupted) verdict = 'partial';
     const entry: LedgerEntry = { id: c.id, text: c.text, verdict, tests: all, level: grade.level, required };
     if (setAside.length > 0) entry.quarantined = setAside.map((t) => ({ title: t.title, owner: t.quarantined!.owner, expires: t.quarantined!.expires }));
+    const expected = tests.filter((t) => t.status === EXPECTED_FAILURE);
+    if (expected.length > 0) entry.reason = `withheld: ${expected.map((t) => JSON.stringify(t.title)).join(', ')} ${expected.length === 1 ? 'is' : 'are'} marked test.fail()/test.fixme()/test.skip(), and JUnit reports an expected failure as a pass; remove the annotation or read results with the okproof Playwright reporter`;
     if (interrupted) entry.reason = `the report ends inside the test ${JSON.stringify(cut[0]!.title)}, so its pass cannot be trusted: the run was cut off`;
     if (grade.gaps.length > 0) entry.gaps = grade.gaps;
     if (weak.length > 0) entry.weak = weak;
@@ -243,7 +251,7 @@ export function renderLedgerMarkdown(ledger: Ledger, options: RenderLedgerOption
       if (e.verdict === 'unproven') {
         evidence = `weak tests, add a real assertion: ${(e.weak ?? e.tests.map((t) => t.title)).join(', ')}`;
       }
-      if ((e.verdict === 'partial' || e.verdict === 'wrong-build') && e.reason) evidence = e.reason;
+      if ((e.verdict === 'partial' || e.verdict === 'wrong-build' || (e.verdict === 'failed' && e.reason?.startsWith('withheld:'))) && e.reason) evidence = e.reason;
       if (e.verdict === 'insufficient' && e.gaps?.[0]) evidence = `needs E${e.required}: ${e.gaps.slice(0, Math.max(1, (e.required ?? 0) - (e.level ?? 0))).join('; then ')}`;
       if (e.verdict === 'flaky') evidence = `passed only on retry: ${e.tests.filter((t) => t.status === 'flaky').map((t) => t.title).join(', ')}`;
       if (options.evidenceUrl && evidence !== '—') evidence = `[${safeCell(evidence)}](${options.evidenceUrl})`;

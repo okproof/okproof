@@ -21,7 +21,7 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
-  if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest or allure.`);
+  if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json.`);
   const extra = convertExtraFormat(text, file, format);
   if (extra) return parseCTRF(extra);
   const kind = format ?? (file.toLowerCase().endsWith('.json') || text.trimStart().startsWith('{') ? 'ctrf' : 'junit');
