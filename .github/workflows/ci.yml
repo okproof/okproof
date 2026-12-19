@@ -76,7 +76,16 @@ jobs:
         run: cargo build --release
       - name: Docker launcher builds and installs the CLI
         run: |
-          docker build -t okproof-launcher-test packaging/docker
+          # The image installs a published tarball. In a release pull request the version is not on npm yet, so
+          # build against the latest published version with its own integrity hash instead.
+          version="$(sed -n 's/^ARG OKPROOF_VERSION=//p' packaging/docker/Dockerfile)"
+          if npm view "okproof@${version}" version >/dev/null 2>&1; then
+            docker build -t okproof-launcher-test packaging/docker
+          else
+            latest="$(npm view okproof version)"
+            sha="$(node -e "console.log(Buffer.from(process.argv[1].split('-')[1],'base64').toString('hex'))" "$(npm view "okproof@${latest}" dist.integrity)")"
+            docker build -t okproof-launcher-test --build-arg "OKPROOF_VERSION=${latest}" --build-arg "OKPROOF_SHA512=${sha}" packaging/docker
+          fi
           docker run --rm --entrypoint sh okproof-launcher-test -c 'command -v okproof'
       - name: Python launcher builds and its tests pass
         working-directory: packaging/pypi

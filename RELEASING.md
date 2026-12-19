@@ -125,3 +125,10 @@ server, Playwright reporter). The Chrome driver and the verifier use Node's
 built-in WebSocket and need Node 22 or later; `src/driver/cdp.ts` fails with
 "The okproof browser driver needs Node 22 or later" otherwise. CI tests Node 20
 and 22, and the pack smoke test runs on 22.
+
+## After the publish: the Docker pin
+
+`packaging/docker/Dockerfile` installs the published tarball and checks it against `OKPROOF_SHA512`. That hash can only be
+known once the version is on npm. After the publish, set it to the hex of `npm view okproof@<version> dist.integrity`
+(the command is in the Dockerfile header) in a small follow-up pull request. Until then CI builds the image against the
+latest published version.
