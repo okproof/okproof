@@ -38,14 +38,51 @@ export interface FileDiff {
   path: string;
   added: boolean;
   deleted: boolean;
+  /** git printed "Binary files ... differ": the content was not shown, so nothing in it can be checked. */
+  binary?: boolean;
   removed: DiffLine[];
   addedLines: DiffLine[];
 }
 
+const C_ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+
+/** Undoes git's C-style quoting ("a\"b.ts", "\303\251.ts"), which core.quotepath=off does not turn off for ", \ or control characters. */
+export function unquoteGitPath(p: string): string {
+  if (p.length < 2 || !p.startsWith('"') || !p.endsWith('"')) return p;
+  const bytes: number[] = [];
+  const body = p.slice(1, -1);
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch !== '\\') {
+      bytes.push(...Buffer.from(ch, 'utf8'));
+      continue;
+    }
+    const next = body[i + 1] ?? '';
+    const oct = body.slice(i + 1, i + 4);
+    if (/^[0-7]{3}$/.test(oct)) {
+      bytes.push(parseInt(oct, 8));
+      i += 3;
+    } else if (next in C_ESCAPES) {
+      bytes.push(C_ESCAPES[next]!);
+      i += 1;
+    } else bytes.push(92);
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
 function stripPathPrefix(p: string): string {
-  const tab = p.indexOf('\t');
-  const clean = tab >= 0 ? p.slice(0, tab) : p;
+  const tab = p.startsWith('"') ? -1 : p.indexOf('\t');
+  const clean = unquoteGitPath(tab >= 0 ? p.slice(0, tab) : p);
   return clean.startsWith('a/') || clean.startsWith('b/') ? clean.slice(2) : clean;
+}
+
+/** The new (else old) path of a "Binary files A and B differ" line. Paths with " and " in them are read from the right. */
+function binaryLinePath(raw: string): string {
+  const body = raw.slice('Binary files '.length, -' differ'.length);
+  const sep = body.lastIndexOf(' and ');
+  if (sep < 0) return '';
+  const pick = (s: string) => (s === '/dev/null' ? '' : stripPathPrefix(s));
+  return pick(body.slice(sep + 5)) || pick(body.slice(0, sep));
 }
 
 /** Parses the output of `git diff -U0`. Content lines are told from headers by counting the hunk's lines. */
@@ -81,6 +118,10 @@ export function parseDiff(text: string): FileDiff[] {
       continue;
     } else if (raw.startsWith('new file mode')) cur.added = true;
     else if (raw.startsWith('deleted file mode')) cur.deleted = true;
+    else if (raw.startsWith('Binary files ') && raw.endsWith(' differ')) {
+      cur.binary = true;
+      cur.path = binaryLinePath(raw);
+    }
     else if (raw.startsWith('--- ')) oldPath = raw.slice(4) === '/dev/null' ? '' : stripPathPrefix(raw.slice(4));
     else if (raw.startsWith('+++ ')) {
       const np = raw.slice(4) === '/dev/null' ? '' : stripPathPrefix(raw.slice(4));
@@ -265,6 +306,10 @@ export function tamperFindings(diffs: FileDiff[]): { findings: TamperFinding[]; 
     }
     if (!isTestFile(d.path)) continue;
     if (++testFiles > MAX_TEST_FILES) continue;
+    if (d.binary) {
+      findings.push({ kind: 'test-removed', severity: 'error', file: d.path, text: 'test file shown as binary, so its changes cannot be inspected (check .gitattributes)' });
+      continue;
+    }
 
     let fileRemovedTitles = 0;
     let removedAsserts = 0;
@@ -320,7 +365,7 @@ export function tamperCheck(root: string, baseSha: string): { findings: TamperFi
   if (paths.length === 0) return { findings: [], more: 0 };
   const limited = paths.slice(0, MAX_TEST_FILES * 2);
   const skipped = paths.length - limited.length;
-  const text = git(['-c', 'core.quotepath=off', 'diff', '-U0', '--no-color', '--no-ext-diff', '-M', baseSha, 'HEAD', '--', ...limited], root);
+  const text = git(['-c', 'core.quotepath=off', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-M', baseSha, 'HEAD', '--', ...limited], root);
   const result = tamperFindings(parseDiff(text));
   if (skipped > 0) {
     result.findings.unshift({ kind: 'too-many-files', severity: 'error', file: '(many files)', text: `${paths.length} test and snapshot files changed; ${skipped} were not inspected, so they could hide a removed or skipped test` });

@@ -12,10 +12,8 @@ abstract: >-
   GitHub Action gates the merge. It works with Playwright Test and any test
   runner that writes JUnit XML or CTRF JSON, and has no runtime dependencies.
 authors:
-  - family-names: Pandey
-    given-names: Rudra Kumar
-    alias: hexrkp
-    orcid: "https://orcid.org/0009-0003-4956-9353"
+  - name: "The okproof Authors"
+    website: "https://github.com/okproof"
 repository-code: "https://github.com/okproof/okproof"
 url: "https://okproof.github.io/okproof/"
 repository-artifact: "https://www.npmjs.com/package/okproof"

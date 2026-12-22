@@ -145,7 +145,7 @@ jobs:
           ref: ${{ steps.pr.outputs.head_sha }}
           persist-credentials: false
       # Tags can be moved. Pin this to a full commit SHA, for example:
-      #   uses: okproof/okproof@<full commit sha of the release> # v0.4.0
+      #   uses: okproof/okproof@<full commit sha of the release> # v0.5.0
       # (the release page and the tag list show each release commit).
       - id: okproof
         uses: okproof/okproof@v0

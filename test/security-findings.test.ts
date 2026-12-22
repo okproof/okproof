@@ -1,4 +1,4 @@
-// One regression test per security finding listed in docs/open-points-status.md (H-1, H-2, M-1, M-3, L-1 .. L-13).
+// One regression test per security finding (H-1, H-2, M-1, M-3, L-1 .. L-13), named by its finding id.
 // Each test drives the real code path with the attack from the finding and checks it is refused.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -310,7 +310,8 @@ test('L-13: every actions/checkout step sets persist-credentials explicitly (fal
       }
       const m = block.join('\n').match(/persist-credentials:\s*(true|false)/);
       assert.ok(m, `${name}:${i + 1} checkout without persist-credentials`);
-      if (m[1] === 'true') assert.equal(name, 'release.yml', `${name}:${i + 1} persists credentials`);
+      // Only the jobs that push the v0 tag keep the token: the release's move-major-tag and the manual rollback.
+      if (m[1] === 'true') assert.ok(['release.yml', 'repoint-major-tag.yml'].includes(name), `${name}:${i + 1} persists credentials`);
     });
   }
   assert.ok(checkouts >= 8);

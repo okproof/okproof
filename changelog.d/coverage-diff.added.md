@@ -1,0 +1,1 @@
+- `okproof coverage-diff --base <ref> --lcov <file> [--min <percent>]` lists the source lines a pull request added or changed that the test run did not execute, from any LCOV report, and fails below the minimum (default 100%). See docs/coverage-diff.md.

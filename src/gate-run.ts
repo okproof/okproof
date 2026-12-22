@@ -6,21 +6,22 @@ import { positionalIdWarnings } from './stable-ids.js';
 import { errorMessage } from './errors.js';
 import { readdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { buildCheckOutput, proofLocations, publishCheck, repoPath, type CheckGroup } from './checks.js';
 import { runUrl, type RunEnv } from './comment.js';
 import { danglingTags, danglingWarnings, knownCriterionIds } from './dangling.js';
 import type { EvidenceLevel } from './evidence.js';
-import { evaluateGate, readReplays, type ReplayResults } from './gate.js';
+import { evaluateGate, parseIssueList, readReplays, type ReplayResults } from './gate.js';
 import { holdoutProblemsFor } from './holdout.js';
 import { parseLedgerText, type Ledger } from './ledger.js';
 import { loadResults, type LoadedResults } from './results-merge.js';
 import type { TagScope } from './tag-scope.js';
 import { applyTagScope } from './tag-scope.js';
 import { ledgersFromResults, parseGateArgs, proofNameProblems, requiredIssueProblems, unboundLedgerWarnings, type GateArgs, type LintRequest } from './trust.js';
-import { parseProof, readJsonFileSafe, readProofFileSafe } from './proof.js';
+import { claimedCriteria, parseProof, readJsonFileSafe, readProofFileSafe } from './proof.js';
 import { proofDirRelative, resolveCriteriaBaseInfo } from './criteria-diff.js';
-import { repoRoot } from './worktree.js';
+import { changedFiles, isTestFile, repoRoot } from './worktree.js';
+import { gitBlobs } from './git-util.js';
 import { checkOverride, githubDeps, overridePolicyOn } from './override-check.js';
 import { pullRequestNumber } from './github.js';
 import { CRITERIA_OVERRIDE_LABEL } from './criteria-diff.js';
@@ -177,6 +178,20 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
     }
   }
 
+  let onlyIssues: string[] | undefined;
+  if (a.changedOnly) {
+    if (!criteriaRoot || !criteriaBase) {
+      console.error('--changed-only needs --base <ref>: the issues to judge are the ones the change touches.');
+      return 2;
+    }
+    const touched = changedIssues(criteriaRoot, criteriaBase, a.dirs, [...a.requireIssues, ...parseIssueList(process.env.OKPROOF_REQUIRE_ISSUES ?? '')]);
+    // Nothing touched: judge everything rather than nothing, so --changed-only can never turn a required check into a pass.
+    if (touched.length > 0) {
+      onlyIssues = touched;
+      console.error(`okproof: --changed-only: judging ${touched.map((i) => `#${i}`).join(', ')} (proof files, tests or linked issues this change touches). Run the full gate on the default branch too.`);
+    } else console.error('okproof: --changed-only: the change touches no proof file, tagged test or linked issue, so every issue is judged.');
+  }
+
   const policy = gatePolicy(a);
   let allowCriteriaChange = a.allowCriteriaChange;
   let allowTestChange = a.allowTestChange;
@@ -232,7 +247,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
         return 2;
       }
     }
-    const result = await evaluateGate(dir, { allowEmpty: a.allowEmpty, requireVerify: a.requireVerify, ledgers, allowPreexisting: a.allowPreexisting, allowUncovered: a.allowUncovered, allowSurvivors: a.allowSurvivors, requireRedFirst, acceptManual, minLevel: opts.minLevel, replays, requireReplays: a.requireReplays, ...(criteriaRoot && criteriaBase && !a.skipCriteriaCheck ? { criteria: { root: criteriaRoot, dirRel: proofDirRelative(criteriaRoot, dir), baseSha: criteriaBase, allow: allowCriteriaChange } } : {}), ...(criteriaRoot && criteriaBase && !a.skipTamperCheck && dir === a.dirs[0] ? { tamper: { root: criteriaRoot, baseSha: criteriaBase, allow: allowTestChange } } : {}) });
+    const result = await evaluateGate(dir, { allowEmpty: a.allowEmpty, requireVerify: a.requireVerify, ledgers, allowPreexisting: a.allowPreexisting, allowUncovered: a.allowUncovered, allowSurvivors: a.allowSurvivors, requireRedFirst, acceptManual, minLevel: opts.minLevel, replays, requireReplays: a.requireReplays, ...(onlyIssues ? { issues: onlyIssues } : {}), ...(criteriaRoot && criteriaBase && !a.skipCriteriaCheck ? { criteria: { root: criteriaRoot, dirRel: proofDirRelative(criteriaRoot, dir), baseSha: criteriaBase, allow: allowCriteriaChange } } : {}), ...(criteriaRoot && criteriaBase && !a.skipTamperCheck && dir === a.dirs[0] ? { tamper: { root: criteriaRoot, baseSha: criteriaBase, allow: allowTestChange } } : {}) });
     if (criteriaRoot && criteriaBase) {
       const positional = await positionalIdWarnings(criteriaRoot, proofDirRelative(criteriaRoot, dir), criteriaBase, dir);
       if (strictIds) extraProblems.push(...positional);
@@ -353,4 +368,29 @@ export async function presentIssues(dirs: string[]): Promise<Set<string>> {
     }
   }
   return have;
+}
+
+/**
+ * The issues a change touches: proof files in the folders that changed (added, edited or deleted), issues claimed by tags
+ * in the changed test files at the base and at HEAD (so deleting or untagging a test still counts), and the linked issues.
+ * Returns [] (judge everything) when a changed test file cannot be read, so a narrowing is never a guess.
+ */
+export function changedIssues(root: string, baseSha: string, dirs: string[], linked: string[]): string[] {
+  const out = new Set<string>(linked);
+  const changes = changedFiles(root, baseSha, 'HEAD');
+  const prefixes = dirs.map((d) => proofDirRelative(root, d).split(sep).join('/').replace(/^\.\//, '').replace(/\/$/, ''));
+  for (const c of changes) {
+    const slash = c.path.lastIndexOf('/');
+    const folder = slash < 0 ? '' : c.path.slice(0, slash);
+    const name = c.path.slice(slash + 1);
+    if (prefixes.includes(folder) && name.endsWith('.md') && !name.startsWith('ledger-')) out.add(name.slice(0, -'.md'.length));
+  }
+  const specs = changes
+    .filter((c) => isTestFile(c.path))
+    .flatMap((c) => [...(c.status !== 'A' ? [`${baseSha}:${c.path}`] : []), ...(c.status !== 'D' ? [`HEAD:${c.path}`] : [])]);
+  for (const text of gitBlobs(root, specs, 8 * 1024 * 1024).values()) {
+    if (text === undefined) return [];
+    for (const id of claimedCriteria(text)) out.add(id.slice(0, id.indexOf('.')));
+  }
+  return [...out].filter((i) => i !== '').sort();
 }

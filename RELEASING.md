@@ -51,11 +51,11 @@ without provenance.
    `v` plus the package version, for example:
 
    ```bash
-   gh release create v0.1.0 --target main --title "v0.1.0" --notes "See CHANGELOG.md"
+   gh release create vX.Y.Z --target main --title "vX.Y.Z" --notes "See CHANGELOG.md"
    ```
 
    (or use the GitHub web UI: Releases, Draft a new release, choose a new tag
-   `v0.1.0` on `main`, paste the CHANGELOG entry, publish). Do not mark it as a pre-release: the workflow
+   `vX.Y.Z` on `main`, paste the CHANGELOG entry, publish). Do not mark it as a pre-release: the workflow
    moves `v0` only for tags that match `v0.X.Y`.
 7. Approve the `npm` environment deployment when GitHub asks. The workflow then:
    - fails fast if the tag differs from `package.json`'s version;
@@ -75,7 +75,7 @@ without provenance.
 ## Verify the release
 
 ```bash
-npm view okproof version dist.tarball          # 0.1.0
+npm view okproof version dist.tarball          # X.Y.Z
 npm view okproof --json | grep -i provenance   # attestation present
 
 # In a scratch project (not this repo):
@@ -85,11 +85,11 @@ npm audit signatures                         # "verified registry signatures" an
 npx okproof nonsense; echo "exit $?"           # prints usage, exit 2: the CLI starts
 
 # Tarball provenance, from a downloaded tarball:
-npm pack okproof@0.1.0
-gh attestation verify okproof-0.1.0.tgz --repo okproof/okproof
+npm pack okproof@X.Y.Z
+gh attestation verify okproof-X.Y.Z.tgz --repo okproof/okproof
 
 # The moving tag:
-git ls-remote --tags https://github.com/okproof/okproof v0 v0.1.0   # same commit
+git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # same commit
 ```
 
 ## If something fails
@@ -99,7 +99,11 @@ git ls-remote --tags https://github.com/okproof/okproof v0 v0.1.0   # same commi
 - **Publish failed, nothing on npm.** Fix the cause (usually the token), then
   re-run the failed workflow run from the Actions tab. Re-running is safe: the
   same commit and tag are used.
-- **Published, but `v0` did not move.** Re-run only the `move-major-tag` job.
+- **Published, but `v0` did not move.** `move-major-tag` runs only after `publish` and
+  `release-assets` both succeed. Fix the failed job and re-run it; `move-major-tag` follows.
+- **Rolling back `v0`.** Run the **Repoint major tag** workflow from the Actions tab with the
+  release tag `v0` should point at (for example the previous release). It accepts only an existing `v0.X.Y`
+  tag on main, and runs in the `npm` environment, so it needs the same approval as a publish.
 - **A bad version is live.** Do not unpublish. Run
   `npm deprecate okproof@x.y.z "reason"`, then release a fixed patch.
 
@@ -123,8 +127,9 @@ Per-format stability: the proof file format and the ledger JSON are public from 
 `engines.node` is `>=20` for the core (proof files, ledger, gate, ingest, MCP
 server, Playwright reporter). The Chrome driver and the verifier use Node's
 built-in WebSocket and need Node 22 or later; `src/driver/cdp.ts` fails with
-"The okproof browser driver needs Node 22 or later" otherwise. CI tests Node 20
-and 22, and the pack smoke test runs on 22.
+"The okproof browser driver needs Node 22 or later" otherwise. CI tests Node 20,
+22 and 24. The release job builds, tests and publishes on Node 24, whose bundled npm
+supports trusted publishing.
 
 ## After the publish: the Docker pin
 

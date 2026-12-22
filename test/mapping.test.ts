@@ -41,3 +41,21 @@ test('prepareOutcomes applies <dir>/mapping.json', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('applyMapping: suffix and exact matches, tags in mapping order, and linear time on a large run', () => {
+  const outcomes = [
+    { title: 'Login > signs in with a password', status: 'passed' as const, evidence: 'passed' },
+    { title: 'signs in with a password', status: 'passed' as const, evidence: 'passed', file: 'tests/auth.test.ts' },
+  ];
+  const r = applyMapping(outcomes, { entries: [{ id: '1.b', title: 'signs in with a password' }, { id: '1.a', title: 'signs in with a password', file: 'auth.test.ts' }], problems: [] });
+  assert.equal(r.outcomes[0]!.title, 'Login > signs in with a password [okproof:1.b]');
+  assert.equal(r.outcomes[1]!.title, 'signs in with a password [okproof:1.b] [okproof:1.a]');
+  assert.deepEqual(r.lines, []);
+
+  const many = Array.from({ length: 20000 }, (_, i) => ({ title: `suite > case ${i} works`, status: 'passed' as const, evidence: 'passed' }));
+  const entries = Array.from({ length: 2000 }, (_, i) => ({ id: `1.m${i}`, title: `case ${i * 9} works` }));
+  const t = performance.now();
+  const big = applyMapping(many, { entries, problems: [] });
+  assert.ok(performance.now() - t < 3000, 'applyMapping must not compare every test with every entry');
+  assert.equal(big.outcomes.filter((o) => o.title.includes('[okproof:1.m')).length, 2000);
+});

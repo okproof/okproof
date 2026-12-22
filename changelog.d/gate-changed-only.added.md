@@ -1,0 +1,1 @@
+- `okproof gate --base <ref> --changed-only` judges only the issues a change touches (changed proof files, tags in changed tests, linked issues); the criteria and tamper checks still cover the whole folder, and a change that touches none of them is judged in full.

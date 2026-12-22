@@ -2,7 +2,7 @@
 // Many runners have a CTRF reporter, so this covers them without JUnit.
 import { errorMessage } from './errors.js';
 import { EXPECTED_FAILURE, type TestOutcome } from './ledger.js';
-import { MAX_RESULTS_BYTES } from './junit.js';
+import { MAX_RESULTS_BYTES, oneLine } from './junit.js';
 
 interface CtrfAttachment {
   name?: string;
@@ -45,7 +45,7 @@ function evidenceOf(t: CtrfTest, status: string): string {
   const wanted = usable.find((a) => /trace|screenshot/i.test(`${a.name ?? ''} ${a.contentType ?? ''} ${a.path}`));
   if (wanted?.path) return wanted.path;
   const seconds = typeof t.duration === 'number' && Number.isFinite(t.duration) ? ` in ${(t.duration / 1000).toFixed(1)}s` : '';
-  const where = t.filePath ? ` (${t.filePath})` : '';
+  const where = typeof t.filePath === 'string' && t.filePath !== '' ? ` (${t.filePath})` : '';
   return `${status}${seconds}${where}`;
 }
 
@@ -56,7 +56,7 @@ export function parseCTRF(input: string | object): TestOutcome[] {
       throw new Error(`CTRF results are larger than ${MAX_RESULTS_BYTES / (1024 * 1024)} MB; refusing to parse them.`);
     }
     try {
-      doc = JSON.parse(input);
+      doc = JSON.parse(input.charCodeAt(0) === 0xfeff ? input.slice(1) : input);
     } catch (err) {
       throw new Error(`Not valid CTRF JSON: ${errorMessage(err)}`);
     }
@@ -65,6 +65,10 @@ export function parseCTRF(input: string | object): TestOutcome[] {
   if (!Array.isArray(tests)) {
     throw new Error('Not a CTRF report: expected results.tests to be an array.');
   }
+  const bad = tests.findIndex((t) => t === null || typeof t !== 'object' || Array.isArray(t));
+  if (bad >= 0) {
+    throw new Error(`Not a CTRF report: results.tests[${bad}] is not a test object.`);
+  }
   return (tests as CtrfTest[]).map((t) => {
     const status = statusOf(t);
     const n = t.extra?.assertions;
@@ -72,12 +76,12 @@ export function parseCTRF(input: string | object): TestOutcome[] {
     // CTRF carries the suite as a string (older readers) or an array of names, outermost first.
     const suite = Array.isArray(t.suite) ? t.suite.filter((s): s is string => typeof s === 'string' && s !== '').join(' > ') : typeof t.suite === 'string' ? t.suite : '';
     return {
-      title: (t.name ?? '').replace(/[\r\n\u0085\u2028\u2029]+/g, ' '),
+      title: oneLine(typeof t.name === 'string' ? t.name : ''),
       status,
-      evidence: evidenceOf(t, status),
+      evidence: oneLine(evidenceOf(t, status)),
       ...(assertions !== undefined ? { assertions } : {}),
-      ...(typeof t.filePath === 'string' && t.filePath !== '' ? { file: t.filePath } : {}),
-      ...(suite !== '' ? { suite } : {}),
+      ...(typeof t.filePath === 'string' && t.filePath !== '' ? { file: oneLine(t.filePath) } : {}),
+      ...(suite !== '' ? { suite: oneLine(suite) } : {}),
     };
   });
 }

@@ -46,12 +46,36 @@ okproof checks a pull request against the acceptance criteria in its issue and f
 
 Docs: [okproof.github.io/okproof](https://okproof.github.io/okproof/)
 
+### How it works
+
+```mermaid
+flowchart LR
+  I["Issue<br/>acceptance criteria"] -->|okproof draft / sync| P[".okproof/142.md<br/>proof file"]
+  P -->|"tag tests [okproof:142.login]"| T["Tests<br/>any runner"]
+  T -->|"JUnit · CTRF · TRX · TAP<br/>Cucumber · Jest · Allure"| R["Results<br/>from CI's own run"]
+  R --> G{"okproof gate"}
+  P --> G
+  B["Base branch"] -->|"criteria weakened?<br/>tests tampered?"| G
+  G -->|every criterion met| M["✅ merge"]
+  G -->|"failed · unproven<br/>untested · flaky"| X["❌ blocked<br/>with the reason per criterion"]
+```
+
+Every criterion ends in exactly one verdict, and only **met** passes:
+
+| Verdict | Means | Counts as done |
+| --- | --- | :---: |
+| `met` | A tagged test passed and made a real assertion | ✅ |
+| `failed` | A tagged test failed | ❌ |
+| `unproven` | The tagged tests passed but asserted nothing | ❌ |
+| `untested` | No test claims the criterion | ❌ |
+| `flaky` | It passed only on a retry | ❌ |
+| `insufficient` | Passed, but below the evidence level the criterion requires | ❌ |
+| `partial` · `wrong-build` | The run lost tests, or ran against another commit | ❌ |
+
 ### What we are building toward
 
-An agent saying "done" should never be enough to merge. The aim is an auditor
-that tries to **disprove** done: every criterion in the issue either has
-evidence behind it or is reported as unproven, with no model's opinion in the
-verdict.
+An agent saying "done" should never be enough to merge. okproof is an auditor that tries to **disprove** done: every
+criterion in the issue either has evidence behind it or is reported as unproven, with no model's opinion in the verdict.
 
 - **Today:** proof files, a ledger and a merge gate; Playwright, JUnit and CTRF
   ingest; weak-test detection; differential proof and a revert check; an MCP
@@ -59,6 +83,11 @@ verdict.
 - **Also built:** TRX, TAP, Cucumber, Jest and Allure results; SARIF output; a
   static proof page with history (`okproof page`); "Harden" (`okproof harden`);
   holdout criteria; red-first proof; signed manual evidence.
+- **New:** `okproof draft` (proof file and failing, tagged test stubs from an
+  issue), `okproof coverage-diff` (changed lines no test ran), `okproof export`
+  (traceability CSV, Xray import, proof rate per agent), `gate --changed-only`
+  for large repositories, and a list of the
+  [attacks the gate blocks](docs/attacks-blocked.md), each pinned by a test.
 - **Next and later:** live issue readers for GitLab, Jira and Linear, and Firefox
   and WebKit in the driver ([docs/ROADMAP.md](docs/ROADMAP.md)).
 
@@ -66,24 +95,22 @@ The full, ordered list is in the [roadmap](#project). Reviewers and contributors
 are wanted: see [CONTRIBUTING](CONTRIBUTING.md) and
 [reviewers wanted](docs/reviewers-wanted.md).
 
-"Proves" is the promise; here is exactly what is checked. okproof compares a
-pull request with the acceptance criteria in its issue. The criteria go in a
-proof file in the repo. Tests claim criteria by tag. The run ends with a ledger
-that marks each criterion **met**, **failed**, **unproven** or **untested**. A
-criterion is met only when a test tagged to it passed and, as far as okproof can
-tell, made a real assertion. That judgement rests on the assertion counts your
-runner reports and on okproof's own static lint of the test source, which is a
-heuristic (see [Weak and unrelated tests](docs/weak-tests.md#weak-and-unrelated-tests)): it
-catches the common empty and trivial assertions, not every way to fool a test.
-Untested, flaky and assertion-less tests never count. If you run the optional
-verifier, a bug it finds counts only when it reproduces on a model-free replay.
-okproof does not judge whether a test is a *good* test, and committed ledgers are
-not signed. The Action can sign the ledgers it builds in CI (`attest: true`, see
-[Signed ledgers](docs/github-action.md#signed-ledgers)); that proves which workflow wrote them, not that the tests are good.
+### What "proven" means, exactly
 
-okproof doesn't run your tests. It works with **Playwright Test** directly, and
-with **any runner that writes JUnit XML**: Jest, Vitest, pytest, JUnit,
-Cypress, Go and more. It has no runtime dependencies.
+"Proves" is the promise; here is exactly what is checked. A criterion is met only when a test tagged to it passed and,
+as far as okproof can tell, made a real assertion. That judgement is a heuristic, not a guarantee:
+
+| | |
+| --- | --- |
+| **Where criteria live** | A proof file in the repo (`.okproof/<issue>.md`), one line per acceptance criterion |
+| **How tests claim them** | A tag in the test title: `[okproof:142.login]` (or a mapping file, or a pytest marker) |
+| **When a criterion is met** | A tagged test passed **and** made a real assertion: the count your runner reports, backed by okproof's static lint ([a heuristic](docs/weak-tests.md#weak-and-unrelated-tests)) |
+| **What never counts** | Untested, flaky and assertion-less tests; results from another commit; a run that lost tests |
+| **What it does not judge** | Whether a test is a *good* test. Use the [revert and mutation checks](docs/differential-and-revert.md) for that |
+| **Signing** | Committed ledgers are not signed. The Action can sign the ledgers CI builds (`attest: true`, [signed ledgers](docs/github-action.md#signed-ledgers)) |
+
+okproof doesn't run your tests. It reads their results: **Playwright Test** directly, and **any runner that writes JUnit
+XML or CTRF** (Jest, Vitest, pytest, JUnit, Cypress, Go and more). It has no runtime dependencies.
 
 ## Quick start (30 seconds)
 
@@ -115,6 +142,25 @@ okproof is an auditor that tries to **disprove** "done", not to confirm it.
 4. **Graded evidence, not pass/fail.** Evidence levels: E0 claimed, E1 tagged test passed, E2 real relevant assertion, E3 survived adversarial attack, E4 verified in CI from the base branch (all shipped; see Evidence levels). An optional Sigstore attestation of the ledgers is separate: see [Signed ledgers](docs/github-action.md#signed-ledgers).
 5. **Neutral across vendors.** It audits runs from any agent or runner through open JUnit and CTRF formats.
 
+```mermaid
+flowchart LR
+  E0["E0<br/>claimed"] --> E1["E1<br/>tagged test passed"] --> E2["E2<br/>real, relevant assertion"] --> E3["E3<br/>survived an attack<br/>(diff · revert · verifier)"] --> E4["E4<br/>verified in CI<br/>against the base branch"]
+  style E2 stroke-width:3px
+```
+
+E2 is the default requirement; a proof line can ask for more (`{E3}`). See [evidence levels](docs/evidence-levels.md).
+
+### Where okproof fits
+
+| Kind of tool | What it gives you | What okproof adds |
+| --- | --- | --- |
+| Test runner and CI | Tests pass or fail | Which acceptance criterion each passing test proves, and which ones nothing proves |
+| AI code review | A model's opinion on whether the change does what the issue asked | A verdict from test evidence, with no model in it, that blocks the merge |
+| Spec-driven agent workflows | Requirements written before the code | A check at merge that those requirements were met (`okproof sync --from ears\|speckit\|openspec`) |
+| Test management and traceability | A requirement-to-test matrix someone fills in | The same matrix built from CI's own run (`okproof export --format csv\|xray`), which an agent cannot edit to pass |
+| Mutation testing | How strong the tests are | Per-criterion revert and mutation checks (`okproof revert-check --mutate`) |
+| Build provenance | Which workflow built the artifact | A signed statement of which criteria the build met ([policy examples](docs/attestation-policy.md)) |
+
 ## Works with
 
 Write JUnit XML (or CTRF JSON), then `npx okproof ingest <file>`.
@@ -138,11 +184,11 @@ npm i -D okproof
 npx okproof check
 ```
 
-okproof has no runtime dependencies. The core (proof files, ledger, gate,
-ingest, MCP server, Playwright reporter) runs on Node 20 or later. The browser
-driver and the verifier use Node's built-in WebSocket and need Node 22 or later;
-on Node 20 they stop with a message that says so (`engines` can only say `>=20`).
-The repository's CI runs the browser and verifier tests on Node 22 only.
+| Part | Needs |
+| --- | --- |
+| Core: proof files, ledger, gate, ingest, MCP server, Playwright reporter | Node 20 or later |
+| Browser driver and verifier (built-in WebSocket) | Node 22 or later; on Node 20 they stop with a message that says so |
+| Runtime dependencies | None |
 
 ## See it in action
 
@@ -191,6 +237,13 @@ The README is the short version. The reference pages:
 | The GitHub Action, pinning, signed ledgers, fork pull requests | [docs/github-action.md](docs/github-action.md) |
 | Browser driver and verifier | [docs/verifier.md](docs/verifier.md) |
 | What the gate trusts, and its known limits | [docs/trust.md](docs/trust.md), [docs/known-limits.md](docs/known-limits.md) |
+| Attacks the gate blocks, each with its test | [docs/attacks-blocked.md](docs/attacks-blocked.md) |
+| Proof file and failing test stubs from an issue, `okproof draft` | [docs/draft.md](docs/draft.md) |
+| Changed code that no test ran, `okproof coverage-diff` | [docs/coverage-diff.md](docs/coverage-diff.md) |
+| Traceability CSV, Xray import and proof rate, `okproof export` | [docs/export.md](docs/export.md) |
+| Enforcing signed ledgers with OPA or Kyverno | [docs/attestation-policy.md](docs/attestation-policy.md) |
+| Stop until proven, on any coding agent | [docs/agent-platforms.md](docs/agent-platforms.md) |
+| Every documentation page, grouped by task | [docs/README.md](docs/README.md) |
 | Split-trust workflow template for untrusted pull requests | [docs/split-trust.md](docs/split-trust.md) |
 | Writing criteria that can be proven | [docs/criterion-quality.md](docs/criterion-quality.md) |
 | What assertion counts mean per runner (compatibility matrix) | [docs/assertion-proof.md](docs/assertion-proof.md) |
@@ -199,7 +252,6 @@ The README is the short version. The reference pages:
 | Draft specification of the acceptance proof record | [docs/spec/acceptance-proof-record.md](docs/spec/acceptance-proof-record.md) |
 | Every environment variable | [docs/environment.md](docs/environment.md) |
 | Recipes (Playwright, CTRF, JUnit producers) | [docs/recipes/](docs/recipes/README.md) |
-| All open points and their status | [docs/open-points-status.md](docs/open-points-status.md) |
 
 ## Use with coding agents
 
@@ -215,7 +267,7 @@ Tools (all take an optional `dir`, default `.okproof`, which must stay inside th
 working directory):
 
 - `okproof_criteria` lists criteria and the `[okproof:<issue>.<n>]` tag for each test title.
-- `okproof_status` says "Done" or "Not done" and lists the unmet criteria. Call it before saying a task is finished.
+- `okproof_status` says "Done" or "Not done" and lists the unmet criteria. Call it before saying a task is finished. With `json: true` it returns a `todo` list, one item per unmet criterion with the action to take.
 - `okproof_ingest_junit` builds ledgers from a JUnit XML report.
 - `okproof_lint` finds tagged tests with no assertion or only trivial ones, tests that never mention their criterion ("possibly unrelated"; `okproof_lint` itself only warns, `strictRelevance` makes it fail), dangling tags and untested criteria. `okproof_status` reports criteria whose tests passed without asserting as unproven and names the tests.
 - `okproof_add_criterion` appends a criterion. Through this server agents can add criteria but not remove or edit them; that limit covers the MCP tools only, not direct file edits (see CODEOWNERS below).
@@ -223,12 +275,32 @@ working directory):
 - `okproof_explain` (read-only) takes a criterion id such as `142.3` and optional `results` file(s), and returns what `okproof explain` prints: which tests claim it, what each did and why it is in its state.
 - `okproof_verify_findings` checks review findings against the code with no model: confirmed, fixed, false-positive-suspect, outside-scope or unverified.
 
+Read-only tools are marked `readOnlyHint`, so a client can let the agent call them without asking.
+
+```mermaid
+sequenceDiagram
+  participant A as Coding agent
+  participant O as okproof (MCP)
+  participant C as CI gate
+  A->>O: okproof_criteria
+  O-->>A: criteria and the tag for each
+  loop until done is true
+    A->>A: write code and tagged tests, run them
+    A->>O: okproof_status { json: true }
+    O-->>A: todo: unmet criteria and what to do
+  end
+  A->>C: open the pull request
+  C-->>A: gate re-checks from CI's own run (required check)
+```
+
 `skills/okproof/SKILL.md` is a Claude Code skill that tells agents to follow this
 loop. `okproof init --agents` copies it to `.claude/skills/okproof/SKILL.md`.
+For Copilot coding agent, Cursor, Codex, Devin and other platforms, see
+[Stop until proven, on any coding agent](docs/agent-platforms.md).
 
 A skill is a request, not a rule. To enforce the loop in Claude Code, run `okproof init --hooks`: it writes a
 `Stop` hook that blocks the agent from finishing while `okproof gate` fails (it never blocks twice in a row) and a
-`PreToolUse` hook that blocks `Edit`, `Write` and `MultiEdit` on files under `.okproof/` (set
+`PreToolUse` hook that blocks `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on files under `.okproof/` (set
 `OKPROOF_ALLOW_PROOF_EDIT=1` to allow it). It merges into an existing `.claude/settings.json` only with `--yes`,
 keeps your own hooks, and does nothing on a second run. The hooks do not cover shell commands that edit files, so
 they are not a security boundary; [docs/agent-hooks.md](docs/agent-hooks.md) has the limits and how to remove them.
@@ -283,13 +355,11 @@ project maintainable. Bug fixes are welcome; open an issue to agree the design b
 ([`stale.yml`](.github/workflows/stale.yml)); anyone can reopen it by adding the details. Support routes are in
 [SUPPORT.md](SUPPORT.md) and security reports go through [SECURITY.md](SECURITY.md).
 
-**Who decides.** The maintainer and project lead is Rudra Kumar Pandey
-([@hexrkp](https://github.com/hexrkp)). Small changes: a pull request with
-passing checks and maintainer approval. Larger changes (new commands, file
-formats, anything touching the principles in [WHY.md](WHY.md)): open an issue
-with a short proposal first and leave it open at least 5 days; the maintainer
-decides if there is no agreement and writes down why. Committers may be added
-later and are listed in [CODEOWNERS](.github/CODEOWNERS).
+**Who decides.** okproof is maintained by its maintainers through the [@okproof](https://github.com/okproof) account. Small
+changes: a pull request with passing checks and a maintainer's approval. Larger changes (new commands, file formats,
+anything touching the principles in [WHY.md](WHY.md)): open an issue with a short proposal first and leave it open at
+least 5 days; the maintainers decide if there is no agreement and write down why. Code owners are listed in
+[CODEOWNERS](.github/CODEOWNERS).
 
 **Compatibility.** The proof file format and ledger JSON are public interfaces;
 breaking them needs a major version and a migration note. Until 1.0, minor
@@ -306,8 +376,7 @@ If okproof helps your research or writing, cite it with the metadata in [CITATIO
 
 ## License
 
-Apache-2.0 for this package. Copyright © 2026 Rudra Kumar Pandey and
-contributors. "okproof" is a trademark of its author; see
+Apache-2.0 for this package. Copyright © 2026 The okproof Authors. okproof™ is a trademark of the okproof project; see
 [TRADEMARK.md](TRADEMARK.md). Contributions are made under the
 [CLA](CLA.md) and signed off under the DCO (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
@@ -473,7 +542,7 @@ Source file: docs/ROADMAP.md
 
 # Roadmap
 
-Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built, item by item, is in [open-points-status.md](open-points-status.md).
+Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built is in the [changelog](../CHANGELOG.md).
 
 ## Now (0.x hardening)
 
@@ -788,12 +857,84 @@ criteria guard) and CODEOWNERS on `.okproof/` (the proof files and `quarantine.j
 
 1. Delete `.claude/hooks/okproof-stop.mjs` and `.claude/hooks/okproof-protect.mjs`.
 2. In `.claude/settings.json`, delete the two groups whose `command` mentions those scripts: the one under
-   `hooks.Stop` and the one under `hooks.PreToolUse` (matcher `Edit|Write|MultiEdit`). Remove an event's list if it
+   `hooks.Stop` and the one under `hooks.PreToolUse` (matcher `Edit|Write|MultiEdit|NotebookEdit`). Remove an event's list if it
    is now empty. Leave your own hooks and settings alone.
 3. If `.claude/settings.json` only held those hooks, delete the file.
 
 Deleting only the scripts is not enough: the settings would still name them, and Claude Code would report a
 hook error on each stop and each edit.
+
+---
+
+Source file: docs/agent-platforms.md
+
+# Stop until proven, on any coding agent
+
+[agent-hooks.md](agent-hooks.md) wires okproof into Claude Code. Every other agent platform can be held to the same rule
+with one contract: **the agent may not report the task done until `okproof gate` exits 0.** This page states the contract
+and how to apply it on the platforms that run agents unattended.
+
+## The contract
+
+| Exit code of `npx okproof gate --results <file>` | Meaning | What the agent does |
+| --- | --- | --- |
+| 0 | Every criterion is met | It may say the task is done. |
+| 1 | Not proven | Keep working. The output names each unmet criterion and what to do about it. |
+| 2 | Usage or read error (no results file, bad flag, unreadable proof file) | Fix the command or run the tests first; this is not a verdict. |
+
+For a list the agent can work through, use the MCP tool `okproof_status` with `json: true` (`okproof mcp`). It returns
+`{ done, met, total, todo: [{ issue, id, verdict, action, tag }] }`, one todo item per unmet criterion. Call it, do the
+first item, re-run the tests, call it again, until `done` is true.
+
+Two rules make the contract hold whoever the agent is:
+
+- The agent must not edit `.okproof/`. Protect it with CODEOWNERS and make the gate a required check; the gate's
+  criteria and tamper checks then fail a pull request that weakens a criterion or a test ([attacks-blocked.md](attacks-blocked.md)).
+- The verdict that counts is the one CI computes from CI's own test run ([trust.md](trust.md)), not the agent's local run.
+  The local loop only saves the agent a round trip.
+
+## Instructions file (AGENTS.md and similar)
+
+Most agents read a repository instructions file: `AGENTS.md` (OpenAI Codex, Cursor, Jules, Aider and others),
+`.github/copilot-instructions.md` (GitHub Copilot), `.cursor/rules/` (Cursor). `okproof init --agents` writes a
+definition-of-done section into `AGENTS.md` that pins the okproof version; copy that section into the file your agent
+reads, or use this short form:
+
+```md
+## Definition of done
+
+A task is done only when `npx okproof gate --results <results file>` exits 0 after running the tests.
+- Read the criteria first: `npx okproof check`.
+- Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
+- Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
+- Never edit files under `.okproof/`.
+```
+
+## GitHub Copilot coding agent
+
+The agent works in a pull request, so the Action is the gate: add it as a required check
+([github-action.md](github-action.md)). The agent sees the failing check and the okproof comment on its pull request and
+keeps iterating. Add the instructions above to `.github/copilot-instructions.md`, and install the project's test
+dependencies in `.github/workflows/copilot-setup-steps.yml` so the agent can run the gate itself.
+
+## Cursor background agents, OpenAI Codex, Devin, Jules
+
+These run in a cloud sandbox and open a pull request at the end. Give them the instructions file above, and register
+the MCP server where the platform supports MCP (`npx okproof mcp` over stdio) so they can call `okproof_status`. The
+required check on the pull request is what enforces the contract; the instructions make the agent meet it before it
+asks for review instead of after.
+
+## Any other runner
+
+Wrap the agent's "done" step in a script:
+
+```sh
+npm test -- --reporter=junit --outputFile=results.xml || true
+npx okproof gate --results results.xml   # exit 0: done; 1: not proven, hand the output back to the agent
+```
+
+Hand the gate's output back to the agent as its next instruction while the exit code is 1, with a limit on the number
+of rounds.
 
 ---
 
@@ -965,6 +1106,169 @@ A tag on a test that has nested subtests (reported as `Parent > child`, `Parent/
 
 ---
 
+Source file: docs/attacks-blocked.md
+
+# Attacks okproof blocks
+
+okproof judges work done by someone who wants the gate to pass: a coding agent, or a contributor in a hurry. This page lists
+the ways to make a criterion look met without meeting it that the gate catches, and the test that keeps each one caught. A
+pull request that weakens any of these checks fails those tests.
+
+It is not a claim that nothing else gets through. [trust.md](trust.md) says what the gate trusts, and
+[known-limits.md](known-limits.md) lists what it does not catch.
+
+## Changing the tests
+
+| Attack | What okproof does | Test |
+| --- | --- | --- |
+| Delete the test that proves a criterion, or the whole test file | `tamper-check` fails: `test removed` | `test/tamper.test.ts` |
+| Add `.skip`, `xit`, `@pytest.mark.skip`, `@Disabled` | Fails: `skip-added` | `test/tamper.test.ts` |
+| Add `.only` so the other tests never run | Fails: `only-added` | `test/tamper.test.ts` |
+| End the run early with `process.exit(0)` | Fails: `exit-shortcut` | `test/tamper.test.ts` |
+| Regenerate a snapshot so a wrong output matches | Fails: `snapshot-changed` | `test/tamper.test.ts` |
+| Remove assertions but keep the test | Warns: `assertions-removed`; `lint` flags tests with no assertion | `test/tamper.test.ts`, `test/weak.test.ts` |
+| Mark test files `-diff` or `binary` in `.gitattributes` so git hides their changes | The diff is always read as text; a test file still shown as binary fails | `test/tamper.test.ts` |
+| Name a test file with `"`, `\` or a tab so git quotes its path | Quoted paths are decoded, so the file is still inspected | `test/tamper.test.ts` |
+| Change more test files than the check inspects | Fails: `too-many-files` | `test/tamper.test.ts` |
+
+## Changing the criteria
+
+| Attack | What okproof does | Test |
+| --- | --- | --- |
+| Delete or reword a criterion, or untick it, against the base branch | `gate --base` fails: the criterion was weakened | `test/criteria-diff.test.ts` |
+| Save the proof file with a byte-order mark so the base copy does not parse and is skipped | The mark is ignored, so the base copy is compared | `test/proof-scan.test.ts` |
+| Tag an old, already-passing test with a new criterion | Reported; fails with `--require-new-tests-for-new-claims` | `test/claim-integrity.test.ts` |
+| Claim a criterion the hidden holdout file holds | Holdout criteria are read only at gate time | `test/holdout.test.ts` |
+
+## Changing the results
+
+| Attack | What okproof does | Test |
+| --- | --- | --- |
+| Commit a hand-written ledger or results file | `--refuse-committed-ledgers`; results come from CI ([trust.md](trust.md)) | `test/gaps-gate-policy.test.ts` |
+| Report a test that does not exist in the suite | Fails with `--tests-list` | `test/claim-integrity.test.ts` |
+| Use results recorded for another commit or URL | `wrong-build` | `test/build-identity.test.ts` |
+| Make the test pass without ever having failed | Fails with `--require-red-first` | `test/red-first.test.ts` |
+| Put a line break in a test name, class name or file path so the results start a `::command::` line in the CI log | Every such field is printed on one line | `test/ctrf.test.ts` |
+| Overriding a check with a label anyone can add | With `--override-requires-code-owner`, only a code owner's label counts | `test/gaps-override-check.test.ts` |
+
+## Found a way through?
+
+Report it privately as described in [SECURITY.md](../SECURITY.md). Each fix adds a row here and a test that fails without it.
+
+---
+
+Source file: docs/attestation-policy.md
+
+# Enforcing the attestation in a policy engine
+
+With `attest: true` ([github-action.md](github-action.md#signed-ledgers)) the Action signs an
+[in-toto](https://in-toto.io) statement whose predicate type is `https://okproof.dev/attestation/ledger/v1`. Its
+subjects are the ledger files and the commit; its predicate says whether the gate proved the work:
+
+```json
+{
+  "result": "proven",
+  "repository": "owner/name",
+  "commit": "<40 hex>",
+  "runUrl": "https://github.com/owner/name/actions/runs/1",
+  "okproofVersion": "0.5.0",
+  "ledgers": [
+    { "file": "ledger-142.json", "sha256": "<hex>", "issue": "142", "proven": true,
+      "criteria": [{ "id": "142.login", "verdict": "met", "level": 2, "required": 2 }] }
+  ]
+}
+```
+
+A deploy pipeline or admission controller can then refuse a build whose acceptance criteria were not proven, the same
+way it refuses an image without build provenance. The predicate is draft (RELEASING.md, per-format stability): pin the
+okproof version your policy was written for, and read `okproofVersion`.
+
+## Verify first
+
+A policy only reads a predicate that was verified, so check the signature before the policy runs:
+
+```sh
+gh attestation verify ledger-142.json --repo owner/name \
+  --predicate-type https://okproof.dev/attestation/ledger/v1 --format json > attestation.json
+```
+
+`npx okproof attestation verify ledger-142.json --repo owner/name` does the same and also exits non-zero when the
+result is `not-proven`.
+
+## Open Policy Agent (Rego)
+
+```rego
+package okproof
+
+import rego.v1
+
+default allow := false
+
+predicate := input[_].verificationResult.statement.predicate
+
+# Every attested run proved its work, at the evidence level each criterion requires.
+allow if {
+  predicate.result == "proven"
+  every l in predicate.ledgers {
+    l.proven
+    every c in l.criteria {
+      c.verdict == "met"
+      c.level >= c.required
+    }
+  }
+}
+
+deny contains msg if {
+  some l in predicate.ledgers
+  some c in l.criteria
+  c.verdict != "met"
+  msg := sprintf("criterion %s of issue %s is %s", [c.id, l.issue, c.verdict])
+}
+```
+
+Run it on the verified output: `opa eval -d okproof.rego -i attestation.json "data.okproof.allow"`.
+
+## Kyverno (container images)
+
+When the image built from the commit carries the attestation as well (attach it with
+`cosign attest --type https://okproof.dev/attestation/ledger/v1 --predicate okproof-attestation.predicate.json`),
+a cluster can refuse unproven images:
+
+```yaml
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-okproof-proven
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: acceptance-criteria-proven
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      verifyImages:
+        - imageReferences: ["ghcr.io/owner/*"]
+          attestations:
+            - type: https://okproof.dev/attestation/ledger/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subject: "https://github.com/owner/name/.github/workflows/*"
+              conditions:
+                - all:
+                    - key: "{{ result }}"
+                      operator: Equals
+                      value: proven
+```
+
+Narrow `subject` to the one workflow file that runs the gate, so no other workflow in the repository can produce an
+attestation the cluster accepts.
+
+---
+
 Source file: docs/browser-engines.md
 
 # Design: Firefox and WebKit in the browser driver
@@ -1002,6 +1306,42 @@ the rule that the driver has no dependencies stays.
 
 ---
 
+Source file: docs/coverage-diff.md
+
+# Changed code that no test ran
+
+The gate proves each criterion with a passing test. It does not see a change that does more than the issue asked, in
+code no test touches. `okproof coverage-diff` closes that gap: it lists the lines a pull request added or changed in
+source files that the test run did not execute.
+
+```sh
+npx c8 --reporter=lcov npm test              # or: jest --coverage, vitest --coverage, coverage lcov, ...
+npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info
+```
+
+```text
+okproof coverage-diff: 1 of 2 changed executable lines ran (50.0%, minimum 100%).
+  src/pay.js: not run: 3
+Changed code that no test ran is not proven by any criterion. Add a tagged test that exercises it, or remove the change.
+```
+
+- **Input.** An LCOV report. c8 and istanbul (`--reporter=lcov`), Jest and Vitest (`--coverage`), coverage.py
+  (`coverage lcov`) and Go (`gcov2lcov`) all write one. Absolute paths in it are made relative to the repository.
+- **What counts.** Lines added or changed between the merge base of `--base` and HEAD, in source files (not tests,
+  docs or lock files; the same rule the differential check uses). A changed line the report does not list is not
+  executable (a comment, a blank line, a type) and is ignored. A changed source file the report does not list at all was
+  never loaded by the tests, and all of its changed lines count as not run.
+- **Exit code.** 0 when at least `--min` percent (default 100) of the changed executable lines ran, 1 when fewer did,
+  2 for a usage or read error. `--report-only` always exits 0. `--json` prints
+  `{ schema, schemaVersion, ok, percent, min, changed, covered, files: [{ file, lines, changed, notLoaded }] }`.
+- **For the strongest reading,** collect the coverage from the criterion-tagged tests only (for example
+  `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a test that proves a criterion".
+
+Line coverage says a line ran, not that a test checked what it did; [weak-tests.md](weak-tests.md) and the
+[revert check](differential-and-revert.md) cover that part.
+
+---
+
 Source file: docs/criterion-quality.md
 
 # Writing criteria that can be proven
@@ -1031,7 +1371,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 
 ## What is not checked (yet)
 
-- **Vague, compound or untestable wording.** There is no linter for rules 1 to 3 above; reviewers apply them. A criterion-quality lint is on the open-points list ([open-points-status.md](open-points-status.md), E15).
+- **Vague, compound or untestable wording.** There is no linter for rules 1 to 3 above; reviewers apply them. A criterion-quality lint is a possible future addition.
 - **Whether the criteria match the issue's intent.** `okproof sync` keeps the proof file in step with the issue text, not with what the author meant.
 
 ## A short template
@@ -1173,11 +1513,47 @@ A workflow that has both produces two passing lines and no warning.
 
 ---
 
+Source file: docs/draft.md
+
+# Draft a proof file and test stubs from an issue
+
+`okproof draft` is the first step on a new issue. It reads the issue's acceptance criteria, writes the proof file, and can
+write one test stub per criterion, already tagged.
+
+```sh
+gh issue view 142 --json body --jq .body > issue.md   # or save the issue text any other way
+npx okproof draft --issue 142 --title "Pro upgrade" --issue-body issue.md --runner vitest
+```
+
+```text
+okproof draft: wrote .okproof/142.md
+okproof draft: wrote tests/okproof-142.test.ts
+```
+
+- **Criteria.** The issue's `- [ ]` checkboxes, the same ones `okproof sync` reads (under an "Acceptance criteria"
+  heading when the issue has one). An issue without checkboxes can still be drafted: plain bullets under an
+  "Acceptance criteria" heading are used, up to the next heading or paragraph. The words are the issue's own; nothing is
+  generated.
+- **Ids.** Each criterion gets a stable id (`{#member-upgrade-pro}`), as `okproof sync` writes them
+  ([stable-ids-default.md](stable-ids-default.md)), so a test tag survives reordering. An id the issue already gives is kept.
+- **Stubs.** `--runner vitest|jest|playwright|node|pytest` writes one test per criterion that **fails** until it is
+  replaced by a real test, so a stub never meets a criterion, and the first run is red, as
+  [red-first proof](red-first.md) wants. pytest stubs use the `okproof` marker ([other-ways-to-attach.md](other-ways-to-attach.md)).
+  The default path is `tests/okproof-<issue>.test.ts` (`tests/test_okproof_<issue>.py` for pytest); `--tests-out` changes it.
+- **Never overwrites.** If the proof file or the stub file exists, nothing is written. Use `okproof sync` to update a
+  proof file from a changed issue.
+- `--dry-run` prints both files and writes nothing.
+
+An agent can run it too: give it the issue, let it draft, then replace each stub until `okproof gate` passes
+([agent-platforms.md](agent-platforms.md)).
+
+---
+
 Source file: docs/editor-integration.md
 
 # Editor integration
 
-A VS Code extension lives in `editors/vscode` in this repository. It is not published to the Marketplace yet (see docs/maintainer-actions.md), so install it from a checkout. It is a separate package with its own dependencies; the okproof npm package keeps zero runtime dependencies. This page says what any editor integration can read from okproof, which is machine-readable already.
+A VS Code extension lives in `editors/vscode` in this repository. It is not published to the Marketplace yet, so install it from a checkout. It is a separate package with its own dependencies; the okproof npm package keeps zero runtime dependencies. This page says what any editor integration can read from okproof, which is machine-readable already.
 
 ## What to read
 
@@ -1186,7 +1562,7 @@ A VS Code extension lives in `editors/vscode` in this repository. It is not publ
 | Criteria and the tag for each | `okproof check` (text) or parse `.okproof/<issue>.md` | A criterion is a `- [ ]` line under `## #<issue> <title>`. A leading `{#id E3 pre}` block holds a stable id, a required level and the `pre` flag. The id is `<issue>.<id>`, or `<issue>.<position>`. |
 | The verdict of each criterion | `.okproof/ledger-<issue>.json` | `entries[]` with `id`, `text`, `verdict` (`met`, `failed`, `flaky`, `unproven`, `untested`, `insufficient`, `partial`, `wrong-build`), `level`, `required`, `gaps[]` and `tests[]` (`title`, `status`, `evidence`). |
 | Whether a ledger is current | `proof_sha256` in the ledger against a hash of the proof file | A mismatch is the gate's `STALE` state: show the verdict greyed out. |
-| Which tests claim a criterion, and why it is in its state | `okproof explain <id> --json` | Released in 0.4.0 (`okproof explain`); you can also read `tests[]` from the ledger. |
+| Which tests claim a criterion, and why it is in its state | `okproof explain <id> --json` | Available (`okproof explain`); you can also read `tests[]` from the ledger. |
 | Where a proof file came from | the `<!-- okproof:issue ... -->` line under its heading | See `src/provenance.ts` and the README section on sync. |
 | Weak or dangling tags | `okproof lint` (text) | No JSON output yet. |
 
@@ -1256,6 +1632,10 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |
 | `OKPROOF_NO_COMMENT` | CLI, Action | `1`: do not post the pull request comment. |
+| `OKPROOF_HTTP_TIMEOUT` | GitHub client | Seconds one GitHub API request may take (1 to 600, default 30). A request GitHub rate-limited is tried once more. |
+| `OKPROOF_MODEL_TIMEOUT` | verifier | Seconds one model request of `okproof verify` may take (10 to 3600, default 300). |
+| `OKPROOF_MCP_TOOL_TIMEOUT` | MCP | Seconds one `okproof mcp` tool call may take before it is answered with an error (1 to 86400, default 900). |
+| `OKPROOF_GIT_TIMEOUT` | CLI, MCP | Seconds one git command may take (1 to 86400, default 600). Raise it for a very large repository. |
 | `OKPROOF_COMMENT_AUTHOR` | GitHub client | Login whose comment okproof updates (default `github-actions[bot]`). |
 | `OKPROOF_ALLOW_EMPTY` | Action | `1`: a proof folder with no criteria is not a failure. |
 | `OKPROOF_REQUIRE_VERIFY` | Action | `1`: pass `--require-verify` to the gate. |
@@ -1366,6 +1746,50 @@ counts and lint's heuristics, E3 trusts committed `verify`, `diff` and `revert`
 files (CODEOWNERS protects them, see above), and with `--lint` a test it flags as
 unrelated now holds its criterion at E1, which fails the default E2 until the test
 is fixed or the line says `{E1}`.
+
+---
+
+Source file: docs/export.md
+
+# Exporting ledgers: traceability, Xray, proof rate
+
+`okproof export` turns ledger files (`ledger-<issue>.json`, from a run or from CI artifacts) into formats other tools
+and people read. The verdicts are the ledgers' own; nothing is re-judged. Every ledger is validated first, as
+`okproof report` does, and an invalid one stops the export.
+
+```sh
+npx okproof export --format csv   --out traceability.csv .okproof
+npx okproof export --format xray  --requirement-key "PROJ-{issue}" --out xray.json .okproof
+npx okproof export --format stats runs/claude runs/copilot
+```
+
+## csv: traceability matrix
+
+One row per criterion and test (a criterion with no test still gets a row): `run, issue, issue_title, criterion,
+criterion_text, verdict, level, required, test, test_status, test_file, evidence, commit, run_at`. This is the
+requirement-to-test-to-run record that change-management controls ask for (for example SOC 2 CC8.1 or ISO 27001 A.8.32),
+taken from the run that gated the merge. Keep the CSV with the signed ledgers
+([attestation-policy.md](attestation-policy.md)) so the record can be checked, not only read.
+
+A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so a test title cannot run as
+a formula when the file is opened in a spreadsheet.
+
+## xray: Jira Xray import
+
+The Xray JSON test-execution format: one test per criterion, `PASSED` when met, `TODO` when untested, `FAILED` otherwise,
+with the verdict, evidence level and tests in the comment. `--requirement-key "PROJ-{issue}"` links each test to a Jira
+requirement; `{issue}` is replaced by the ledger's issue. Import it with Xray's
+`POST /api/v2/import/execution` endpoint (Xray Cloud) or `/rest/raven/1.0/import/execution` (Xray Server).
+
+## stats: proof rate per group
+
+```json
+{ "schema": "okproof/stats", "schemaVersion": 1,
+  "groups": [{ "group": "claude", "ledgers": 12, "criteria": 40, "met": 37, "rate": 92.5, "proven": 10, "byVerdict": { "met": 37, "untested": 3 } }] }
+```
+
+A group is the folder the ledgers came from. Keep each agent's, model's or team's CI artifacts in a folder of its own
+and the stats compare them: how often their work was proven, and what kept it from being proven.
 
 ---
 
@@ -1565,7 +1989,7 @@ re-pointed by anyone who can push tags. A full commit SHA cannot. Pin the Action
 the way you pin your other third-party actions:
 
 ```yaml
-      - uses: okproof/okproof@<full 40-character commit sha> # v0.4.0
+      - uses: okproof/okproof@<full 40-character commit sha> # v0.5.0
 ```
 
 `okproof init --workflow` does this for you in a published release (the release
@@ -1597,7 +2021,7 @@ Set `attest: true` and give the job `id-token: write` and `attestations: write`:
       id-token: write
       attestations: write
     steps:
-      - uses: okproof/okproof@<full commit sha> # v0.4.0
+      - uses: okproof/okproof@<full commit sha> # v0.5.0
         with:
           results: junit.xml
           attest: true
@@ -1659,124 +2083,6 @@ contributors, or branch authors you do not fully trust), run
 read-only token and a `workflow_run` gate that judges the results as data and publishes
 the check run, never running the pull request's code. It does not stop a dishonest
 results file. See [docs/fork-pull-requests.md](fork-pull-requests.md).
-
----
-
-Source file: docs/good-first-issues.md
-
-# Good first issues
-
-Six starter tasks drawn from real gaps in the repository. Each one is small, has acceptance
-criteria you can tick off, and names the files to touch. `scripts/create-issues.ps1` turns every
-`## N. Title` section below into a GitHub issue labelled `good first issue` and `help wanted`
-(the maintainer runs it), so keep that heading format if you edit this file.
-
-Before you start any of them, read [CONTRIBUTING.md](../CONTRIBUTING.md): sign off your commits
-(`git commit -s`), add the CLA phrase to your first pull request, and add a line under
-"Unreleased" in the changelog.
-
-## 1. Add an RSpec recipe to the "Works with" table
-
-**Why.** okproof reads JUnit XML from any runner, but the README only lists seven. Ruby projects
-have no recipe, so nobody can tell whether `[okproof:<id>]` survives their reporter.
-
-**Acceptance criteria**
-
-- [ ] A new row in the README "Works with" table gives the reporter flag that writes JUnit XML for RSpec and the `okproof ingest` command.
-- [ ] You ran it on a small real RSpec suite and confirmed the tag in the example description appears in the `testcase` name of the XML (paste the XML snippet in the pull request).
-- [ ] The README shows how to write a tagged example, for instance `it 'upgrades [okproof:142.1]' do`.
-- [ ] No other runner's row is changed, and the changelog has an "Unreleased" line.
-
-**Files.** `README.md`, `CHANGELOG.md`.
-
-**Hint.** Look at how the Jest and pytest rows are written. If the formatter needs a gem, say so in the "Then" column the way the Jest row mentions `jest-junit`. Other runners without a row (dotnet, Maven, Gradle, Mocha) are welcome as separate pull requests.
-
-## 2. Add real-world JUnit and CTRF fixtures with a test that ingests them
-
-**Why.** CONTRIBUTING.md asks for real-world fixtures in `test/fixtures`, but that folder does not
-exist yet. Today's parser tests use hand-written XML, so quirks of real reporters (attributes,
-nested suites, skipped tests, `system-out` blocks) are not pinned down.
-
-**Acceptance criteria**
-
-- [ ] `test/fixtures/` holds at least three small real reports, each from a different runner (for example pytest, Jest with `jest-junit`, Playwright), trimmed to a few tests and with no secrets, paths or personal data.
-- [ ] Each fixture contains at least one passed, one failed and one skipped test, and at least one name carrying an `[okproof:<id>]` tag.
-- [ ] A new test in `test/` ingests every fixture and asserts the verdict per criterion (met, failed, untested), not just that parsing did not throw.
-- [ ] A short `test/fixtures/README.md` says which runner and version produced each file and how to regenerate it.
-- [ ] `npm test` passes.
-
-**Files.** `test/fixtures/*`, a new `test/fixtures.test.ts`, and a link from `CONTRIBUTING.md` if useful.
-
-**Hint.** `test/junit-tokenizer.test.ts` and `test/ctrf.test.ts` show how existing tests call the parsers. Keep each fixture under a few KB.
-
-## 3. Clearer error when the results file does not exist
-
-**Why.** `okproof ingest nope.xml` and `okproof gate --results nope.xml` fail with a raw
-`ENOENT: no such file or directory, open '<path>'`. A first-time user whose test step did not write
-the file gets no hint about what to do next.
-
-**Acceptance criteria**
-
-- [ ] For a missing results file, `okproof ingest <file>` and `okproof gate --results <file>` print a message that names the file, says the results file was not found, and points at the "Works with" table in the README. No stack trace.
-- [ ] The exit code is non-zero, as today.
-- [ ] A test in `test/cli.test.ts` (or a new test file) runs the CLI with a missing path and asserts on the message.
-- [ ] Other file errors (for example permission errors) keep their original message.
-
-**Files.** `src/results-file.ts`, possibly `src/cli.ts`, `test/cli.test.ts`.
-
-**Hint.** `src/results-file.ts` already produces a friendly message for oversized files; follow its style. Check for the `ENOENT` code on the error rather than matching the message text.
-
-## 4. Say so when no test carries an okproof tag
-
-**Why.** If the results parse but no test name contains `[okproof:<id>]`, `okproof ingest` prints
-`0/1 criteria met, not proven` and nothing else. The usual cause (a reporter that drops the tag, or
-tests nobody tagged) is invisible, so people think okproof is broken.
-
-**Acceptance criteria**
-
-- [ ] When a results file contains tests but none carries an okproof tag, `ingest` prints one extra line saying how many tests were read, that none had a tag, and the tag format to use.
-- [ ] When at least one test carries a tag, the output is unchanged.
-- [ ] The gate result and exit code do not change; this is a hint only.
-- [ ] A test covers both cases.
-
-**Files.** `src/cli.ts` (the ingest output), `src/junit.ts` or `src/ledger.ts` where tags are matched, a test in `test/`.
-
-**Hint.** Reproduce with a two-line proof file and a JUnit file whose only testcase is named `no tag`. Keep the message to one line.
-
-## 5. Add a worked "How to read a ledger" page
-
-**Why.** The README explains verdicts and evidence levels in separate sections, but there is no
-single page that takes one real ledger and explains each line. (There is no `okproof explain`
-command; this issue is the docs version of that idea, and a command could be proposed later in its
-own issue.)
-
-**Acceptance criteria**
-
-- [ ] A new `docs/reading-a-ledger.md` embeds the demo ledger from `examples/demo/out/ledger-101.md` and explains every row: verdict, level (`E2/E2 ▰▰`, `E0/E2 ▱▱`), and evidence text.
-- [ ] It explains why `101.4` is FAILED and why `101.5` is untested, and what to change to turn each green (without hand-waving: name the test or the file).
-- [ ] It links to the README sections "Evidence levels" and "Weak and unrelated tests".
-- [ ] The README links to the new page, and every link in it resolves.
-
-**Files.** `docs/reading-a-ledger.md` (new), `README.md` (one link), `CHANGELOG.md`.
-
-**Hint.** Run `npm run demo` to see the same ledger live. Do not describe features that are not in the changelog.
-
-## 6. Add `mocha` as an `okproof init --runner` choice
-
-**Why.** `okproof init --runner` knows playwright, junit, ctrf, vitest, jest and pytest. Mocha users
-get the generic `junit` text, which does not show a copy-paste tag example or a workflow.
-
-**Acceptance criteria**
-
-- [ ] `okproof init --runner mocha` is accepted and prints a Mocha tag example (`it('does the thing [okproof:142.1]', ...)`).
-- [ ] With `--workflow`, the generated workflow runs Mocha with a JUnit reporter (name the reporter package in a comment) and passes the results file to the okproof Action.
-- [ ] The unknown-runner error message and the usage string in `src/cli.ts` list `mocha`.
-- [ ] A test in `test/init.test.ts` covers the example and the workflow, and the README's `--runner` list includes `mocha`.
-- [ ] `npm test` passes.
-
-**Files.** `src/init.ts` (`RUNNERS`, `tagExample`, `workflowFor`), `src/cli.ts` (usage string), `test/init.test.ts`, `README.md`.
-
-**Hint.** Copy the shape of the `jest` and `vitest` branches. `init` never overwrites existing files, so use a temporary directory in the test the way `test/init.test.ts` already does.
 
 ---
 
@@ -1989,150 +2295,11 @@ Things the gate does not do, stated once so nobody has to find them out the hard
 | **The heuristics are English only.** Relevance matching, `suggest` and `brief-check` stem English words; a criterion and tests in another language get weaker signals. Test-removal and weak-assertion detection covers JavaScript, TypeScript, Python, Go, Java, Kotlin and C# unevenly (Python and Go the least). Ruby, PHP and Rust are not linted. | The matching is keyword based and deterministic. | Use `okproof explain <id>` to see what a verdict rests on; tag tests by id, which does not depend on language. |
 | **A committed ledger can be hand-written.** With the Action input `allow-committed-ledgers`, or when the gate runs without `--results`, a ledger in the repository is read as is. | Ledgers are a cache of CI output, not evidence. | Do not commit ledgers; run the gate with `--results` in CI ([trust.md](trust.md)). The gate warns when it reads a committed ledger. |
 | **The agent hooks cover file-editing tools, not shell edits.** The protect hook blocks `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on `.okproof/`; a shell redirect is not seen. | The hook sees tool calls, not what a shell command does. | CODEOWNERS and the criteria guard in CI are the real control; the hooks are a convenience ([agent-hooks.md](agent-hooks.md) lists every fail-open case). |
-| **E3 and E4 need the verifier and a git base.** Without an Anthropic key and a base ref the ceiling is E2. The Anthropic adapter has not been run against the live API in this repository's CI. | Cost and secrets. | Run the opt-in live tests from [maintainer-actions.md](maintainer-actions.md) (item 5). |
+| **E3 and E4 need the verifier and a git base.** Without an Anthropic key and a base ref the ceiling is E2. The Anthropic adapter has not been run against the live API in this repository's CI. | Cost and secrets. | Run the verifier against your own app with your own key before relying on E3. |
 | **`held` is the model's word plus one passed assertion.** It is not replayed in CI. | A violation can be replayed; the absence of one cannot. | Treat it as at most E3 evidence, never as a replacement for a test ([trust.md](trust.md)). |
 | **The browser verifier supports Chrome only**, and the free probes (persistence, double submit) say nothing on a simple form with no saved state. | Scope of the current driver. | Expect `inconclusive`, not a pass. |
 | **Playwright's JUnit hides retries.** A test that passed on retry is a plain pass. | The format has no field for it. | Use the okproof reporter or CTRF ([recipes/playwright.md](recipes/playwright.md)). |
 | **okproof does not judge whether a test is good**, only that a tagged, passing test asserted something and, by keyword, mentions the criterion. | That is a different problem; an optional semantic check is on the roadmap. | Review the tests of criteria that matter ([criterion-quality.md](criterion-quality.md)). |
-
----
-
-Source file: docs/maintainer-actions.md
-
-# Maintainer actions
-
-Items that need repository-admin rights, a secret, a registry account or another person, so a pull request cannot do them. Each has the exact steps. Tick them off and delete the entry when done.
-
-## 1. npm trusted publishing (issue 65)
-
-The release workflow no longer uses an npm token. Before the next release:
-
-1. npmjs.com, package `okproof`, Settings, Trusted Publisher, GitHub Actions.
-2. Organization `okproof`, repository `okproof`, workflow filename `release.yml`, environment `npm`. Save.
-3. GitHub, Settings, Environments, `npm`: delete the `NPM_TOKEN` secret.
-4. npmjs.com, Access Tokens: revoke the old token.
-5. Cut the next release as usual (RELEASING.md). The publish step should print a provenance statement.
-
-## 2. Require signed commits on main (issue 53)
-
-1. Settings, Rules, Rulesets, "Protect main" (or Branches, branch protection).
-2. Enable "Require signed commits".
-3. Make sure every maintainer has a signing key registered (GitHub, Settings, SSH and GPG keys) and `git config commit.gpgsign true`.
-4. Also restrict who may force-move the `v0` tag (Rules, Tag rulesets) except the release workflow.
-
-## 3. Independent reviewer and second maintainer (issue 54)
-
-1. Find a person who is not one of the current maintainer accounts (see docs/reviewers-wanted.md).
-2. Add them as a collaborator with Write access; add them to `.github/CODEOWNERS` for `.okproof/`, `.github/` and `action.yml`.
-3. Update docs/maintainers.md: their name, what they may release, and the succession plan (who can publish if the current maintainer is unavailable).
-4. In the ruleset set "Require approval of the most recent reviewable push" and keep "Require review from Code Owners".
-
-## 4. VS Code extension publisher (issue 52)
-
-1. Create a publisher at <https://marketplace.visualstudio.com/manage> (Microsoft account).
-2. Put its id in `editors/vscode/package.json` as `publisher`.
-3. Create a Personal Access Token (scope: Marketplace, Manage) and store it as a secret named `VSCE_PAT` in a protected environment.
-4. `cd editors/vscode && npx @vscode/vsce package`, test the `.vsix`, then `npx @vscode/vsce publish`.
-5. Also publish to Open VSX if wanted (`npx ovsx publish`).
-
-## 5. Live API tests (issues 50 and 51)
-
-These need real credentials and a real repository, so they run only when you opt in.
-
-1. Verifier (issue 50): create a repository secret `OKPROOF_ANTHROPIC_API_KEY` with a low spend limit. Add a scheduled or manual workflow that runs the verifier tests against the live API with that secret, never on pull requests from forks.
-2. Action and check-run API (issue 51): create a throwaway repository, install the Action there at a commit SHA, open a pull request with a known-good and a known-bad proof, and assert the check run conclusion and the comment through the API with a fine-grained token limited to that repository.
-
-## 6. Repository settings and registry accounts
-
-- Branch ruleset: require the checks `test`, `launchers`, CodeQL, DCO, dependency review and the Action self-test (scripts/apply-rulesets.ps1 lists the names); then update CONTRIBUTING.md to match.
-- OpenSSF Best Practices (project 17307): set the repository and homepage URLs to okproof/okproof, and answer the open criteria (see docs/bestpractices-answers.md).
-- Publish the launchers after each npm release (packaging/README.md): PyPI, crates.io, container registry. CI builds them but publishing needs your accounts.
-- `npm deprecate okproof@0.0.0-stage "placeholder"` if that stub still exists.
-- Counsel review of CLA.md (patent clause) or move to DCO only; decide whether the CLA check becomes required.
-- Pilot with a testing team, outreach to the CTRF and spec-tool maintainers, and a marketplace listing for the Action: all people work, not code.
-
-## 7. npm hygiene
-
-Registry state that only an npm account owner can change. Each step is safe to repeat.
-
-1. **Placeholder version.** `npm view okproof versions --json`. If `0.0.0-stage` is listed: `npm deprecate okproof@0.0.0-stage "placeholder, do not use"`.
-2. **Versions with no release assets or attestation.** 0.1.0 was published before releases carried a build attestation and tarball. Either attach what exists to its GitHub release, or say so in the release notes; do not unpublish.
-3. **Old bug-tracker URLs.** Versions 0.1.0 to 0.3.0 carry a `bugs` URL that points at the previous repository path, and published metadata cannot be edited. `repository`, `bugs` and `homepage` in the current `package.json` already point at okproof/okproof, so a new release fixes it for new installs. For the old versions either leave them, or deprecate them with a message that names the right place: `npm deprecate "okproof@>=0.1.0 <0.4.0" "Please upgrade; report problems at https://github.com/okproof/okproof/issues"`. A deprecation prints a warning at install, so use it only if you want users to move.
-4. **Check the package page after each release.** `npm view okproof repository.url bugs.url homepage dist-tags`; `latest` must be the newest stable version, and there must be no stray tag.
-5. **Floating `v0` tag.** It is moved by the release workflow. Keep recommending SHA pins (README, docs/adopter-checklist.md) and restrict who may move it (item 2).
-6. **Two-factor.** `npm profile get` shows 2FA enabled for authorization and publishing; confirm each maintainer account has it.
-
-## 8. OpenSSF Best Practices form
-
-Paste the four unfilled Passing answers from [bestpractices-answers.md](bestpractices-answers.md#ready-to-paste-the-four-unfilled-passing-fields), then set the repository and homepage URLs on the project page.
-
-## 9. Second maintainer, succession and pilot
-
-[succession.md](succession.md) lists what a second maintainer needs (organization and registry access, account recovery notes, a named backup); [pilot-plan.md](pilot-plan.md) is the plan to run with the first testing team.
-
----
-
-Source file: docs/maintainers.md
-
-# Maintainers and review policy
-
-## Who maintains okproof
-
-okproof is maintained by Rudra Kumar Pandey:
-
-- [@hexrkp](https://github.com/hexrkp)
-- [@okproof](https://github.com/okproof), the owner of the repository.
-
-**A review, approval or merge by a maintainer is not an independent second
-review**, and nothing here should be read as one. The project has no independent reviewer today. Independent reviewers are
-wanted: see [reviewers-wanted.md](reviewers-wanted.md).
-
-## What review exists today
-
-| Control | State |
-| --- | --- |
-| Pull request required to change `main` | Yes (ruleset "Protect main") |
-| Required status checks | Yes: test matrix, CodeQL analysis, DCO sign-off, dependency review, Action self-test (see `scripts/apply-rulesets.ps1` for the exact names) |
-| Approving reviews required | 1. GitHub does not let an author approve their own pull request, so a change by one account is approved by the other. |
-| Code-owner review required | Yes. Both maintainer accounts are code owners, so each can approve the other's pull requests. |
-| Stale approvals dismissed on new pushes | Yes |
-| Review conversations must be resolved | Yes |
-| Force push and branch deletion | Blocked |
-| Linear history | Required |
-| `.okproof/`, `.github/`, `action.yml` owned in CODEOWNERS | Yes, by `@okproof` and `@hexrkp` ([CODEOWNERS](../.github/CODEOWNERS)) |
-
-So every change needs passing checks and an approval before it merges. This
-is a record of review by a maintainer, not an independent review. The repository administrator can still
-merge through a pull request without the approval (the ruleset bypass), and
-GitHub does not allow a second administrator on a repository owned by a
-personal account. Outside contributions are reviewed by the maintainer, which is
-a real second pair of eyes on the contribution but not on the maintainer's own code.
-
-## What changes when a second reviewer exists
-
-When someone other than the maintainer agrees to review regularly:
-
-1. Add them to `.github/CODEOWNERS` for `/.okproof/`, `/.github/` and `/action.yml`.
-2. Keep `-RequiredApprovingReviewCount 1 -RequireCodeOwnerReview` on, and add `-NoBypass`
-   once the repository is owned by an organization with two administrators.
-3. Update this page and the OpenSSF Best Practices answers.
-
-Until then the documents say what is true: one maintainer,
-automated gates, an approval before merge, and independent reviewers wanted.
-
-## Decisions
-
-See "Who decides" in the [README](../README.md#project): small changes need a
-pull request with passing checks and maintainer approval; larger ones need a
-written proposal open for at least 5 days.
-
-## Succession
-
-If the maintainer stops being able to maintain the project, the licence
-(Apache-2.0) lets anyone fork it. Releases come only from the release workflow,
-with a provenance attestation, so a fork's builds are distinguishable from
-official ones. The project would like a second maintainer with release rights;
-that is the other reason independent reviewers are wanted. The plan, and what is still missing, is in [succession.md](succession.md).
 
 ---
 
@@ -2210,45 +2377,6 @@ MCP tools read it too). Without it the gate adds a note that `manual-<issue>.jso
 
 A tester who signs without testing. The record only moves the claim from an agent to a named person, and a signature
 proves who, not what they did.
-
----
-
-Source file: docs/mcp-directories.md
-
-# Listing text for MCP server directories
-
-Ready to paste into the free submission forms of MCP server directories. The official
-registry is covered separately in [mcp-registry.md](mcp-registry.md).
-
-**Name:** okproof
-
-**One line (under 100 characters):** Proves agent-written pull requests against their acceptance criteria with passing tests.
-
-**Short description:**
-okproof is an MCP server that gives a coding agent the acceptance criteria of its task and
-checks, with tests, that each one is proven before the agent says "done". It reads criteria from
-`.okproof/<issue>.md`, matches them to tests tagged `[okproof:<issue>.<n>]`, ingests JUnit or CTRF
-results from any runner (Playwright Test included) and reports which criteria are proven, failing
-or untested. Zero runtime dependencies.
-
-**Install / run (stdio):**
-```
-npx okproof mcp
-```
-
-Client configuration:
-```json
-{ "mcpServers": { "okproof": { "command": "npx", "args": ["okproof", "mcp"] } } }
-```
-
-**Links:**
-- npm: https://www.npmjs.com/package/okproof
-- Source: https://github.com/okproof/okproof
-- Licence: Apache-2.0
-
-**Categories / tags:** testing, quality assurance, pull requests, acceptance criteria, developer tools, code review
-
-**Transport:** stdio. **Auth:** none.
 
 ---
 
@@ -2542,7 +2670,7 @@ So whatever your app shows on the pages the verifier visits, including any perso
 ## Other notes
 
 - Retention of model requests, if any, is the provider's. okproof keeps no copy beyond the files above.
-- The verifier supports only the Anthropic API directly (no Bedrock, Vertex or base-URL override yet); see [open-points-status.md](open-points-status.md) (VER-2).
+- The verifier supports only the Anthropic API directly (no Bedrock, Vertex or base-URL override yet).
 - This statement does not constitute legal advice or a data-processing agreement. EU AI Act: okproof is a developer tool that does not classify or profile people; if you route personal data through the verifier, your own assessment applies.
 
 ---
@@ -2636,6 +2764,15 @@ ledgers in memory and ignores committed ones (the Action does this when its
 `results` input is set). Do not commit `.okproof/ledger-*`. See
 [docs/trust.md](trust.md). What one source-only security pass found, fixed and left alone is in
 [docs/security-audit-2026-12.md](security-audit-2026-12.md).
+
+### Large repositories: `--changed-only`
+
+`npx okproof gate --base origin/main --changed-only --results junit.xml` judges only the issues the change touches:
+proof files that changed, issues claimed by tags in the changed test files, and the `--require-issues` /
+`OKPROOF_REQUIRE_ISSUES` list. The criteria and tamper checks still cover the whole folder. A change that touches none of
+these is judged in full, so the flag can never turn a required check into a pass. A source-only change that breaks an
+existing criterion's test is caught only by a full gate, so run one on the default branch too (on push, or nightly).
+pytest markers in changed test files are not read for this; the linked issues still are.
 
 ### Protect `.okproof/` with CODEOWNERS
 
@@ -2849,7 +2986,7 @@ The record does not depend on our say-so:
 - **The build attestation of every release** is recorded in Sigstore's public transparency log, which dates it
   independently of the maintainer and of GitHub.
 - **GitHub releases and tags** are dated by GitHub.
-- **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 Rudra Kumar Pandey. Apache-2.0 requires anyone
+- **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 The okproof Authors. Apache-2.0 requires anyone
   who redistributes the code to keep the LICENSE and NOTICE files.
 - **Contributions** come in under the [DCO](../CONTRIBUTING.md) sign-off and the [CLA](../CLA.md), so every line in
   the repository has a recorded right to be there.
@@ -2961,77 +3098,6 @@ criterion.
 
 A test that fails on the base for an unrelated reason (a missing fixture) is still red. The record lists each claiming
 test and its status on both sides so a reviewer can read them; it does not carry the failure message.
-
----
-
-Source file: docs/repo-settings.md
-
-# Repository settings (maintainer runs these)
-
-Nothing here is applied by the repository itself. Run the commands as a repository admin after `gh auth login`.
-
-## Description, website and topics
-
-**About (description).** Keep what is there; it is accurate:
-
-> Your agent says it's done. okproof proves it, criterion by criterion. Works with Playwright, JUnit, CTRF and any runner; zero dependencies.
-
-**Website.** Currently empty. Until there is a docs site, use the npm page:
-`https://www.npmjs.com/package/okproof`.
-
-**Topics.** GitHub allows up to 20. Already set: `acceptance-criteria`, `acceptance-testing`, `ai-agents`, `e2e`,
-`junit`, `mcp`, `okproof`, `playwright`, `testing`. Suggested full list:
-
-```text
-acceptance-criteria  acceptance-testing  ai-agents  ai-coding-agents  code-review
-e2e  github-actions  junit  mcp  merge-gate  okproof
-playwright  pull-request  quality-assurance  test-automation  testing  typescript  zero-dependencies
-```
-
-One command sets the description, the website and every topic. `--add-topic` only adds, so existing topics stay:
-
-```bash
-gh repo edit okproof/okproof \
-  --description "Your agent says it's done. okproof proves it, criterion by criterion. Works with Playwright, JUnit, CTRF and any runner; zero dependencies." \
-  --homepage "https://www.npmjs.com/package/okproof" \
-  --add-topic ai-coding-agents --add-topic code-review --add-topic github-actions \
-  --add-topic merge-gate --add-topic pull-request --add-topic quality-assurance \
-  --add-topic test-automation --add-topic typescript --add-topic zero-dependencies
-```
-
-PowerShell (same command, one line):
-
-```powershell
-gh repo edit okproof/okproof --description "Your agent says it's done. okproof proves it, criterion by criterion. Works with Playwright, JUnit, CTRF and any runner; zero dependencies." --homepage "https://www.npmjs.com/package/okproof" --add-topic ai-coding-agents --add-topic code-review --add-topic github-actions --add-topic merge-gate --add-topic pull-request --add-topic quality-assurance --add-topic test-automation --add-topic typescript --add-topic zero-dependencies
-```
-
-Check afterwards: `gh api repos/okproof/okproof --jq '.topics'`.
-
-## Social preview image
-
-GitHub has no API for this. Upload `docs/assets/social-preview.png` (1280x640) by hand:
-Settings, General, Social preview, Edit, Upload an image. To regenerate it, see
-[assets/README.md](assets/README.md).
-
-## Branch protection ruleset
-
-Run `scripts/apply-rulesets.ps1 -DryRun` and read the output, then without `-DryRun`. It updates the existing
-"Protect main" ruleset (it already requires a PR, the checks, resolved conversations, linear history and blocks
-force-push and deletion) so that it also requires the dependency-review and Action self-test checks, and makes
-the review count and code-owner review parameters. Default approvals are 1, approved by the other CODEOWNERS account;
-see [maintainers.md](maintainers.md).
-
-## Starter issues
-
-`scripts/create-issues.ps1 -DryRun`, then without `-DryRun`. It creates the six issues in
-[good-first-issues.md](good-first-issues.md) and the `good first issue` and `help wanted` labels if missing.
-
-## Other settings worth checking
-
-- Settings, General, Features: Discussions off today. Turn on only if you will answer there.
-- Settings, Code security: private vulnerability reporting must be on (SECURITY.md depends on it); secret scanning and push protection were already on when this was written.
-- Settings, Environments: the `npm` environment with a required reviewer (RELEASING.md).
-- Register for the OpenSSF Best Practices badge: [bestpractices-answers.md](bestpractices-answers.md).
 
 ---
 
@@ -3267,57 +3333,6 @@ pull request comment ends with a collapsed `Reviewer table` section: each criter
 request changed in it, its result and level, and the tests that claim it. The table is cut at a
 row boundary at 20,000 characters (the comment limit is far larger, but the table is a convenience)
 and then says to see the job summary for the full table. The job summary still has the whole table.
-
----
-
-Source file: docs/reviewers-wanted.md
-
-# Reviewers wanted
-
-okproof has one maintainer, so no change to the project has ever had an
-independent review (see [maintainers.md](maintainers.md)). That is a real weakness for a tool whose job is to
-distrust claims. If you can spare a few hours, an independent review is the most useful contribution you can make.
-
-## Invite message (copy, adapt, send)
-
-> Hi {{name}}. I maintain okproof, a small open source tool (Apache-2.0, no runtime dependencies) that checks
-> a pull request's "done" against the acceptance criteria in its issue. It is built to be hard for an AI agent
-> to game, and it is reviewed only by me, which is not good enough for that claim. Would you be willing to do an
-> independent review? Pick whichever fits you: a read of the gate and ledger logic, a try to fool the weak-test
-> lint, or a review of the next pull request. You would be listed as a reviewer (and, if you want, a code owner
-> for `.okproof/`, `.github/` and `action.yml`), and credited for anything you find. The checklist is in
-> docs/reviewers-wanted.md. https://github.com/okproof/okproof
-
-## What a reviewer can do
-
-- **Review pull requests.** Approving or requesting changes on any open PR counts. Say in the review what you checked and what you did not.
-- **Attack the gate.** Try to make `okproof gate` say "proven" for a criterion that did not pass. That is the project's core claim; a working attack is a high-value report (private, per [SECURITY.md](../SECURITY.md), if it is exploitable).
-- **Attack the weak-test lint.** Write a tagged test that asserts nothing real but is not flagged. These are public issues (label `bug`).
-- **Read the supply chain.** Workflows, release process, ruleset: [RELEASING.md](../RELEASING.md), `.github/workflows/`, `scripts/apply-rulesets.ps1`.
-
-## Reviewer checklist
-
-Copy this into your review.
-
-- [ ] I read the change and the tests, not only the description.
-- [ ] I ran `npm ci && npm test` (or say which part skipped, for example the Chrome-dependent tests).
-- [ ] The change does one thing and says what and why.
-- [ ] There is a test that fails without the change.
-- [ ] Untested, flaky, skipped and assertion-less results still never count as proven.
-- [ ] No new runtime dependency, no `RegExp` built from input, no secrets or tokens in code, tests or logs.
-- [ ] Docs and the "Unreleased" changelog entry match what the code does, with nothing described as shipped that is not.
-- [ ] I could not find a way for an author (human or agent) to make this pass without doing the work, or I describe how.
-- [ ] I am not the author and I am not a maintainer.
-
-## What you get
-
-Credit in the changelog and in advisories if you find something, a say in the review policy, and, if you
-review regularly, a place in `CODEOWNERS` so that your approval can become a required one. The maintainer
-will switch on required approvals once you are there (see "What changes when a second reviewer exists" in
-[maintainers.md](maintainers.md)).
-
-Contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md) and the [Code of Conduct](../CODE_OF_CONDUCT.md). Reviewing
-does not require signing the CLA; contributing code does.
 
 ---
 
@@ -3673,7 +3688,7 @@ Source file: docs/split-trust.md
 
 # Split-trust workflow template
 
-The single workflow that `okproof init --workflow` writes runs the pull request's own code (`npm ci`, your test command, and for the differential step the base and head test runs) in the same job that later runs the gate. If that job also holds a write permission, code from the pull request can tamper with what the gate reads. This is the design weakness recorded as M-2 / WP-05 in [open-points-status.md](open-points-status.md) and described in [trust.md](trust.md#threat-model-notes).
+The single workflow that `okproof init --workflow` writes runs the pull request's own code (`npm ci`, your test command, and for the differential step the base and head test runs) in the same job that later runs the gate. If that job also holds a write permission, code from the pull request can tamper with what the gate reads. This design weakness is described in [trust.md](trust.md#threat-model-notes).
 
 The split-trust pair removes it for pull requests you do not fully trust:
 
@@ -3760,38 +3775,6 @@ criteria by their text, so ids do not move when the issue's checkboxes are
 reordered, added or removed. A `{#id}` written in the issue's checkbox text is
 adopted by sync. Ids are matched as plain strings everywhere (ledger, gate,
 lint, MCP tools).
-
----
-
-Source file: docs/succession.md
-
-# Succession plan
-
-okproof has one maintainer today ([maintainers.md](maintainers.md)). This page says what happens if that person cannot continue, so adopters can judge the risk and the project can survive the event.
-
-## What already protects continuity
-
-- **Licence.** Apache-2.0: anyone may fork and continue. The name and logo are covered by [TRADEMARK.md](../TRADEMARK.md), so a continuing fork needs a different name unless the trademark is transferred.
-- **Official releases follow a process, not a person.** Only `.github/workflows/release.yml` publishes, with npm provenance and a build attestation ([provenance.md](provenance.md)). A new maintainer can continue the line without the old one's machine.
-- **No private knowledge.** Release steps are in [RELEASING.md](../RELEASING.md); manual steps are in [maintainer-actions.md](maintainer-actions.md); decisions are in [adr/](adr/).
-
-## What is missing
-
-1. A second person with **admin rights** on the GitHub organization, **publish rights** on the npm package and ownership of the registry accounts (npm, PyPI, crates.io, the container registry, the VS Code publisher, the MCP registry namespace).
-2. A **written handover of accounts**: where the two-factor recovery codes are held and who may use them.
-3. A named **backup maintainer**.
-
-## The plan
-
-| Trigger | Action |
-| --- | --- |
-| The maintainer announces a step back | Add a successor as organization owner and npm collaborator with publish rights; transfer registry ownership; update [maintainers.md](maintainers.md) and `.github/CODEOWNERS`; cut a release from the new account to prove the chain works. |
-| No commits, releases or issue replies for 90 days and no announcement | Anyone may open an issue titled "Maintainer inactive". After 30 more days with no reply, the backup maintainer (once named) takes over the repositories through the organization's recovery process. |
-| No backup maintainer exists | The last public release stays on npm; the repository is marked archived with a pointer to the best-maintained fork; the npm package gets a deprecation message pointing there. |
-
-## Action for the maintainer
-
-Name a backup maintainer and complete items 1 to 3 above; the steps are in [maintainer-actions.md](maintainer-actions.md) (independent reviewer and second maintainer). Until then the single-maintainer risk is real: pin the Action by commit SHA so a change in who controls the repository cannot change what your workflow runs.
 
 ---
 

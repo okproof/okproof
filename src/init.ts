@@ -513,12 +513,17 @@ async function isForeignHook(cwd: string, script: string, bundled: string): Prom
   }
 }
 
+/** The tools the protect hook blocks; it must name every tool the script checks. */
+const PROTECT_MATCHER = 'Edit|Write|MultiEdit|NotebookEdit';
+/** The matcher earlier versions wrote. A group of ours that still has it is widened on the next run. */
+const OLD_PROTECT_MATCHERS = new Set(['Edit|Write|MultiEdit']);
+
 /** The settings entries okproof adds. The command names the script; $CLAUDE_PROJECT_DIR is set by Claude Code. */
 function hookEntries(): { event: 'Stop' | 'PreToolUse'; script: string; group: Obj }[] {
   const cmd = (script: string): string => `node "$CLAUDE_PROJECT_DIR/${script}"`;
   return [
     { event: 'Stop', script: HOOK_STOP_SCRIPT, group: { hooks: [{ type: 'command', command: cmd(HOOK_STOP_SCRIPT), timeout: 120 }] } },
-    { event: 'PreToolUse', script: HOOK_PROTECT_SCRIPT, group: { matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command: cmd(HOOK_PROTECT_SCRIPT) }] } },
+    { event: 'PreToolUse', script: HOOK_PROTECT_SCRIPT, group: { matcher: PROTECT_MATCHER, hooks: [{ type: 'command', command: cmd(HOOK_PROTECT_SCRIPT) }] } },
   ];
 }
 
@@ -554,7 +559,15 @@ async function planHooks(cwd: string): Promise<HookPlan> {
       foreign.push(script);
       continue;
     }
-    if (current !== undefined && runsCommand(current, (group.hooks as Obj[])[0]!.command as string)) continue;
+    const command = (group.hooks as Obj[])[0]!.command as string;
+    if (current !== undefined && runsCommand(current, command)) {
+      if (typeof group.matcher !== 'string') continue;
+      const stale = current.findIndex((g) => isObj(g) && typeof g.matcher === 'string' && OLD_PROTECT_MATCHERS.has(g.matcher) && runsCommand([g], command));
+      if (stale < 0) continue;
+      next[event] = current.map((g, i) => (i === stale ? { ...(g as Obj), matcher: group.matcher } : g));
+      additions.push(`hooks.${event}: matcher ${String((current[stale] as Obj).matcher)} -> ${group.matcher} for ${command}`);
+      continue;
+    }
     next[event] = [...(current ?? []), group];
     const matcher = typeof group.matcher === 'string' ? ` (matcher ${group.matcher})` : '';
     additions.push(`hooks.${event}${matcher}: ${(group.hooks as Obj[])[0]!.command as string}`);

@@ -35,6 +35,10 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |
 | `OKPROOF_NO_COMMENT` | CLI, Action | `1`: do not post the pull request comment. |
+| `OKPROOF_HTTP_TIMEOUT` | GitHub client | Seconds one GitHub API request may take (1 to 600, default 30). A request GitHub rate-limited is tried once more. |
+| `OKPROOF_MODEL_TIMEOUT` | verifier | Seconds one model request of `okproof verify` may take (10 to 3600, default 300). |
+| `OKPROOF_MCP_TOOL_TIMEOUT` | MCP | Seconds one `okproof mcp` tool call may take before it is answered with an error (1 to 86400, default 900). |
+| `OKPROOF_GIT_TIMEOUT` | CLI, MCP | Seconds one git command may take (1 to 86400, default 600). Raise it for a very large repository. |
 | `OKPROOF_COMMENT_AUTHOR` | GitHub client | Login whose comment okproof updates (default `github-actions[bot]`). |
 | `OKPROOF_ALLOW_EMPTY` | Action | `1`: a proof folder with no criteria is not a failure. |
 | `OKPROOF_REQUIRE_VERIFY` | Action | `1`: pass `--require-verify` to the gate. |

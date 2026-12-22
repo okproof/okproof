@@ -175,6 +175,8 @@ export interface GateArgs {
   skipCriteriaCheck: boolean;
   /** With --base: do not run the test-tampering check. */
   skipTamperCheck: boolean;
+  /** With --base: judge only the issues the pull request touches (gate-run.ts, changedIssues). */
+  changedOnly?: boolean;
   /** With --base: a changed proof file that still has positional ids fails the gate instead of warning. */
   strictIds?: boolean;
   /** Write a SARIF 2.1.0 file with one result per unmet criterion. */
@@ -218,6 +220,7 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a === '--allow-test-change') out.allowTestChange = true;
     else if (a === '--skip-criteria-check') out.skipCriteriaCheck = true;
     else if (a === '--skip-tamper-check') out.skipTamperCheck = true;
+    else if (a === '--changed-only') out.changedOnly = true;
     else if (a === '--strict-ids') out.strictIds = true;
     else if (a === '--sarif') out.sarif = need(a, list[++i]);
     else if (a.startsWith('--sarif=')) out.sarif = a.slice('--sarif='.length);

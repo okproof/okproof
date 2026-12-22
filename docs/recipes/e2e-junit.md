@@ -19,4 +19,4 @@ npx okproof gate --results junit.xml --strict-assertions --lint auto
 
 ## When your runner is not listed
 
-[What counts as an assertion](../assertion-proof.md) ends with the steps for an unlisted runner. If it writes TAP, TRX, Cucumber JSON or Allure, convert it to JUnit first; native readers for those are tracked in the open-points list ([open-points-status.md](../open-points-status.md)).
+[What counts as an assertion](../assertion-proof.md) ends with the steps for an unlisted runner. TAP, TRX, Cucumber JSON, Jest JSON and Allure are read directly ([results formats](../results-formats.md)); anything else, convert to JUnit first.

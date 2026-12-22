@@ -1,6 +1,6 @@
 # Split-trust workflow template
 
-The single workflow that `okproof init --workflow` writes runs the pull request's own code (`npm ci`, your test command, and for the differential step the base and head test runs) in the same job that later runs the gate. If that job also holds a write permission, code from the pull request can tamper with what the gate reads. This is the design weakness recorded as M-2 / WP-05 in [open-points-status.md](open-points-status.md) and described in [trust.md](trust.md#threat-model-notes).
+The single workflow that `okproof init --workflow` writes runs the pull request's own code (`npm ci`, your test command, and for the differential step the base and head test runs) in the same job that later runs the gate. If that job also holds a write permission, code from the pull request can tamper with what the gate reads. This design weakness is described in [trust.md](trust.md#threat-model-notes).
 
 The split-trust pair removes it for pull requests you do not fully trust:
 

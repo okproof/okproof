@@ -2,7 +2,7 @@
 // pull request "proves" the new claim without having been written for it. With --base, okproof lists every test that
 // gained a tag relative to the base, per criterion id; under the policy --require-new-tests-for-new-claims (or
 // OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS=1) a test that existed at the base and changed only by gaining the tag fails.
-import { gitTry } from './git-util.js';
+import { gitBlobs } from './git-util.js';
 import { analyzeFile, scanBraces } from './lint.js';
 import { changedFiles, isTestFile } from './worktree.js';
 
@@ -42,20 +42,14 @@ function bodyAt(src: string, at: number): string {
   return src.slice(lineStart, scan.end).replace(TAGS, '').replace(/\s+/g, ' ').trim();
 }
 
-function show(root: string, rev: string, path: string): string | undefined {
-  const size = gitTry(root, ['cat-file', '-s', `${rev}:${path}`]);
-  if (!size.ok || Number(size.out.trim()) > MAX_BYTES) return undefined;
-  const r = gitTry(root, ['show', `${rev}:${path}`]);
-  return r.ok ? r.out : undefined;
-}
-
 /** Compares one test file's base and head text. Pure: the unit tests call it directly. */
 export function retaggedInFile(file: string, base: string, head: string): Retagged[] {
   const out: Retagged[] = [];
-  const baseTests = analyzeFile(file, base).tests;
+  const baseTests = new Map<string, ReturnType<typeof analyzeFile>['tests'][number]>();
+  for (const b of analyzeFile(file, base).tests) if (!baseTests.has(b.name)) baseTests.set(b.name, b);
   for (const t of analyzeFile(file, head).tests) {
     if (t.suite) continue;
-    const before = baseTests.find((b) => b.name === t.name);
+    const before = baseTests.get(t.name);
     const at = declaredAt(base, t.name);
     if (!before && at === -1) continue; // a new test: its claims are what it was written for
     const gained = t.ids.filter((id) => !(before?.ids ?? []).includes(id));
@@ -76,9 +70,11 @@ export function retaggedTests(root: string, baseSha: string): { found: Retagged[
   const paths = changedFiles(root, baseSha, 'HEAD').filter((c) => c.status === 'M' && isTestFile(c.path)).map((c) => c.path);
   if (paths.length > MAX_FILES) notes.push(`retag check: read the first ${MAX_FILES} of ${paths.length} changed test files`);
   const found: Retagged[] = [];
-  for (const p of paths.slice(0, MAX_FILES)) {
-    const base = show(root, baseSha, p);
-    const head = show(root, 'HEAD', p);
+  const read = paths.slice(0, MAX_FILES);
+  const blobs = gitBlobs(root, read.flatMap((p) => [`${baseSha}:${p}`, `HEAD:${p}`]), MAX_BYTES);
+  for (const p of read) {
+    const base = blobs.get(`${baseSha}:${p}`);
+    const head = blobs.get(`HEAD:${p}`);
     if (base === undefined || head === undefined) continue;
     found.push(...retaggedInFile(p, base, head));
   }

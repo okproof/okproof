@@ -1,0 +1,1 @@
+- Release: `v0` moves only after the npm publish and the signed release assets both succeed, and a new **Repoint major tag** workflow points `v0` back at an earlier release. The suite also runs on the stamped build that ships, the publish job uses the npm bundled with Node 24 instead of installing one, and Dependabot now covers the Docker, Cargo and pip launchers.

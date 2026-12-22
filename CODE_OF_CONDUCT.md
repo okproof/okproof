@@ -7,4 +7,4 @@ Harassment, personal attacks and discriminatory language aren't tolerated.
 
 Report a problem privately to the maintainer through
 [GitHub security advisories](https://github.com/okproof/okproof/security/advisories/new)
-or by contacting [@hexrkp](https://github.com/hexrkp). Reports are kept confidential.
+or by contacting the maintainers ([@okproof](https://github.com/okproof)). Reports are kept confidential.

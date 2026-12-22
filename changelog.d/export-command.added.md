@@ -1,0 +1,1 @@
+- `okproof export --format csv|xray|stats <ledger.json|dir>...`: a traceability matrix CSV for audits (formula cells neutralised), an Xray JSON test-execution import with optional Jira requirement keys, and the proof rate per folder of ledgers (for example one folder per agent). See docs/export.md.

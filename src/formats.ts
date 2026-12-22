@@ -259,25 +259,23 @@ export function allureToCtrf(text: string): CtrfLike {
   return { results: { tests, summary: { tests: tests.length } } };
 }
 
+/**
+ * The converter for each extra format. Adding a format means adding it to EXTRA_FORMATS, a converter here (the type
+ * makes a missing one a compile error), a rule in sniffExtraFormat when it can be recognised, and a fixture.
+ */
+export const RESULTS_ADAPTERS: Readonly<Record<ExtraFormat, (text: string) => CtrfLike>> = {
+  trx: trxToCtrf,
+  tap: tapToCtrf,
+  cucumber: cucumberToCtrf,
+  jest: jestToCtrf,
+  allure: allureToCtrf,
+  'playwright-json': playwrightJsonToCtrf,
+};
+
 /** Converts `text` to a CTRF-shaped object when it is one of the extra formats (named, or recognised); undefined otherwise. */
 export function convertExtraFormat(text: string, file: string, format?: string): CtrfLike | undefined {
   const kind = (format !== undefined && (EXTRA_FORMATS as readonly string[]).includes(format) ? (format as ExtraFormat) : undefined) ?? (format === undefined ? sniffExtraFormat(text, file) : undefined);
-  switch (kind) {
-    case 'trx':
-      return trxToCtrf(text);
-    case 'tap':
-      return tapToCtrf(text);
-    case 'cucumber':
-      return cucumberToCtrf(text);
-    case 'jest':
-      return jestToCtrf(text);
-    case 'allure':
-      return allureToCtrf(text);
-    case 'playwright-json':
-      return playwrightJsonToCtrf(text);
-    default:
-      return undefined;
-  }
+  return kind === undefined ? undefined : RESULTS_ADAPTERS[kind](text);
 }
 
 // ----------------------------------------------------------------------------- Playwright JSON (`--reporter=json`)

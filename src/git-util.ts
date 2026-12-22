@@ -24,10 +24,17 @@ export interface GitResult {
 const MAX_BUFFER = 64 * 1024 * 1024;
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
 
+/** How long one git command may run: OKPROOF_GIT_TIMEOUT seconds (1 to 86400), else 600. A hung git (a held lock, a filter, a partial-clone fetch) then fails the run instead of holding it. */
+export function gitTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.OKPROOF_GIT_TIMEOUT?.trim() ?? '';
+  const n = /^\d{1,5}$/.test(raw) ? Number(raw) : NaN;
+  return (n >= 1 && n <= 86_400 ? n : 600) * 1000;
+}
+
 /** Runs git and returns its output; never throws. */
 export function gitTry(cwd: string, args: string[], timeoutMs?: number): GitResult {
   try {
-    const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER, env: GIT_ENV, ...(timeoutMs ? { timeout: timeoutMs } : {}) });
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER, env: GIT_ENV, timeout: timeoutMs ?? gitTimeoutMs() });
     return { ok: r.status === 0, out: r.stdout ?? '' };
   } catch {
     return { ok: false, out: '' };
@@ -38,7 +45,7 @@ export function gitTry(cwd: string, args: string[], timeoutMs?: number): GitResu
 export function gitAsync(cwd: string, args: string[], timeoutMs?: number): Promise<GitResult> {
   return new Promise((done) => {
     try {
-      execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER, env: GIT_ENV, ...(timeoutMs ? { timeout: timeoutMs } : {}) }, (err, stdout) => done({ ok: err === null, out: typeof stdout === 'string' ? stdout : '' }));
+      execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER, env: GIT_ENV, timeout: timeoutMs ?? gitTimeoutMs() }, (err, stdout) => done({ ok: err === null, out: typeof stdout === 'string' ? stdout : '' }));
     } catch {
       done({ ok: false, out: '' });
     }
@@ -47,11 +54,65 @@ export function gitAsync(cwd: string, args: string[], timeoutMs?: number): Promi
 
 /** Runs git and returns its output; throws with git's own message on failure. */
 export function gitText(args: string[], cwd: string): string {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: GIT_ENV });
+  const timeout = gitTimeoutMs();
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: GIT_ENV, timeout });
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+    throw new Error(`git ${args.find((a) => !a.startsWith('-')) ?? ''} did not finish within ${timeout / 1000}s; raise OKPROOF_GIT_TIMEOUT if the repository is very large.`);
+  }
   if (r.error) throw new Error(`Could not run git: ${r.error.message}`);
   if (r.status !== 0) {
     const sub = args.find((a) => !a.startsWith('-')) ?? 'git';
     throw new Error(`git ${sub} failed: ${(r.stderr || r.stdout || `exit ${r.status}`).trim()}`);
   }
   return r.stdout;
+}
+
+/**
+ * Reads many blobs (`<rev>:<path>`) with one `git cat-file --batch` instead of one git process per file. A spec git cannot
+ * find, or a blob larger than `maxBytes`, maps to undefined. A spec with a line break cannot go through the batch protocol
+ * and is read on its own.
+ */
+export function gitBlobs(cwd: string, specs: string[], maxBytes: number): Map<string, string | undefined> {
+  const out = new Map<string, string | undefined>();
+  const batch = specs.filter((s) => !/[\r\n]/.test(s));
+  for (const s of specs) {
+    if (/[\r\n]/.test(s)) {
+      const size = gitTry(cwd, ['cat-file', '-s', s]);
+      const blob = size.ok && Number(size.out) <= maxBytes ? gitTry(cwd, ['cat-file', 'blob', s]) : undefined;
+      out.set(s, blob?.ok ? blob.out : undefined);
+    }
+  }
+  if (batch.length === 0) return out;
+  let raw: Buffer;
+  try {
+    const r = spawnSync('git', ['cat-file', '--batch'], { cwd, input: batch.join('\n') + '\n', maxBuffer: 1024 * 1024 * 1024, env: GIT_ENV, timeout: gitTimeoutMs() });
+    if (r.status !== 0 || !r.stdout) {
+      for (const s of batch) out.set(s, undefined);
+      return out;
+    }
+    raw = r.stdout as Buffer;
+  } catch {
+    for (const s of batch) out.set(s, undefined);
+    return out;
+  }
+  let pos = 0;
+  for (const spec of batch) {
+    const nl = raw.indexOf(10, pos);
+    if (nl < 0) {
+      out.set(spec, undefined);
+      continue;
+    }
+    const header = raw.subarray(pos, nl).toString('utf8');
+    pos = nl + 1;
+    const m = /^[0-9a-f]{40,64} (\w+) (\d+)$/.exec(header);
+    if (!m) {
+      out.set(spec, undefined); // "<spec> missing" or "ambiguous"
+      continue;
+    }
+    const size = Number(m[2]);
+    const body = raw.subarray(pos, pos + size);
+    pos += size + 1; // the content is followed by a newline
+    out.set(spec, m[1] === 'blob' && size <= maxBytes ? body.toString('utf8') : undefined);
+  }
+  return out;
 }

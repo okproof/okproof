@@ -10,7 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.8"
-authors = [{ name = "Rudra Kumar Pandey" }]
+authors = [{ name = "The okproof Authors" }]
 keywords = ["testing", "acceptance-criteria", "pull-request", "ci", "playwright", "junit"]
 classifiers = [
   "Programming Language :: Python :: 3",

@@ -4,7 +4,7 @@
   "mcpName": "io.github.okproof/okproof",
   "description": "Prove agent-written pull requests against their acceptance criteria. Works with Playwright Test or any runner that writes JUnit XML.",
   "license": "Apache-2.0",
-  "author": "Rudra Kumar Pandey",
+  "author": "The okproof Authors",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/okproof/okproof.git"
@@ -31,9 +31,9 @@
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p .",
     "test": "npm run build && node scripts/test.mjs",
     "test:coverage": "npm run build && node scripts/test.mjs --coverage",
-    "check": "node dist/src/cli.js check",
+    "check": "node scripts/dist-fresh.mjs && node dist/src/cli.js check",
     "demo": "npm run build && node examples/demo/run-demo.mjs",
-    "smoke": "node scripts/pack-smoke.mjs",
+    "smoke": "node scripts/dist-fresh.mjs && node scripts/pack-smoke.mjs",
     "llms": "node scripts/make-llms.mjs",
     "prepublishOnly": "npm test"
   },

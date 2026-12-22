@@ -9,7 +9,7 @@ homepage = "https://okproof.github.io/okproof/"
 readme = "README.md"
 keywords = ["testing", "acceptance-criteria", "ci", "pull-request"]
 categories = ["command-line-utilities", "development-tools::testing"]
-authors = ["Rudra Kumar Pandey"]
+authors = ["The okproof Authors"]
 
 [[bin]]
 name = "okproof"

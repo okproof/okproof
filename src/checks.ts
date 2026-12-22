@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { REPO_PATTERN, renderReport, truncateAtRow, type RunEnv } from './comment.js';
 import { apiBase, type GitHubEnv } from './github.js';
+import { resilientFetch } from './http.js';
 import { assertNever, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 
 export const CHECK_NAME = 'okproof';
@@ -172,9 +173,10 @@ const NO_ACCESS = new Set([401, 403, 404]);
 export async function publishCheck(
   output: CheckOutput,
   env: CheckEnv = process.env as CheckEnv,
-  fetchImpl: typeof fetch = fetch,
+  rawFetch: typeof fetch = fetch,
   detailsUrl?: string,
 ): Promise<CheckResult> {
+  const fetchImpl = resilientFetch(rawFetch, env as NodeJS.ProcessEnv);
   if (env.GITHUB_ACTIONS !== 'true') return skipped('not running in GitHub Actions');
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   if (!token) return skipped('no GITHUB_TOKEN');

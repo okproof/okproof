@@ -94,7 +94,7 @@ criteria guard) and CODEOWNERS on `.okproof/` (the proof files and `quarantine.j
 
 1. Delete `.claude/hooks/okproof-stop.mjs` and `.claude/hooks/okproof-protect.mjs`.
 2. In `.claude/settings.json`, delete the two groups whose `command` mentions those scripts: the one under
-   `hooks.Stop` and the one under `hooks.PreToolUse` (matcher `Edit|Write|MultiEdit`). Remove an event's list if it
+   `hooks.Stop` and the one under `hooks.PreToolUse` (matcher `Edit|Write|MultiEdit|NotebookEdit`). Remove an event's list if it
    is now empty. Leave your own hooks and settings alone.
 3. If `.claude/settings.json` only held those hooks, delete the file.
 

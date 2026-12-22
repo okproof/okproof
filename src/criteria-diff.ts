@@ -5,7 +5,7 @@
 // shifts positional ids is therefore judged against the weakened file. This module compares
 // the proof files at the base with the ones now, criterion by criterion, and says which
 // changes weaken the proof. Pure comparison plus a small git reader; no model, no network.
-import { assertSafeRef, gitTry } from './git-util.js';
+import { assertSafeRef, gitBlobs, gitTry } from './git-util.js';
 import { readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { DEFAULT_MIN_LEVEL } from './evidence.js';
@@ -154,6 +154,8 @@ export function criteriaProblems(changes: CriteriaChange[]): string[] {
 const same = (a: string, b: string): boolean => a.split('\r\n').join('\n') === b.split('\r\n').join('\n');
 /** A side file larger than this is not compared by content: it counts as changed. */
 const MAX_SIDE_FILE_BYTES = 1_000_000;
+/** A base proof file larger than this is not read (a real one is a few kilobytes). */
+const MAX_BASE_PROOF_BYTES = 16 * 1024 * 1024;
 const isArtifact = (name: string): boolean => (name.startsWith('verify-') || name.startsWith('diff-') || name.startsWith('revert-') || name.startsWith('redfirst-')) && name.endsWith('.json');
 
 /**
@@ -174,11 +176,6 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
   };
   const baseNames = namesAt(baseSha);
   const headNames = namesAt('HEAD');
-  const textAt = (rev: string, path: string): string | undefined => {
-    const size = gitOut(root, ['cat-file', '-s', `${rev}:${path}`]);
-    if (size === undefined || Number(size) > MAX_SIDE_FILE_BYTES) return undefined; // too big to compare: counts as changed
-    return gitOut(root, ['show', `${rev}:${path}`]);
-  };
   const watched = (path: string): 'artifact' | 'quarantine' | 'testers' | 'repro' | undefined => {
     const rel = prefix === '' ? path : path.startsWith(`${prefix}/`) ? path.slice(prefix.length + 1) : undefined;
     if (rel === undefined) return undefined;
@@ -192,9 +189,13 @@ export async function diffProofSideFiles(root: string, dirRel: string, baseSha: 
     const digits = path.slice(path.lastIndexOf('/') + 1).split('.')[0]!.replace(/^[a-z]+-/, '');
     out.push({ kind, issue: digits, id: path, text: path, file: path, detail, weakens: true });
   };
-  for (const path of [...new Set([...baseNames, ...headNames])].sort()) {
-    const what = watched(path);
-    if (!what) continue;
+  const paths = [...new Set([...baseNames, ...headNames])].sort().filter((path) => watched(path) !== undefined);
+  // One git process for every blob; a blob too big to compare reads as undefined and so counts as changed.
+  const specs = paths.flatMap((path) => [...(baseNames.has(path) ? [`${baseSha}:${path}`] : []), ...(headNames.has(path) ? [`HEAD:${path}`] : [])]);
+  const blobs = gitBlobs(root, specs, MAX_SIDE_FILE_BYTES);
+  const textAt = (rev: string, path: string): string | undefined => blobs.get(`${rev}:${path}`);
+  for (const path of paths) {
+    const what = watched(path)!;
     const inBase = baseNames.has(path);
     const inHead = headNames.has(path);
     const baseText = inBase ? textAt(baseSha, path) : undefined;
@@ -256,11 +257,15 @@ export function readBaseProofs(root: string, dirRel: string, baseSha: string): M
   // -z: git quotes a path with non-ASCII characters otherwise, and then no proof file of that folder would be found.
   const listing = gitOut(root, ['ls-tree', '-r', '--name-only', '-z', baseSha, '--', prefix === '' ? '.' : prefix]);
   if (!listing) return out;
-  for (const path of listing.split('\0')) {
+  const paths = listing.split('\0').filter((path) => {
     const name = path.slice(path.lastIndexOf('/') + 1);
-    if (!path || !name.endsWith('.md') || name.startsWith('ledger-')) continue;
-    if (prefix !== '' && path !== `${prefix}/${name}`) continue; // direct children only
-    const text = gitOut(root, ['show', `${baseSha}:${path}`]);
+    // direct children only
+    return path !== '' && name.endsWith('.md') && !name.startsWith('ledger-') && (prefix === '' || path === `${prefix}/${name}`);
+  });
+  // One git process for all of them: a folder of thousands of proof files would otherwise start thousands of processes.
+  const blobs = gitBlobs(root, paths.map((path) => `${baseSha}:${path}`), MAX_BASE_PROOF_BYTES);
+  for (const path of paths) {
+    const text = blobs.get(`${baseSha}:${path}`);
     if (text === undefined) continue;
     try {
       const p = parseProof(text);

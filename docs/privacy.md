@@ -41,5 +41,5 @@ So whatever your app shows on the pages the verifier visits, including any perso
 ## Other notes
 
 - Retention of model requests, if any, is the provider's. okproof keeps no copy beyond the files above.
-- The verifier supports only the Anthropic API directly (no Bedrock, Vertex or base-URL override yet); see [open-points-status.md](open-points-status.md) (VER-2).
+- The verifier supports only the Anthropic API directly (no Bedrock, Vertex or base-URL override yet).
 - This statement does not constitute legal advice or a data-processing agreement. EU AI Act: okproof is a developer tool that does not classify or profile people; if you route personal data through the verifier, your own assessment applies.

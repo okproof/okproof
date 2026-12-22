@@ -5,6 +5,7 @@
 // line when lint can find them) and whether each claiming test file changed in this pull
 // request, and the flags a reviewer should look at. It reads files only; it never runs tests.
 import { diffCriteria, describeChange, proofDirRelative, resolveCriteriaBase, type CriteriaChange } from './criteria-diff.js';
+import { gitTimeoutMs } from './git-util.js';
 import { formatLevel, type EvidenceLevel } from './evidence.js';
 import type { TagScope } from './tag-scope.js';
 import type { Ledger, LedgerEntry, TestOutcome } from './ledger.js';
@@ -69,7 +70,7 @@ export interface ReviewOptions {
 }
 
 function changedPaths(root: string, baseSha: string): Set<string> {
-  const r = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '-z', baseSha, 'HEAD', '--'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '-z', baseSha, 'HEAD', '--'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: gitTimeoutMs() });
   return new Set(r.status === 0 ? r.stdout.split('\0').filter(Boolean) : []);
 }
 

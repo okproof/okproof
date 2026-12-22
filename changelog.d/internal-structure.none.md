@@ -1,0 +1,1 @@
+Internal: results formats are converted through one RESULTS_ADAPTERS table; the evidence code reads the CI run identity through src/ci.ts (GitHub Actions only, as before); resolvePolicy decides flag-over-variable precedence in one place.

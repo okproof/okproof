@@ -25,7 +25,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 
 ## What is not checked (yet)
 
-- **Vague, compound or untestable wording.** There is no linter for rules 1 to 3 above; reviewers apply them. A criterion-quality lint is on the open-points list ([open-points-status.md](open-points-status.md), E15).
+- **Vague, compound or untestable wording.** There is no linter for rules 1 to 3 above; reviewers apply them. A criterion-quality lint is a possible future addition.
 - **Whether the criteria match the issue's intent.** `okproof sync` keeps the proof file in step with the issue text, not with what the author meant.
 
 ## A short template

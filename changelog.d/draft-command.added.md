@@ -1,0 +1,1 @@
+- `okproof draft --issue <n> --issue-body <file> [--runner vitest|jest|playwright|node|pytest]` writes the proof file from the issue's acceptance criteria (checkboxes, or plain bullets under an "Acceptance criteria" heading) with stable ids, and one failing, tagged test stub per criterion. It never overwrites an existing file. See docs/draft.md.

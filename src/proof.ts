@@ -312,7 +312,8 @@ export function parseProof(source: string): ProofFile {
   let fence: { ch: string; len: number } | undefined;
   // The latest level-2 heading after the issue heading; checkboxes under it would silently join the first issue.
   let extra: { line: number; text: string } | undefined;
-  const lines = source.split(/\r?\n/);
+  // An editor on Windows may save a byte-order mark; without this the first heading is not recognised.
+  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split(/\r?\n/);
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
     // Lines inside a fenced code block are examples, not criteria or headings.
@@ -362,8 +363,21 @@ export function parseProof(source: string): ProofFile {
 const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#(?:[0-9a-f]{8}|[0-9a-f]{4}))?\]/g;
 
 /** Criterion ids a test title claims, e.g. "upgrade works [okproof:142.1]". */
+// The gate asks for the same titles' claims from many checks; parsing each title once keeps a large run linear.
+const claimedCache = new Map<string, readonly string[]>();
+const MAX_CLAIMED_CACHE = 200_000;
+const MAX_CACHED_TITLE = 4096;
+
 export function claimedCriteria(testTitle: string): string[] {
-  return [...testTitle.matchAll(TAG)].map((m) => m[1]);
+  // A whole file's text (changedIssues, lint) is parsed but never kept: the cache is for titles.
+  if (testTitle.length > MAX_CACHED_TITLE) return [...testTitle.matchAll(TAG)].map((m) => m[1]!);
+  let ids = claimedCache.get(testTitle);
+  if (ids === undefined) {
+    ids = [...testTitle.matchAll(TAG)].map((m) => m[1]!);
+    if (claimedCache.size >= MAX_CLAIMED_CACHE) claimedCache.clear();
+    claimedCache.set(testTitle, ids);
+  }
+  return [...ids];
 }
 
 /** Checkbox lines ("- [ ]" / "- [x]") in an issue body, whitespace-normalised. */

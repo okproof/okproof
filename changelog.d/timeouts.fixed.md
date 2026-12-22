@@ -1,0 +1,5 @@
+- Every GitHub API request now times out (30 s by default, `OKPROOF_HTTP_TIMEOUT`), and a request GitHub rate-limited (429, or 403 with `retry-after`) is tried once more; a read is also retried after a 5xx. A hung connection no longer holds the job until the runner limit.
+- Every git command now times out (600 s by default, `OKPROOF_GIT_TIMEOUT`) with a message naming the command.
+- `okproof verify` model requests time out after 300 s by default (`OKPROOF_MODEL_TIMEOUT`) instead of the SDK default of ten minutes.
+- `okproof mcp` answers a tool call that runs past 900 s (`OKPROOF_MCP_TOOL_TIMEOUT`) with an error, so later calls are not blocked, and the server stops when its client goes away.
+- When the pull request comment cannot be posted, GitHub Actions now shows a warning annotation, so an older comment is not mistaken for this run's result.
