@@ -119,7 +119,8 @@ export function mappedClaimsGained(root: string, baseSha: string, dirRel: string
   const before = new Set(base === undefined ? [] : parseMapping(base).entries.map(key));
   return parseMapping(head)
     .entries.filter((e) => !before.has(key(e)))
-    .map((e) => ({ file: path, id: e.id, test: e.title }));
+    // The title comes from a file the pull request controls: no control character or line break reaches printed output.
+    .map((e) => ({ file: path, id: e.id, test: e.title.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ') }));
 }
 
 /** One note line per claim gained through mapping.json. */

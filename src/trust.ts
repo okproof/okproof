@@ -83,7 +83,8 @@ export async function ledgersFromResults(dir: string, results: string | string[]
   const run = opts.run ?? runIdentity();
   const assessed = await assessMetas(loaded.metas);
   const incomplete = incompleteRunWarning(assessed);
-  if (incomplete) opts.report?.(incomplete);
+  // Callers without a reporter (matrix, review, MCP) must still see it: stderr, never stdout (the MCP protocol channel).
+  if (incomplete) (opts.report ?? ((m: string) => void process.stderr.write(`${m}\n`)))(incomplete);
   const ledgers: Ledger[] = [];
   for (const name of await proofNames(dir)) {
     const read = await readProofFileSafe(join(dir, name));

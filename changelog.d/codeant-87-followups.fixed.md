@@ -1,0 +1,1 @@
+- A test title from `mapping.json` is printed without control characters or line breaks, and the incomplete-run warning reaches stderr when a caller (matrix, review, MCP) gives no reporter.
