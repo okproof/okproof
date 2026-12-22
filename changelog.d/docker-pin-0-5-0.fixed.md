@@ -1,0 +1,1 @@
+- The Docker image pins the SHA-512 of the published okproof 0.5.0 tarball, so it builds again.

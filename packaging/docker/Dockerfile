@@ -8,7 +8,7 @@ FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d
 
 ARG OKPROOF_VERSION=0.5.0
 # SHA-512 (hex) of okproof-${OKPROOF_VERSION}.tgz as published on npm. The build fails if the download does not match.
-ARG OKPROOF_SHA512=b2bfab94e7329c598f4a725c28a82fde81ee75c6445a363d69c016ec8f4613c7bddf03d131fe971dca1bd68fa0aa970d7ad381f5cd3aa3942668b2c7e544d6e8
+ARG OKPROOF_SHA512=b37af214088fc75e0a621be0d526eff2d334b99f91bb3a02f84aca244cc58b9c19c9678a1ae958dde648940c02c73ea138f156b241e4e60c7c5a86d5cf1dd285
 
 LABEL org.opencontainers.image.title="okproof" \
       org.opencontainers.image.description="Checks a pull request against its issue's acceptance criteria, criterion by criterion." \
