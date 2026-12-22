@@ -2,7 +2,7 @@
 
 ## Who maintains okproof
 
-okproof is maintained by its maintainers through the [@okproof](https://github.com/okproof) account, which owns the repository.
+okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account, which owns the repository.
 
 **A review, approval or merge by a maintainer is not an independent second
 review**, and nothing here should be read as one. The project has no independent reviewer today. Independent reviewers are

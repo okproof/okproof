@@ -160,7 +160,7 @@ something related to the criterion.
 
 ## Maintainers
 
-okproof is maintained by its maintainers through the [@okproof](https://github.com/okproof) account.
+okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account.
 The project has had no independent review yet. Independent reviews from other
 people are welcome and are what the project is looking for.
 

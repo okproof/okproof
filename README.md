@@ -347,7 +347,7 @@ project maintainable. Bug fixes are welcome; open an issue to agree the design b
 ([`stale.yml`](.github/workflows/stale.yml)); anyone can reopen it by adding the details. Support routes are in
 [SUPPORT.md](SUPPORT.md) and security reports go through [SECURITY.md](SECURITY.md).
 
-**Who decides.** okproof is maintained by its maintainers through the [@okproof](https://github.com/okproof) account. Small
+**Who decides.** okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account. Small
 changes: a pull request with passing checks and a maintainer's approval. Larger changes (new commands, file formats,
 anything touching the principles in [WHY.md](WHY.md)): open an issue with a short proposal first and leave it open at
 least 5 days; the maintainers decide if there is no agreement and write down why. Code owners are listed in

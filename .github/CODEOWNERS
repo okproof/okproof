@@ -1,4 +1,4 @@
-* @okproof
+* @okproof @hexrkp
 
 # Files that decide what "proven" means. The default owner above already covers
 # them; the explicit entries make that visible, keep `okproof doctor` happy, and
@@ -6,17 +6,17 @@
 # Today every line names the project's own maintainers, so this is a review by a maintainer, not an independent review.
 
 # Acceptance criteria and verifier results: criteria must not be weakened without review.
-/.okproof/ @okproof
+/.okproof/ @okproof @hexrkp
 
 # CI, release and dependency automation, issue and PR templates.
-/.github/ @okproof
+/.github/ @okproof @hexrkp
 
 # The GitHub Action that runs the gate in other people's repositories.
-/action.yml @okproof
-/scripts/action-*.mjs @okproof
+/action.yml @okproof @hexrkp
+/scripts/action-*.mjs @okproof @hexrkp
 
 # Release and supply-chain documents.
-/RELEASING.md @okproof
-/SECURITY.md @okproof
-/package.json @okproof
-/package-lock.json @okproof
+/RELEASING.md @okproof @hexrkp
+/SECURITY.md @okproof @hexrkp
+/package.json @okproof @hexrkp
+/package-lock.json @okproof @hexrkp
