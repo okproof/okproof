@@ -74,24 +74,44 @@ export async function readMapping(dir: string): Promise<Mapping> {
 
 const sameFile = (a: string | undefined, want: string): boolean => a !== undefined && (slash(a) === want || slash(a).endsWith('/' + want));
 
-/** Appends each mapped tag to the matching tests' titles. Returns the outcomes and the lines to report (unmatched entries). */
+/**
+ * Appends each mapped tag to the matching tests' titles. Returns the outcomes and the lines to report (unmatched entries).
+ * Linear in the number of tests: entry titles are indexed by length, so each test is checked against one set lookup per
+ * distinct title length instead of against every entry.
+ */
 export function applyMapping(outcomes: TestOutcome[], mapping: Mapping): { outcomes: TestOutcome[]; lines: string[] } {
   if (mapping.entries.length === 0) return { outcomes, lines: mapping.problems.map((p) => `okproof: ${p}`) };
   const lines = mapping.problems.map((p) => `okproof: ${p}`);
+  const byTitle = new Map<string, number[]>();
+  for (const [k, m] of mapping.entries.entries()) {
+    const list = byTitle.get(m.title);
+    if (list) list.push(k);
+    else byTitle.set(m.title, [k]);
+  }
+  const lengths = [...new Set(mapping.entries.map((m) => m.title.length))];
+  const hit = new Set<number>();
   const extra = new Map<number, string[]>();
-  for (const m of mapping.entries) {
-    let hit = false;
-    outcomes.forEach((o, i) => {
-      if (o.title.trim() !== m.title && !o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim().endsWith(m.title)) return;
-      if (m.file !== undefined && !sameFile(o.file, m.file)) return;
-      hit = true;
+  outcomes.forEach((o, i) => {
+    const exact = o.title.trim();
+    const stripped = o.title.replace(/\s*\[okproof:[^\]]*\]/g, '').trim();
+    const matched = new Set<number>(byTitle.get(exact) ?? []);
+    for (const len of lengths) {
+      if (len > stripped.length) continue;
+      for (const k of byTitle.get(stripped.slice(stripped.length - len)) ?? []) matched.add(k);
+    }
+    for (const k of [...matched].sort((a, b) => a - b)) {
+      const m = mapping.entries[k]!;
+      if (m.file !== undefined && !sameFile(o.file, m.file)) continue;
+      hit.add(k);
       const tag = `[okproof:${m.id}]`;
-      if (o.title.includes(tag)) return;
+      if (o.title.includes(tag)) continue;
       const list = extra.get(i) ?? [];
       if (!list.includes(tag)) list.push(tag);
       extra.set(i, list);
-    });
-    if (!hit) lines.push(`okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but no test with that title ran.`);
+    }
+  });
+  for (const [k, m] of mapping.entries.entries()) {
+    if (!hit.has(k)) lines.push(`okproof: ${MAPPING_FILE} maps ${m.id} to "${m.title}", but no test with that title ran.`);
   }
   return { outcomes: outcomes.map((o, i) => (extra.has(i) ? { ...o, title: `${o.title} ${extra.get(i)!.join(' ')}` } : o)), lines };
 }

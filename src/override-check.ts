@@ -5,6 +5,7 @@
 // (a pull request cannot edit its own approver list). When okproof cannot tell who added the label, the override is refused.
 import { gitAsync } from './git-util.js';
 import { apiBase } from './github.js';
+import { resilientFetch } from './http.js';
 
 export interface OverrideDeps {
   /** GET <api path> -> parsed JSON, or undefined on any failure. */
@@ -77,7 +78,8 @@ export async function checkOverride(deps: OverrideDeps, r: OverrideRequest): Pro
 const CODEOWNERS_PATHS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 /** The deps for a GitHub Actions job: the REST API with the job token, CODEOWNERS read from the base commit with git. */
-export function githubDeps(root: string, baseSha: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): OverrideDeps {
+export function githubDeps(root: string, baseSha: string, env: NodeJS.ProcessEnv = process.env, rawFetch: typeof fetch = fetch): OverrideDeps {
+  const fetchImpl = resilientFetch(rawFetch, env);
   const api = apiBase(env.GITHUB_API_URL);
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   return {

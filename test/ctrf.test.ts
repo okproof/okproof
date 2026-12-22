@@ -79,3 +79,23 @@ test('okproof ingest reads a .json file as CTRF and writes a ledger', async () =
   const bad = spawnSync(process.execPath, [cli, 'ingest', file, dir, '--format', 'bogus'], { cwd: dir, encoding: 'utf8', env: cleanEnv() });
   assert.equal(bad.status, 2);
 });
+
+test('a line break in a file path, suite or JUnit classname never reaches the output as a new line', async () => {
+  const { parseJUnit } = await import('../src/junit.js');
+  const [j] = parseJUnit('<testsuite><testcase name="a" classname="x&#10;::error::hi" file="f&#13;.ts"/></testsuite>');
+  for (const v of [j!.evidence, j!.file, (j as any).classname]) assert.doesNotMatch(String(v), /[\r\n]/);
+  const [c] = parseCTRF({ results: { tests: [{ name: 'a', status: 'passed', filePath: 'p\n::error::hi', suite: ['s\r\n'] }] } });
+  for (const v of [c!.evidence, c!.file, c!.suite]) assert.doesNotMatch(String(v), /[\r\n]/);
+});
+
+test('CTRF: a byte-order mark is accepted, a non-object test is refused clearly, and a non-string name does not crash', async () => {
+  const doc = { results: { tests: [{ name: 'a', status: 'passed' }] } };
+  assert.equal(parseCTRF('﻿' + JSON.stringify(doc)).length, 1);
+  assert.throws(() => parseCTRF({ results: { tests: [null] } }), /results\.tests\[0\] is not a test object/);
+  assert.equal(parseCTRF({ results: { tests: [{ name: 5, status: 'passed' }] } })[0]!.title, '');
+  const { readResultsFile } = await import('../src/results-file.js');
+  const dir = await mkdtemp(join(tmpdir(), 'okproof-ctrf-'));
+  await writeFile(join(dir, 'r.json'), '﻿{}');
+  assert.equal(await readResultsFile(join(dir, 'r.json')), '{}');
+  await assert.rejects(readResultsFile(dir), /not a regular file|EISDIR/);
+});

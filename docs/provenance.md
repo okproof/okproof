@@ -17,7 +17,7 @@ The record does not depend on our say-so:
 - **The build attestation of every release** is recorded in Sigstore's public transparency log, which dates it
   independently of the maintainer and of GitHub.
 - **GitHub releases and tags** are dated by GitHub.
-- **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 Rudra Kumar Pandey. Apache-2.0 requires anyone
+- **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 The okproof Authors. Apache-2.0 requires anyone
   who redistributes the code to keep the LICENSE and NOTICE files.
 - **Contributions** come in under the [DCO](../CONTRIBUTING.md) sign-off and the [CLA](../CLA.md), so every line in
   the repository has a recorded right to be there.

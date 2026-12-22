@@ -1,0 +1,1 @@
+- A proof file saved with a byte-order mark (common on Windows) now parses. Before, it failed, and at the base of a pull request it was skipped, so removing its criteria went unreported.

@@ -6,7 +6,7 @@ okproof has one maintainer today ([maintainers.md](maintainers.md)). This page s
 
 - **Licence.** Apache-2.0: anyone may fork and continue. The name and logo are covered by [TRADEMARK.md](../TRADEMARK.md), so a continuing fork needs a different name unless the trademark is transferred.
 - **Official releases follow a process, not a person.** Only `.github/workflows/release.yml` publishes, with npm provenance and a build attestation ([provenance.md](provenance.md)). A new maintainer can continue the line without the old one's machine.
-- **No private knowledge.** Release steps are in [RELEASING.md](../RELEASING.md); manual steps are in [maintainer-actions.md](maintainer-actions.md); decisions are in [adr/](adr/).
+- **No private knowledge.** Release steps are in [RELEASING.md](../RELEASING.md); decisions are in [adr/](adr/).
 
 ## What is missing
 
@@ -24,4 +24,4 @@ okproof has one maintainer today ([maintainers.md](maintainers.md)). This page s
 
 ## Action for the maintainer
 
-Name a backup maintainer and complete items 1 to 3 above; the steps are in [maintainer-actions.md](maintainer-actions.md) (independent reviewer and second maintainer). Until then the single-maintainer risk is real: pin the Action by commit SHA so a change in who controls the repository cannot change what your workflow runs.
+Name a backup maintainer and complete items 1 to 3 above. Until then the single-maintainer risk is real: pin the Action by commit SHA so a change in who controls the repository cannot change what your workflow runs.

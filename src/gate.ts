@@ -23,6 +23,8 @@ export interface GateOptions {
   allowEmpty?: boolean;
   /** Only check this issue (its proof file, ledger and verifier file). */
   issue?: string;
+  /** Only check these issues (gate --changed-only). Combined with `issue`, both must hold. */
+  issues?: string[];
   /** Fail when verify-<issue>.json is missing for every proof file (also set per proof file with a {verify} heading flag). */
   requireVerify?: boolean;
   /** Ledgers rebuilt in memory from this job's test results (trust.ts). When set, committed ledgers are ignored. */
@@ -255,10 +257,16 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     names = [];
   }
   const only = options.issue;
-  const proofFiles = names.filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && (!only || n === `${only}.md`)).sort();
-  const ledgerFiles = names.filter((n) => n.startsWith('ledger-') && n.endsWith('.json') && (!only || n === `ledger-${only}.json`)).sort();
+  const within = options.issues ? new Set(options.issues) : undefined;
+  const keep = (issue: string): boolean => (!only || issue === only) && (!within || within.has(issue));
+  const proofFiles = names.filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && keep(n.slice(0, -'.md'.length))).sort();
+  const ledgerFiles = names.filter((n) => n.startsWith('ledger-') && n.endsWith('.json') && keep(n.slice('ledger-'.length, -'.json'.length))).sort();
 
   if (proofFiles.length === 0 && ledgerFiles.length === 0) {
+    // --changed-only left nothing to judge in this folder, though it has proof files: not an empty folder.
+    if (within && names.some((n) => n.endsWith('.md') && !n.startsWith('ledger-'))) {
+      return { ok: problems.length === 0, problems, notes: [...notes, `${dir}: no issue here is touched by this change (--changed-only).`] };
+    }
     if (options.allowEmpty) return { ok: true, problems, notes: [`No proof files in ${dir}; nothing to prove (--allow-empty).`] };
     return {
       ok: false,

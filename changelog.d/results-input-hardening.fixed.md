@@ -1,0 +1,3 @@
+- A CTRF or results file that starts with a byte-order mark is now read instead of refused.
+- A CTRF test entry that is not an object is refused with the index of the entry, instead of a type error; a name that is not a string no longer crashes ingest.
+- A results path that is not a regular file (a folder, FIFO or device) is refused instead of being read.

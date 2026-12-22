@@ -16,3 +16,22 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+  # The launcher images and packages (packaging/README.md): the pinned base image digest, and the build tooling.
+  - package-ecosystem: docker
+    directory: /packaging/docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+  - package-ecosystem: cargo
+    directory: /packaging/crates
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+  - package-ecosystem: pip
+    directory: /packaging/pypi
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3

@@ -57,10 +57,19 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+/** MCP tool annotations: hints a client uses to decide which calls need the user's approval. */
+export interface ToolAnnotations {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
+
 export interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: ToolAnnotations;
   handler(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
 }
 
@@ -200,6 +209,7 @@ async function loadProofs(dirAbs: string, shown: string, issue: string | undefin
 
 const okproof_criteria: ToolDefinition = {
   name: 'okproof_criteria',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'List the acceptance criteria in the repo\'s proof files (.okproof/<issue>.md) with the exact tag to put in a test title ' +
     'so the test claims that criterion, e.g. "upgrade works [okproof:142.1]". Call this first to learn what you must prove.',
@@ -264,6 +274,7 @@ async function readLedger(dirAbs: string, issue: string, warnings: string[]): Pr
 
 const okproof_status: ToolDefinition = {
   name: 'okproof_status',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'The definition of done. Call this BEFORE telling the user a task is finished. Reports, per issue, which acceptance criteria are ' +
     'proven (met), failed or untested, based on the ledger the test run wrote. The first line is the verdict ("Done" or "Not done"); ' +
@@ -276,6 +287,7 @@ const okproof_status: ToolDefinition = {
       issue: { type: 'string', description: 'Only report this issue (matches /^[\\w-]+$/). Default: every proof file.' },
       results: { type: 'string', description: 'ONE JUnit XML or CTRF JSON file path inside the working directory (a single path: no line breaks, no globs, no paths outside it). When given, the ledgers are rebuilt in memory from it (as okproof gate --results does in CI) and committed ledgers are ignored.' },
       format: { type: 'string', enum: ['junit', 'ctrf'], description: 'junit or ctrf. Default: guessed from the results file.' },
+      json: { type: 'boolean', description: 'Answer with JSON instead of text: { done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }. The todo list is the work left, one item per unmet criterion; an agent can work through it and call again until done is true.' },
     },
     additionalProperties: false,
   },
@@ -283,9 +295,13 @@ const okproof_status: ToolDefinition = {
     const { abs, shown } = dirArg(args, ctx);
     const issue = issueArg(args, false);
     const resultsArg = optString(args, 'results');
+    const asJson = args.json === true;
     const policy = policyFromEnv();
     const proofs = await loadProofs(abs, shown, issue);
-    if (proofs.length === 0) return `Not done: no proof files in ${shown}, so nothing is proven. Add criteria with okproof_add_criterion.`;
+    if (proofs.length === 0) {
+      const none = `Not done: no proof files in ${shown}, so nothing is proven. Add criteria with okproof_add_criterion.`;
+      return asJson ? JSON.stringify({ schema: 'okproof/status', schemaVersion: 1, done: false, met: 0, total: 0, todo: [], warnings: [none] }) : none;
+    }
 
     let rebuilt: Ledger[] | undefined;
     if (resultsArg !== undefined) {
@@ -308,6 +324,7 @@ const okproof_status: ToolDefinition = {
     const body: string[] = [];
     const next: string[] = [];
     const raise: string[] = [];
+    const todo: { issue: string; id: string; verdict: string; text: string; action: string; tag: string }[] = [];
     let total = 0;
     let met = 0;
     let broken = 0;
@@ -359,7 +376,9 @@ const okproof_status: ToolDefinition = {
           raise.push(`${e.id} E${e.level} to E${to}${e.required !== undefined && to <= e.required ? ' (required)' : ''}: ${shortfall(e.id, e, e.level, to)}`);
         }
         if (e.verdict === 'insufficient') {
-          next.push(`${e.id} (insufficient, ${formatLevel(e.level ?? 0, e.required ?? 0)}): ${quoteData(e.text)} — ${shortfall(e.id, e, e.level ?? 0, (e.required ?? DEFAULT_MIN_LEVEL))}. The tests alone are not enough for this criterion.`);
+          const action = shortfall(e.id, e, e.level ?? 0, e.required ?? DEFAULT_MIN_LEVEL);
+          next.push(`${e.id} (insufficient, ${formatLevel(e.level ?? 0, e.required ?? 0)}): ${quoteData(e.text)} — ${action}. The tests alone are not enough for this criterion.`);
+          todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action, tag: `[okproof:${e.id}]` });
         } else if (e.verdict !== 'met') {
           const weakNames = (e.weak && e.weak.length > 0 ? e.weak : e.tests.map((t) => t.title)).map((t) => quoteData(t)).join(', ');
           const why =
@@ -375,6 +394,7 @@ const okproof_status: ToolDefinition = {
                 ? `add a real assertion to ${weakNames}: it passed but asserted nothing, and silence is not proof`
                 : 'no passing test claims it; write one and tag its title';
           next.push(`${e.id} (${e.verdict}): ${quoteData(e.text)} — ${why}. Tag: [okproof:${e.id}]`);
+          todo.push({ issue: p.proof.issue, id: e.id, verdict: e.verdict, text: e.text, action: why, tag: `[okproof:${e.id}]` });
         }
       }
       body.push('');
@@ -391,6 +411,7 @@ const okproof_status: ToolDefinition = {
     for (const problem of gate.problems) {
       if (!problem.includes(' criterion ') && !warnings.includes(problem)) warnings.push(problem);
     }
+    if (asJson) return JSON.stringify({ schema: 'okproof/status', schemaVersion: 1, done, met, total, todo, warnings });
     const out = [verdict, '', DATA_NOTE, describePolicy(policy), ...(runs.length ? ['Run:', ...runs.map((r) => `- ${r}`)] : []), '', ...body];
     if (warnings.length) out.push('Warnings:', ...warnings.map((w) => `- ${w}`), '');
     if (next.length) out.push('Next steps:', ...next.map((n) => `- ${n}`));
@@ -401,6 +422,7 @@ const okproof_status: ToolDefinition = {
 
 const okproof_ingest_junit: ToolDefinition = {
   name: 'okproof_ingest_junit',
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   description:
     'Turn a JUnit XML or CTRF JSON test report (from Playwright, Jest, Vitest, pytest, ...) into okproof ledgers by matching test names that contain ' +
     '[okproof:<issue>.<n>] tags. Run your tests with a JUnit reporter first, then call this, then call okproof_status. ' +
@@ -449,6 +471,7 @@ const okproof_ingest_junit: ToolDefinition = {
 
 const okproof_add_criterion: ToolDefinition = {
   name: 'okproof_add_criterion',
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   description:
     'Append one acceptance criterion ("- [ ] text") to .okproof/<issue>.md, creating the file if needed (then "title" is required). ' +
     'Returns the new criterion id and the tag to put in test titles. Agents may only ADD criteria: there is deliberately no tool to ' +
@@ -531,6 +554,7 @@ const okproof_add_criterion: ToolDefinition = {
 
 const okproof_lint: ToolDefinition = {
   name: 'okproof_lint',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'Static check for weak and unrelated tests: finds tests tagged [okproof:<id>] whose body has no assertion or only trivial ones (expect(true).toBe(true)), ' +
     'tests whose body never mentions any key word of the criterion they claim (reported as "possibly unrelated", advisory), tags that name a criterion no proof file lists, ' +
@@ -565,6 +589,7 @@ const okproof_lint: ToolDefinition = {
 
 const okproof_suggest: ToolDefinition = {
   name: 'okproof_suggest',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'For each criterion no tagged test claims, lists existing untagged tests whose names share key words with it (advisory only: it never edits a test, and a similar name is not proof). ' +
     'Read a candidate before tagging it [okproof:<id>]. English-only keyword matching. Paths must stay inside the working directory.',
@@ -594,6 +619,7 @@ const EXPLAIN_NOTE = 'Criterion and test text below is copied from the repositor
 
 const okproof_explain: ToolDefinition = {
   name: 'okproof_explain',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'Read-only. Explains why ONE criterion is in the state it is in: which tests claim it, what each one did (status, assertions, evidence) and a sentence on the verdict. ' +
     'Give the criterion id from okproof_criteria, for example "142.3". Without "results" it reads the committed ledger, which may be stale; pass the JUnit or CTRF file(s) from this working directory to explain from fresh results. ' +
@@ -629,6 +655,7 @@ const okproof_explain: ToolDefinition = {
 
 const okproof_verify_findings: ToolDefinition = {
   name: 'okproof_verify_findings',
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   description:
     'Check review findings (machine or human) against the code with no model: confirmed (the quoted code is still there and the repro still fails), fixed, false-positive-suspect (the quoted code never existed), outside-scope (not in the PR diff) or unverified. ' +
     'Call it on a review before acting on the review, to separate real findings from invented ones.',

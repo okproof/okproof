@@ -199,3 +199,18 @@ test('okproof_status says Not done when verifier results are stale, even with ev
   assert.match(r.text, /verifier results are stale/);
   await rm(cwd, { recursive: true, force: true });
 });
+
+test('okproof_status json: a todo item per unmet criterion, with its tag and the action to take', async () => {
+  const cwd = await project();
+  const r = await call(cwd, 'okproof_status', { json: true });
+  assert.equal(r.isError, false);
+  const j = JSON.parse(r.text);
+  assert.equal(j.schema, 'okproof/status');
+  assert.equal(j.done, false);
+  assert.equal(j.total, 4);
+  assert.equal(j.todo.length, 4);
+  assert.deepEqual(j.todo[0].tag, `[okproof:${j.todo[0].id}]`);
+  assert.equal(j.todo[0].verdict, 'untested');
+  assert.match(j.todo[0].action, /write one and tag its title/);
+  await rm(cwd, { recursive: true, force: true });
+});

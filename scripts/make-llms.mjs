@@ -12,8 +12,9 @@ import { pathToFileURL } from 'node:url';
 
 export const MAX_BYTES = 300 * 1024;
 
-// Project status notes, not usage docs: left out to stay under the size limit.
-export const SKIP = new Set(['docs/open-points-status.md', 'docs/bestpractices-answers.md']);
+// Pages for the project's maintainers and contributors, and the docs index (it only links pages that are here already):
+// not usage docs, and left out to stay under the size limit.
+export const SKIP = new Set(['docs/README.md', 'docs/good-first-issues.md', 'docs/reviewers-wanted.md', 'docs/succession.md', 'docs/maintainers.md']);
 
 export function sources(root) {
   const list = ['README.md', 'WHY.md'].filter((f) => existsSync(join(root, f)));

@@ -38,12 +38,36 @@ okproof checks a pull request against the acceptance criteria in its issue and f
 
 Docs: [okproof.github.io/okproof](https://okproof.github.io/okproof/)
 
+### How it works
+
+```mermaid
+flowchart LR
+  I["Issue<br/>acceptance criteria"] -->|okproof draft / sync| P[".okproof/142.md<br/>proof file"]
+  P -->|"tag tests [okproof:142.login]"| T["Tests<br/>any runner"]
+  T -->|"JUnit · CTRF · TRX · TAP<br/>Cucumber · Jest · Allure"| R["Results<br/>from CI's own run"]
+  R --> G{"okproof gate"}
+  P --> G
+  B["Base branch"] -->|"criteria weakened?<br/>tests tampered?"| G
+  G -->|every criterion met| M["✅ merge"]
+  G -->|"failed · unproven<br/>untested · flaky"| X["❌ blocked<br/>with the reason per criterion"]
+```
+
+Every criterion ends in exactly one verdict, and only **met** passes:
+
+| Verdict | Means | Counts as done |
+| --- | --- | :---: |
+| `met` | A tagged test passed and made a real assertion | ✅ |
+| `failed` | A tagged test failed | ❌ |
+| `unproven` | The tagged tests passed but asserted nothing | ❌ |
+| `untested` | No test claims the criterion | ❌ |
+| `flaky` | It passed only on a retry | ❌ |
+| `insufficient` | Passed, but below the evidence level the criterion requires | ❌ |
+| `partial` · `wrong-build` | The run lost tests, or ran against another commit | ❌ |
+
 ### What we are building toward
 
-An agent saying "done" should never be enough to merge. The aim is an auditor
-that tries to **disprove** done: every criterion in the issue either has
-evidence behind it or is reported as unproven, with no model's opinion in the
-verdict.
+An agent saying "done" should never be enough to merge. okproof is an auditor that tries to **disprove** done: every
+criterion in the issue either has evidence behind it or is reported as unproven, with no model's opinion in the verdict.
 
 - **Today:** proof files, a ledger and a merge gate; Playwright, JUnit and CTRF
   ingest; weak-test detection; differential proof and a revert check; an MCP
@@ -51,6 +75,11 @@ verdict.
 - **Also built:** TRX, TAP, Cucumber, Jest and Allure results; SARIF output; a
   static proof page with history (`okproof page`); "Harden" (`okproof harden`);
   holdout criteria; red-first proof; signed manual evidence.
+- **New:** `okproof draft` (proof file and failing, tagged test stubs from an
+  issue), `okproof coverage-diff` (changed lines no test ran), `okproof export`
+  (traceability CSV, Xray import, proof rate per agent), `gate --changed-only`
+  for large repositories, and a list of the
+  [attacks the gate blocks](docs/attacks-blocked.md), each pinned by a test.
 - **Next and later:** live issue readers for GitLab, Jira and Linear, and Firefox
   and WebKit in the driver ([docs/ROADMAP.md](docs/ROADMAP.md)).
 
@@ -58,24 +87,22 @@ The full, ordered list is in the [roadmap](#project). Reviewers and contributors
 are wanted: see [CONTRIBUTING](CONTRIBUTING.md) and
 [reviewers wanted](docs/reviewers-wanted.md).
 
-"Proves" is the promise; here is exactly what is checked. okproof compares a
-pull request with the acceptance criteria in its issue. The criteria go in a
-proof file in the repo. Tests claim criteria by tag. The run ends with a ledger
-that marks each criterion **met**, **failed**, **unproven** or **untested**. A
-criterion is met only when a test tagged to it passed and, as far as okproof can
-tell, made a real assertion. That judgement rests on the assertion counts your
-runner reports and on okproof's own static lint of the test source, which is a
-heuristic (see [Weak and unrelated tests](docs/weak-tests.md#weak-and-unrelated-tests)): it
-catches the common empty and trivial assertions, not every way to fool a test.
-Untested, flaky and assertion-less tests never count. If you run the optional
-verifier, a bug it finds counts only when it reproduces on a model-free replay.
-okproof does not judge whether a test is a *good* test, and committed ledgers are
-not signed. The Action can sign the ledgers it builds in CI (`attest: true`, see
-[Signed ledgers](docs/github-action.md#signed-ledgers)); that proves which workflow wrote them, not that the tests are good.
+### What "proven" means, exactly
 
-okproof doesn't run your tests. It works with **Playwright Test** directly, and
-with **any runner that writes JUnit XML**: Jest, Vitest, pytest, JUnit,
-Cypress, Go and more. It has no runtime dependencies.
+"Proves" is the promise; here is exactly what is checked. A criterion is met only when a test tagged to it passed and,
+as far as okproof can tell, made a real assertion. That judgement is a heuristic, not a guarantee:
+
+| | |
+| --- | --- |
+| **Where criteria live** | A proof file in the repo (`.okproof/<issue>.md`), one line per acceptance criterion |
+| **How tests claim them** | A tag in the test title: `[okproof:142.login]` (or a mapping file, or a pytest marker) |
+| **When a criterion is met** | A tagged test passed **and** made a real assertion: the count your runner reports, backed by okproof's static lint ([a heuristic](docs/weak-tests.md#weak-and-unrelated-tests)) |
+| **What never counts** | Untested, flaky and assertion-less tests; results from another commit; a run that lost tests |
+| **What it does not judge** | Whether a test is a *good* test. Use the [revert and mutation checks](docs/differential-and-revert.md) for that |
+| **Signing** | Committed ledgers are not signed. The Action can sign the ledgers CI builds (`attest: true`, [signed ledgers](docs/github-action.md#signed-ledgers)) |
+
+okproof doesn't run your tests. It reads their results: **Playwright Test** directly, and **any runner that writes JUnit
+XML or CTRF** (Jest, Vitest, pytest, JUnit, Cypress, Go and more). It has no runtime dependencies.
 
 ## Quick start (30 seconds)
 
@@ -107,6 +134,25 @@ okproof is an auditor that tries to **disprove** "done", not to confirm it.
 4. **Graded evidence, not pass/fail.** Evidence levels: E0 claimed, E1 tagged test passed, E2 real relevant assertion, E3 survived adversarial attack, E4 verified in CI from the base branch (all shipped; see Evidence levels). An optional Sigstore attestation of the ledgers is separate: see [Signed ledgers](docs/github-action.md#signed-ledgers).
 5. **Neutral across vendors.** It audits runs from any agent or runner through open JUnit and CTRF formats.
 
+```mermaid
+flowchart LR
+  E0["E0<br/>claimed"] --> E1["E1<br/>tagged test passed"] --> E2["E2<br/>real, relevant assertion"] --> E3["E3<br/>survived an attack<br/>(diff · revert · verifier)"] --> E4["E4<br/>verified in CI<br/>against the base branch"]
+  style E2 stroke-width:3px
+```
+
+E2 is the default requirement; a proof line can ask for more (`{E3}`). See [evidence levels](docs/evidence-levels.md).
+
+### Where okproof fits
+
+| Kind of tool | What it gives you | What okproof adds |
+| --- | --- | --- |
+| Test runner and CI | Tests pass or fail | Which acceptance criterion each passing test proves, and which ones nothing proves |
+| AI code review | A model's opinion on whether the change does what the issue asked | A verdict from test evidence, with no model in it, that blocks the merge |
+| Spec-driven agent workflows | Requirements written before the code | A check at merge that those requirements were met (`okproof sync --from ears\|speckit\|openspec`) |
+| Test management and traceability | A requirement-to-test matrix someone fills in | The same matrix built from CI's own run (`okproof export --format csv\|xray`), which an agent cannot edit to pass |
+| Mutation testing | How strong the tests are | Per-criterion revert and mutation checks (`okproof revert-check --mutate`) |
+| Build provenance | Which workflow built the artifact | A signed statement of which criteria the build met ([policy examples](docs/attestation-policy.md)) |
+
 ## Works with
 
 Write JUnit XML (or CTRF JSON), then `npx okproof ingest <file>`.
@@ -130,11 +176,11 @@ npm i -D okproof
 npx okproof check
 ```
 
-okproof has no runtime dependencies. The core (proof files, ledger, gate,
-ingest, MCP server, Playwright reporter) runs on Node 20 or later. The browser
-driver and the verifier use Node's built-in WebSocket and need Node 22 or later;
-on Node 20 they stop with a message that says so (`engines` can only say `>=20`).
-The repository's CI runs the browser and verifier tests on Node 22 only.
+| Part | Needs |
+| --- | --- |
+| Core: proof files, ledger, gate, ingest, MCP server, Playwright reporter | Node 20 or later |
+| Browser driver and verifier (built-in WebSocket) | Node 22 or later; on Node 20 they stop with a message that says so |
+| Runtime dependencies | None |
 
 ## See it in action
 
@@ -183,6 +229,13 @@ The README is the short version. The reference pages:
 | The GitHub Action, pinning, signed ledgers, fork pull requests | [docs/github-action.md](docs/github-action.md) |
 | Browser driver and verifier | [docs/verifier.md](docs/verifier.md) |
 | What the gate trusts, and its known limits | [docs/trust.md](docs/trust.md), [docs/known-limits.md](docs/known-limits.md) |
+| Attacks the gate blocks, each with its test | [docs/attacks-blocked.md](docs/attacks-blocked.md) |
+| Proof file and failing test stubs from an issue, `okproof draft` | [docs/draft.md](docs/draft.md) |
+| Changed code that no test ran, `okproof coverage-diff` | [docs/coverage-diff.md](docs/coverage-diff.md) |
+| Traceability CSV, Xray import and proof rate, `okproof export` | [docs/export.md](docs/export.md) |
+| Enforcing signed ledgers with OPA or Kyverno | [docs/attestation-policy.md](docs/attestation-policy.md) |
+| Stop until proven, on any coding agent | [docs/agent-platforms.md](docs/agent-platforms.md) |
+| Every documentation page, grouped by task | [docs/README.md](docs/README.md) |
 | Split-trust workflow template for untrusted pull requests | [docs/split-trust.md](docs/split-trust.md) |
 | Writing criteria that can be proven | [docs/criterion-quality.md](docs/criterion-quality.md) |
 | What assertion counts mean per runner (compatibility matrix) | [docs/assertion-proof.md](docs/assertion-proof.md) |
@@ -191,7 +244,6 @@ The README is the short version. The reference pages:
 | Draft specification of the acceptance proof record | [docs/spec/acceptance-proof-record.md](docs/spec/acceptance-proof-record.md) |
 | Every environment variable | [docs/environment.md](docs/environment.md) |
 | Recipes (Playwright, CTRF, JUnit producers) | [docs/recipes/](docs/recipes/README.md) |
-| All open points and their status | [docs/open-points-status.md](docs/open-points-status.md) |
 
 ## Use with coding agents
 
@@ -207,7 +259,7 @@ Tools (all take an optional `dir`, default `.okproof`, which must stay inside th
 working directory):
 
 - `okproof_criteria` lists criteria and the `[okproof:<issue>.<n>]` tag for each test title.
-- `okproof_status` says "Done" or "Not done" and lists the unmet criteria. Call it before saying a task is finished.
+- `okproof_status` says "Done" or "Not done" and lists the unmet criteria. Call it before saying a task is finished. With `json: true` it returns a `todo` list, one item per unmet criterion with the action to take.
 - `okproof_ingest_junit` builds ledgers from a JUnit XML report.
 - `okproof_lint` finds tagged tests with no assertion or only trivial ones, tests that never mention their criterion ("possibly unrelated"; `okproof_lint` itself only warns, `strictRelevance` makes it fail), dangling tags and untested criteria. `okproof_status` reports criteria whose tests passed without asserting as unproven and names the tests.
 - `okproof_add_criterion` appends a criterion. Through this server agents can add criteria but not remove or edit them; that limit covers the MCP tools only, not direct file edits (see CODEOWNERS below).
@@ -215,12 +267,32 @@ working directory):
 - `okproof_explain` (read-only) takes a criterion id such as `142.3` and optional `results` file(s), and returns what `okproof explain` prints: which tests claim it, what each did and why it is in its state.
 - `okproof_verify_findings` checks review findings against the code with no model: confirmed, fixed, false-positive-suspect, outside-scope or unverified.
 
+Read-only tools are marked `readOnlyHint`, so a client can let the agent call them without asking.
+
+```mermaid
+sequenceDiagram
+  participant A as Coding agent
+  participant O as okproof (MCP)
+  participant C as CI gate
+  A->>O: okproof_criteria
+  O-->>A: criteria and the tag for each
+  loop until done is true
+    A->>A: write code and tagged tests, run them
+    A->>O: okproof_status { json: true }
+    O-->>A: todo: unmet criteria and what to do
+  end
+  A->>C: open the pull request
+  C-->>A: gate re-checks from CI's own run (required check)
+```
+
 `skills/okproof/SKILL.md` is a Claude Code skill that tells agents to follow this
 loop. `okproof init --agents` copies it to `.claude/skills/okproof/SKILL.md`.
+For Copilot coding agent, Cursor, Codex, Devin and other platforms, see
+[Stop until proven, on any coding agent](docs/agent-platforms.md).
 
 A skill is a request, not a rule. To enforce the loop in Claude Code, run `okproof init --hooks`: it writes a
 `Stop` hook that blocks the agent from finishing while `okproof gate` fails (it never blocks twice in a row) and a
-`PreToolUse` hook that blocks `Edit`, `Write` and `MultiEdit` on files under `.okproof/` (set
+`PreToolUse` hook that blocks `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on files under `.okproof/` (set
 `OKPROOF_ALLOW_PROOF_EDIT=1` to allow it). It merges into an existing `.claude/settings.json` only with `--yes`,
 keeps your own hooks, and does nothing on a second run. The hooks do not cover shell commands that edit files, so
 they are not a security boundary; [docs/agent-hooks.md](docs/agent-hooks.md) has the limits and how to remove them.
@@ -275,13 +347,11 @@ project maintainable. Bug fixes are welcome; open an issue to agree the design b
 ([`stale.yml`](.github/workflows/stale.yml)); anyone can reopen it by adding the details. Support routes are in
 [SUPPORT.md](SUPPORT.md) and security reports go through [SECURITY.md](SECURITY.md).
 
-**Who decides.** The maintainer and project lead is Rudra Kumar Pandey
-([@hexrkp](https://github.com/hexrkp)). Small changes: a pull request with
-passing checks and maintainer approval. Larger changes (new commands, file
-formats, anything touching the principles in [WHY.md](WHY.md)): open an issue
-with a short proposal first and leave it open at least 5 days; the maintainer
-decides if there is no agreement and writes down why. Committers may be added
-later and are listed in [CODEOWNERS](.github/CODEOWNERS).
+**Who decides.** okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account. Small
+changes: a pull request with passing checks and a maintainer's approval. Larger changes (new commands, file formats,
+anything touching the principles in [WHY.md](WHY.md)): open an issue with a short proposal first and leave it open at
+least 5 days; the maintainers decide if there is no agreement and write down why. Code owners are listed in
+[CODEOWNERS](.github/CODEOWNERS).
 
 **Compatibility.** The proof file format and ledger JSON are public interfaces;
 breaking them needs a major version and a migration note. Until 1.0, minor
@@ -298,7 +368,6 @@ If okproof helps your research or writing, cite it with the metadata in [CITATIO
 
 ## License
 
-Apache-2.0 for this package. Copyright © 2026 Rudra Kumar Pandey and
-contributors. "okproof" is a trademark of its author; see
+Apache-2.0 for this package. Copyright © 2026 The okproof Authors. okproof™ is a trademark of the okproof project; see
 [TRADEMARK.md](TRADEMARK.md). Contributions are made under the
 [CLA](CLA.md) and signed off under the DCO (see [CONTRIBUTING.md](CONTRIBUTING.md)).

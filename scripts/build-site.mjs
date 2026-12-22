@@ -18,6 +18,8 @@ import { pathToFileURL } from 'node:url';
 export const BASE_URL = 'https://okproof.github.io/okproof/';
 export const REPO_URL = 'https://github.com/okproof/okproof';
 const RAW_URL = 'https://raw.githubusercontent.com/okproof/okproof/main/';
+/** The 1280x640 card link previews show (Slack, X, LinkedIn, search results). An absolute URL: crawlers do not resolve relative ones. */
+export const SOCIAL_IMAGE = `${RAW_URL}docs/assets/social-preview.png`;
 
 export function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -512,9 +514,12 @@ function layout({ title, description, canonical, body, active }) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(canonical)}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="${SOCIAL_IMAGE}">
+<meta property="og:image:alt" content="okproof: every acceptance criterion proven by a passing test">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${SOCIAL_IMAGE}">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -524,7 +529,7 @@ function layout({ title, description, canonical, body, active }) {
 <main id="main" class="wrap doc">
 ${body}
 </main>
-<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. <a href="${REPO_URL}" rel="noopener">Source</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm</a></div></footer>
+<footer class="site-footer"><div class="wrap">okproof is open source under Apache-2.0. okproof&trade; is a trademark of the okproof project. <a href="${REPO_URL}" rel="noopener">Source</a> · <a href="https://www.npmjs.com/package/okproof" rel="noopener">npm</a></div></footer>
 </body>
 </html>
 `;

@@ -191,3 +191,9 @@ test('compareToIssueBody with the sync scanner agrees with okproof sync on fence
   const same = compareToIssueBody(proof, body, (b) => issueCriteria(b).map((t) => splitStableId(t).text));
   assert.deepEqual(same, { onlyInIssue: [], onlyInProof: [] });
 });
+
+test('parseProof: a leading byte-order mark is ignored', () => {
+  const p = parseProof('﻿## #1 Pay\r\n- [ ] card payment works\r\n');
+  assert.equal(p.issue, '1');
+  assert.equal(p.criteria.length, 1);
+});

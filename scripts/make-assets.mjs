@@ -38,53 +38,77 @@ const HEADLINE = '3 met · 1 failed · 1 untested';
 
 // ---- demo.svg ---------------------------------------------------------------
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const BAR = '='.repeat(64);
-// [text, class, seconds-at-which-the-line-appears]
-const lines = [
-  ['$ npm run demo', 'cmd', 0.3],
-  ['1. Running the browser tests (node:test, junit reporter, okproof driver)...', 'dim', 1.6],
-  ['2. Verifier on criterion 101.4 (scripted, no model API), then replay in a fresh browser...', 'dim', 2.8],
-  ['   verdict: refuted; 1 finding(s) confirmed by replay', 'dim', 3.8],
-  ['3. okproof ingest, then okproof gate...', 'dim', 4.6],
-  ['', 'dim', 5.0],
-  [BAR, 'dim', 5.2],
-  ['  Agent says: Done (5/5)', 'claim', 5.4],
-  [`  okproof: ${HEADLINE} — NOT PROVEN`, 'head', 6.6],
-  [BAR, 'dim', 6.8],
-  ...CRITERIA.map(([v, id, t], i) => [`  ${v.padEnd(9)} ${id}  ${t}`, v, 7.2 + i * 0.5]),
-  [BAR, 'dim', 9.9],
-  ['Gate: exit 1 (merge blocked)', 'bad', 10.4],
+// [kind, payload, seconds-at-which-the-row-appears]. Rows fade in one by one, then the loop restarts.
+const TOTAL = 14;
+const W = 960;
+const PAD = 32;
+const MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace';
+const SANS = '"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif';
+const COLOR = { met: '#3fb950', FAILED: '#f85149', untested: '#d29922' };
+const LABEL = { met: 'MET', FAILED: 'FAILED', untested: 'UNTESTED' };
+const GLYPH = { met: '✓', FAILED: '✗', untested: '○' };
+const steps = [
+  ['Running the browser tests', 'node:test · JUnit reporter · okproof driver'],
+  ['Verifier on 101.4', 'scripted, no model API · refuted, 1 finding confirmed by replay'],
+  ['okproof ingest → okproof gate', 'ledger rebuilt from this run'],
 ];
-const TOTAL = 15; // seconds per loop
-const LH = 22;
-const W = 900;
-const H = 56 + lines.length * LH + 20;
-const pct = (s) => ((s / TOTAL) * 100).toFixed(2);
+const met = CRITERIA.filter(([v]) => v === 'met').length;
+let y = 72;
+let i = 0;
 let css = '';
 let body = '';
-lines.forEach(([text, cls, at], i) => {
-  const a = pct(at);
-  const b = pct(at + 0.15);
-  css += `@keyframes k${i}{0%,${a}%{opacity:0}${b}%,94%{opacity:1}100%{opacity:0}}.l${i}{animation:k${i} ${TOTAL}s linear infinite}`;
-  body += `<text class="t ${cls} l${i}" x="24" y="${56 + i * LH}" xml:space="preserve">${esc(text)}</text>`;
+const row = (at, svg) => {
+  const a = ((at / TOTAL) * 100).toFixed(2);
+  const b = (((at + 0.25) / TOTAL) * 100).toFixed(2);
+  css += '@keyframes k' + i + '{0%,' + a + '%{opacity:0}' + b + '%,92%{opacity:1}100%{opacity:0}}.r' + i + '{animation:k' + i + ' ' + TOTAL + 's ease-out infinite}';
+  body += '<g class="r' + i + '">' + svg + '</g>';
+  i++;
+};
+row(0.3, '<text x="' + PAD + '" y="' + y + '" class="m cmd"><tspan class="prompt">❯</tspan> npm run demo</text>');
+y += 34;
+steps.forEach(([title, detail], n) => {
+  row(1.2 + n * 1.1, '<text x="' + PAD + '" y="' + y + '" class="m dim"><tspan class="ok">✓</tspan> ' + esc(title) + '  <tspan class="faint">' + esc(detail) + '</tspan></text>');
+  y += 26;
 });
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d">
-<title id="t">okproof demo</title>
-<desc id="d">A terminal running npm run demo. The agent says it is done, 5 of 5. okproof reports 3 met, 1 failed, 1 untested: not proven.</desc>
-<style>
-.t{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;white-space:pre}
-.cmd{fill:#e6edf3;font-weight:700}.dim{fill:#8b949e}.claim{fill:#d29922}.head{fill:#f0f6fc;font-weight:700}
-.met{fill:#3fb950}.FAILED{fill:#f85149;font-weight:700}.untested{fill:#d29922}.bad{fill:#f85149;font-weight:700}
-${css}
-@media (prefers-reduced-motion:reduce){.t{animation:none!important;opacity:1!important}}
-</style>
-<rect width="${W}" height="${H}" rx="10" fill="#0d1117"/>
-<rect width="${W}" height="34" rx="10" fill="#161b22"/><rect y="24" width="${W}" height="10" fill="#161b22"/>
-<circle cx="22" cy="17" r="6" fill="#ff5f56"/><circle cx="42" cy="17" r="6" fill="#ffbd2e"/><circle cx="62" cy="17" r="6" fill="#27c93f"/>
-<text x="${W / 2}" y="22" text-anchor="middle" class="t dim" style="font-size:12px">okproof demo (real output, no model API)</text>
-${body}
-</svg>
-`;
+y += 18;
+row(4.8, '<rect x="' + PAD + '" y="' + (y - 18) + '" width="' + (W - 2 * PAD) + '" height="40" rx="8" fill="#2d2205" stroke="#d29922" stroke-opacity=".5"/>' +
+  '<text x="' + (PAD + 16) + '" y="' + (y + 7) + '" class="s claim">Agent says: <tspan font-weight="700">“Done. All 5 criteria implemented.”</tspan></text>');
+y += 52;
+CRITERIA.forEach(([v, id, text], n) => {
+  const c = COLOR[v];
+  row(5.8 + n * 0.45,
+    '<rect x="' + PAD + '" y="' + (y - 15) + '" width="96" height="22" rx="11" fill="' + c + '" fill-opacity=".15" stroke="' + c + '" stroke-opacity=".6"/>' +
+    '<text x="' + (PAD + 48) + '" y="' + (y + 1) + '" text-anchor="middle" class="m badge" fill="' + c + '">' + GLYPH[v] + ' ' + LABEL[v] + '</text>' +
+    '<text x="' + (PAD + 112) + '" y="' + (y + 1) + '" class="m id">' + id + '</text>' +
+    '<text x="' + (PAD + 172) + '" y="' + (y + 1) + '" class="s text">' + esc(text) + '</text>');
+  y += 32;
+});
+y += 10;
+const barW = W - 2 * PAD;
+row(8.4, '<text x="' + PAD + '" y="' + y + '" class="s dim">Criteria proven</text><text x="' + (W - PAD) + '" y="' + y + '" text-anchor="end" class="m head">' + met + ' / ' + CRITERIA.length + '</text>' +
+  '<rect x="' + PAD + '" y="' + (y + 10) + '" width="' + barW + '" height="10" rx="5" fill="#21262d"/>' +
+  CRITERIA.map(([v], n) => '<rect x="' + (PAD + (n * barW) / CRITERIA.length + 1) + '" y="' + (y + 10) + '" width="' + (barW / CRITERIA.length - 2) + '" height="10" rx="5" fill="' + COLOR[v] + '"/>').join(''));
+y += 52;
+row(9.4, '<rect x="' + PAD + '" y="' + (y - 22) + '" width="' + barW + '" height="44" rx="8" fill="#3d1214" stroke="#f85149" stroke-opacity=".6"/>' +
+  '<text x="' + (PAD + 16) + '" y="' + (y + 6) + '" class="s bad">✗ NOT PROVEN · ' + HEADLINE + '</text>' +
+  '<text x="' + (W - PAD - 16) + '" y="' + (y + 6) + '" text-anchor="end" class="m faint">gate exit 1 · merge blocked</text>');
+y += 40;
+const H = y;
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-labelledby="t d">\n' +
+'<title id="t">okproof demo</title>\n' +
+'<desc id="d">A terminal running npm run demo. The agent says it is done, 5 of 5. okproof reports ' + HEADLINE + ': not proven, and the gate blocks the merge.</desc>\n' +
+'<style>\n' +
+'.m{font-family:' + MONO + ';font-size:14px}.s{font-family:' + SANS + ';font-size:15px}\n' +
+'.cmd{fill:#e6edf3;font-weight:600}.prompt{fill:#3fb950}.dim{fill:#8b949e}.faint{fill:#6e7681}.ok{fill:#3fb950}\n' +
+'.claim{fill:#e3b341}.head{fill:#f0f6fc;font-weight:700}.badge{font-size:11.5px;font-weight:700;letter-spacing:.5px}\n' +
+'.id{fill:#8b949e}.text{fill:#e6edf3}.bad{fill:#ff7b72;font-weight:700}\n' +
+css + '\n@media (prefers-reduced-motion:reduce){g{animation:none!important;opacity:1!important}}\n' +
+'</style>\n' +
+'<rect width="' + W + '" height="' + H + '" rx="12" fill="#0d1117" stroke="#30363d"/>\n' +
+'<path d="M0 12a12 12 0 0 1 12-12h' + (W - 24) + 'a12 12 0 0 1 12 12v24H0z" fill="#161b22"/>\n' +
+'<circle cx="24" cy="18" r="6" fill="#ff5f56"/><circle cx="44" cy="18" r="6" fill="#ffbd2e"/><circle cx="64" cy="18" r="6" fill="#27c93f"/>\n' +
+'<text x="' + W / 2 + '" y="23" text-anchor="middle" class="s faint" style="font-size:12px">okproof · real demo output, no model API</text>\n' +
+body + '\n</svg>\n';
 writeFileSync(join(outDir, 'demo.svg'), svg);
 console.log('wrote docs/assets/demo.svg', `${(svg.length / 1024).toFixed(1)} KB`);
 

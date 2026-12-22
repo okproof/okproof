@@ -164,13 +164,13 @@ function outcomeOf(t: Open): TestOutcome {
   const counted = attrs.assertions !== undefined && /^\d{1,9}$/.test(attrs.assertions.trim()) ? Number(attrs.assertions) : t.assertions;
   return {
     title: withMarkerTags(oneLine(attrs.name ?? ''), t.claims ?? []),
-    ...(attrs.file ? { file: attrs.file } : {}),
+    ...(attrs.file ? { file: oneLine(attrs.file) } : {}),
     status,
-    evidence: `${status}${seconds !== undefined && !Number.isNaN(seconds) ? ` in ${seconds.toFixed(1)}s` : ''}${where}`,
+    evidence: oneLine(`${status}${seconds !== undefined && !Number.isNaN(seconds) ? ` in ${seconds.toFixed(1)}s` : ''}${where}`),
     ...(counted !== undefined ? { assertions: counted } : {}),
-    ...(attrs.classname ? { classname: attrs.classname } : {}),
-    ...(attrs.file || t.suiteFile ? { file: attrs.file || t.suiteFile } : {}),
-    ...(t.suite ? { suite: t.suite } : {}),
+    ...(attrs.classname ? { classname: oneLine(attrs.classname) } : {}),
+    ...(attrs.file || t.suiteFile ? { file: oneLine(attrs.file || t.suiteFile || '') } : {}),
+    ...(t.suite ? { suite: oneLine(t.suite) } : {}),
   };
 }
 

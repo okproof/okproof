@@ -1,6 +1,6 @@
 # Roadmap
 
-Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built, item by item, is in [open-points-status.md](open-points-status.md).
+Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built is in the [changelog](../CHANGELOG.md).
 
 ## Now (0.x hardening)
 

@@ -4,16 +4,6 @@ okproof has one maintainer, so no change to the project has ever had an
 independent review (see [maintainers.md](maintainers.md)). That is a real weakness for a tool whose job is to
 distrust claims. If you can spare a few hours, an independent review is the most useful contribution you can make.
 
-## Invite message (copy, adapt, send)
-
-> Hi {{name}}. I maintain okproof, a small open source tool (Apache-2.0, no runtime dependencies) that checks
-> a pull request's "done" against the acceptance criteria in its issue. It is built to be hard for an AI agent
-> to game, and it is reviewed only by me, which is not good enough for that claim. Would you be willing to do an
-> independent review? Pick whichever fits you: a read of the gate and ledger logic, a try to fool the weak-test
-> lint, or a review of the next pull request. You would be listed as a reviewer (and, if you want, a code owner
-> for `.okproof/`, `.github/` and `action.yml`), and credited for anything you find. The checklist is in
-> docs/reviewers-wanted.md. https://github.com/okproof/okproof
-
 ## What a reviewer can do
 
 - **Review pull requests.** Approving or requesting changes on any open PR counts. Say in the review what you checked and what you did not.

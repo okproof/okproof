@@ -96,6 +96,12 @@ export function startMcpServer(input: Readable, output: Writable, options: McpSe
     }
   });
   return new Promise<void>((resolve) => {
+    // The client went away (EPIPE): nothing can be answered any more, so stop instead of running on unseen.
+    output.on('error', (e) => {
+      log(`output closed: ${errorMessage(e)}`);
+      input.destroy();
+      resolve();
+    });
     input.on('end', () => {
       if (!dropping && buf !== '') {
         const line = buf;

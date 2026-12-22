@@ -28,7 +28,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          # Node 24 bundles an npm with trusted publishing (11.5.1 or newer), so no npm is installed from the registry
+          # inside this job, which holds the publish identity.
+          node-version: 24
           registry-url: https://registry.npmjs.org
       # The header says "a v* tag on main"; this step makes it true no matter how the npm environment is configured.
       # Nothing below (tests, build, the publish token) runs for a release that fails it.
@@ -54,7 +56,7 @@ jobs:
       - run: npm test
       # Then this commit is written into src/release-info.ts and the package is rebuilt, so the
       # published package can print `uses: okproof/okproof@<this sha> # vX.Y.Z` from
-      # `okproof init --workflow`. Nothing runs the tests again on the stamped tree.
+      # `okproof init --workflow`. The tests run again on the stamped build below.
       - name: Stamp the release commit into the build
         env:
           RELEASE_SHA: ${{ github.sha }}
@@ -62,6 +64,9 @@ jobs:
           node scripts/stamp-release.mjs
           npm run build
           grep -q "$RELEASE_SHA" dist/src/release-info.js || { echo "::error::the build does not carry the release commit"; exit 1; }
+      # The bytes that ship are the stamped build, so the suite runs on it too (the build above is reused).
+      - name: Test the stamped build
+        run: node scripts/test.mjs
       # The tests ran on the unstamped tree. Pack the stamped build and run the packed CLI against a temp project
       # (the same smoke test CI runs, plus the stamped-commit checks), before anything is attested or published.
       - name: Smoke-test the stamped build
@@ -77,16 +82,16 @@ jobs:
         id: attest
         with:
           subject-path: okproof-*.tgz
-      # npm trusted publishing (OIDC) needs npm 11.5.1 or newer; the npm that ships with Node 22 is older.
-      - name: Use an npm that supports trusted publishing
+      # npm trusted publishing (OIDC) needs npm 11.5.1 or newer; fail clearly if the bundled npm is older.
+      - name: npm supports trusted publishing
         run: |
-          npm install --global npm@11.5.1
           npm --version
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)" || { echo "::error::npm $(npm --version) is older than 11.5.1, which trusted publishing needs"; exit 1; }
       # Publish the tarball that was attested above, not a second pack of the same tree, so the attested bytes are
       # exactly the published bytes. --ignore-scripts: the prepublishOnly test run must not execute on the stamped tree.
       # No npm token is used: npm exchanges this job's OIDC identity (id-token: write) for a short-lived publish
       # credential, which exists only if this repository and workflow are registered as a trusted publisher for the
-      # package on npmjs.com (docs/maintainer-actions.md). --provenance records the source commit and workflow.
+      # package on npmjs.com (RELEASING.md). --provenance records the source commit and workflow.
       - name: Publish the attested tarball
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -136,10 +141,11 @@ jobs:
           gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
 
   # Moves the major tag (v0) to the released commit so `uses: okproof/okproof@v0`
-  # follows the latest release. Runs only after a successful publish, and holds
-  # contents: write, as does release-assets (each job scopes its own).
+  # follows the latest release. Runs only after the publish and the release assets both succeeded, so adopters on v0
+  # never get a release whose signed assets are missing. To point v0 back at an earlier release, run the
+  # "Repoint major tag" workflow (RELEASING.md). Holds contents: write, as does release-assets (each job scopes its own).
   move-major-tag:
-    needs: publish
+    needs: [publish, release-assets]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -184,7 +190,7 @@ jobs:
       # SHA-256 of mcp-publisher_linux_amd64.tar.gz for that version (the release asset digest). Update both together.
       MCP_PUBLISHER_SHA256: ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

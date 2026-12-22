@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        node: [20, 22]
+        node: [20, 22, 24]
         include:
           - os: windows-latest
             node: 20
@@ -47,7 +47,7 @@ jobs:
         run: node scripts/changelog.mjs --check
       # A pull request must add a fragment (category none when nothing user-visible changed). Dependabot is exempt.
       - name: This pull request adds a changelog fragment
-        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' && matrix.node == 22
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' && matrix.node == 22
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |

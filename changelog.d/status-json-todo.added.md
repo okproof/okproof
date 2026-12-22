@@ -1,0 +1,1 @@
+- `okproof_status` takes `json: true` and answers with `{ done, met, total, todo, warnings }`: one todo item per unmet criterion with its verdict, the action to take and the tag, so an agent can work through the list and call again until `done` is true.

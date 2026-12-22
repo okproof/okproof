@@ -2,10 +2,7 @@
 
 ## Who maintains okproof
 
-okproof is maintained by Rudra Kumar Pandey:
-
-- [@hexrkp](https://github.com/hexrkp)
-- [@okproof](https://github.com/okproof), the owner of the repository.
+okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account, which owns the repository.
 
 **A review, approval or merge by a maintainer is not an independent second
 review**, and nothing here should be read as one. The project has no independent reviewer today. Independent reviewers are
@@ -23,7 +20,7 @@ wanted: see [reviewers-wanted.md](reviewers-wanted.md).
 | Review conversations must be resolved | Yes |
 | Force push and branch deletion | Blocked |
 | Linear history | Required |
-| `.okproof/`, `.github/`, `action.yml` owned in CODEOWNERS | Yes, by `@okproof` and `@hexrkp` ([CODEOWNERS](../.github/CODEOWNERS)) |
+| `.okproof/`, `.github/`, `action.yml` owned in CODEOWNERS | Yes, by the maintainers ([CODEOWNERS](../.github/CODEOWNERS)) |
 
 So every change needs passing checks and an approval before it merges. This
 is a record of review by a maintainer, not an independent review. The repository administrator can still

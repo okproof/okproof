@@ -13,6 +13,7 @@
 // recorded in the ledger next to the level the proof file requires, and a criterion is
 // met only when achieved >= required AND the existing rules hold.
 
+import { detectCi, githubActions } from './ci.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TestOutcome } from './ledger.js';
@@ -117,12 +118,8 @@ export interface ProducedStamp {
 
 /** The `produced` object every okproof job that writes verify-/diff-/revert-/mutate-<n>.json puts in the file. */
 export function producedStamp(env: NodeJS.ProcessEnv = process.env): ProducedStamp {
-  return {
-    runId: env.GITHUB_RUN_ID ?? '',
-    runAttempt: env.GITHUB_RUN_ATTEMPT ?? '',
-    repository: env.GITHUB_REPOSITORY ?? '',
-    sha: env.GITHUB_SHA ?? '',
-  };
+  const { runId, runAttempt, repository, sha } = githubActions.run(env);
+  return { runId, runAttempt, repository, sha };
 }
 
 export interface AdversarialOptions {
@@ -138,8 +135,8 @@ export interface AdversarialOptions {
 export function currentCi(options: AdversarialOptions): { runId: string; runAttempt: string } | undefined {
   if (options.ci === false) return undefined;
   if (options.ci) return options.ci;
-  if (process.env.GITHUB_ACTIONS !== 'true') return undefined;
-  return { runId: process.env.GITHUB_RUN_ID ?? '', runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? '' };
+  const run = detectCi();
+  return run ? { runId: run.runId, runAttempt: run.runAttempt } : undefined;
 }
 
 /** Why a file supplies no evidence, or undefined when it is bound to this proof file (and, in CI, to this job). */

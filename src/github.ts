@@ -5,6 +5,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import type { Ledger } from './ledger.js';
 import { COMMENT_MARKER, REPO_PATTERN, renderReport, runUrl, truncateAtRow } from './comment.js';
 import type { GateResult } from './gate.js';
+import { resilientFetch } from './http.js';
 
 export { COMMENT_MARKER };
 
@@ -94,13 +95,14 @@ const MAX_PAGES = 10;
 export async function publishToGitHub(
   ledgers: Ledger[],
   env: GitHubEnv = process.env as GitHubEnv,
-  fetchImpl: typeof fetch = fetch,
+  rawFetch: typeof fetch = fetch,
   gate?: Pick<GateResult, 'ok' | 'problems'>,
   opts: { body?: string; comment?: boolean; /** Appended to the PR comment only (not the job summary), within the size limit. */ commentExtra?: string } = {},
 ): Promise<PublishResult> {
   if (env.GITHUB_ACTIONS !== 'true') {
     return { summary: false, comment: 'skipped', reason: 'not running in GitHub Actions' };
   }
+  const fetchImpl = resilientFetch(rawFetch, env as NodeJS.ProcessEnv);
   const body = capBody(opts.body ?? renderComment(ledgers, gate, { runUrl: runUrl(env) }));
 
   let summary = false;

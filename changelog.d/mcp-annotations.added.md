@@ -1,0 +1,1 @@
+- `okproof mcp` now sends MCP tool annotations: the five tools that only read are marked `readOnlyHint`, and `okproof_ingest_junit`, `okproof_add_criterion` and `okproof_verify_findings` are marked as writing, so an agent client can approve reads without asking.

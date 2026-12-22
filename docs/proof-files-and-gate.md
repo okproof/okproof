@@ -86,6 +86,15 @@ ledgers in memory and ignores committed ones (the Action does this when its
 [docs/trust.md](trust.md). What one source-only security pass found, fixed and left alone is in
 [docs/security-audit-2026-12.md](security-audit-2026-12.md).
 
+### Large repositories: `--changed-only`
+
+`npx okproof gate --base origin/main --changed-only --results junit.xml` judges only the issues the change touches:
+proof files that changed, issues claimed by tags in the changed test files, and the `--require-issues` /
+`OKPROOF_REQUIRE_ISSUES` list. The criteria and tamper checks still cover the whole folder. A change that touches none of
+these is judged in full, so the flag can never turn a required check into a pass. A source-only change that breaks an
+existing criterion's test is caught only by a full gate, so run one on the default branch too (on push, or nightly).
+pytest markers in changed test files are not read for this; the linked issues still are.
+
 ### Protect `.okproof/` with CODEOWNERS
 
 Nothing in okproof stops an agent (or anyone with write access) from editing a

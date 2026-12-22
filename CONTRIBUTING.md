@@ -15,9 +15,9 @@ feature. This page is everything you need, from first fork to merged PR.
 
 - For anything bigger than a typo, open an issue first. Larger changes (new
   commands, file formats, anything touching the principles in [WHY.md](WHY.md))
-  need a short written proposal, open for at least 5 days. The maintainer
-  ([@hexrkp](https://github.com/hexrkp)) decides when there is no agreement and
-  writes down why. The [Project section of the README](README.md#project) covers
+  need a short written proposal, open for at least 5 days. The maintainers
+  decide when there is no agreement and
+  write down why. The [Project section of the README](README.md#project) covers
   roles, compatibility and releases.
 - Good first contributions: a tagging recipe for a runner you use, a real-world
   JUnit or CTRF fixture (in `test/fixtures`), a clearer error message, or a docs
@@ -160,8 +160,7 @@ something related to the criterion.
 
 ## Maintainers
 
-okproof is maintained by Rudra Kumar Pandey
-([@hexrkp](https://github.com/hexrkp), [@okproof](https://github.com/okproof)).
+okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account.
 The project has had no independent review yet. Independent reviews from other
 people are welcome and are what the project is looking for.
 

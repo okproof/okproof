@@ -8,13 +8,14 @@ import { errorMessage } from './errors.js';
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, rmdir, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { realpathSync } from 'node:fs';
+import { realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { parseJUnit } from './junit.js';
 import type { TestOutcome } from './ledger.js';
 import { scrubEnv } from './scrub-env.js';
-import { assertSafeRef, gitText } from './git-util.js';
+import { assertSafeRef, gitText, gitTimeoutMs, gitTry } from './git-util.js';
+import { onInterrupt } from './shutdown.js';
 
 /** Runs git with an argument array (never a shell). Throws with git's own message on failure. */
 export const git = gitText;
@@ -44,7 +45,7 @@ export function resolveRevisions(root: string, ref: string | undefined): Revisio
   let refSha = '';
   for (const c of candidates) {
     assertSafeRef(c, '--base');
-    const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${c}^{commit}`], { cwd: root, encoding: 'utf8' });
+    const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${c}^{commit}`], { cwd: root, encoding: 'utf8', timeout: gitTimeoutMs() });
     const out = r.stdout.trim();
     if (r.status === 0 && isSha(out)) {
       baseRef = c;
@@ -56,7 +57,7 @@ export function resolveRevisions(root: string, ref: string | undefined): Revisio
     throw new Error(`Cannot resolve base ref ${ref === undefined ? '"origin/main" (or "main")' : `"${ref}"`}. Pass --base <ref>; in CI check out with fetch-depth: 0 so the base branch is available.`);
   }
   const headSha = git(['rev-parse', 'HEAD'], root).trim();
-  const mb = spawnSync('git', ['merge-base', refSha, headSha], { cwd: root, encoding: 'utf8' });
+  const mb = spawnSync('git', ['merge-base', refSha, headSha], { cwd: root, encoding: 'utf8', timeout: gitTimeoutMs() });
   const baseSha = mb.stdout.trim();
   if (mb.status !== 0 || !isSha(baseSha)) {
     throw new Error(`No merge base between ${baseRef} and HEAD. In CI check out with fetch-depth: 0 (a shallow clone cannot find it).`);
@@ -158,6 +159,13 @@ async function dropLink(path: string): Promise<void> {
 export async function withWorktree<T>(root: string, sha: string, fn: (tree: string) => Promise<T>): Promise<T> {
   const tmp = await mkdtemp(join(tmpdir(), 'okproof-wt-'));
   const tree = join(tmp, 'tree');
+  // An interrupted earlier run may have left a registration behind; it would make the add below fail.
+  gitTry(root, ['worktree', 'prune']);
+  const release = onInterrupt(() => {
+    gitTry(root, ['worktree', 'remove', '--force', tree]);
+    rmSync(tmp, { recursive: true, force: true });
+    gitTry(root, ['worktree', 'prune']);
+  });
   try {
     git(['worktree', 'add', '--detach', tree, sha], root);
     const modules = join(root, 'node_modules');
@@ -172,6 +180,7 @@ export async function withWorktree<T>(root: string, sha: string, fn: (tree: stri
     }
     return await fn(tree);
   } finally {
+    release();
     // Unlink first so nothing below can follow the link into the real node_modules.
     await dropLink(join(tree, 'node_modules')).catch(() => undefined);
     try {
@@ -288,9 +297,11 @@ export function runShell(command: string, cwd: string, side: string, timeoutMs: 
     child.stderr?.on('data', keep);
     let timedOut = false;
     let done = false;
+    const release = onInterrupt(() => killTree(child.pid, () => child.kill('SIGKILL')));
     const finish = (code: number | null): void => {
       if (done) return;
       done = true;
+      release();
       clearTimeout(timer);
       resolveRun({ exitCode: code, timedOut, outputTail: tail });
     };
@@ -301,6 +312,7 @@ export function runShell(command: string, cwd: string, side: string, timeoutMs: 
     }, timeoutMs);
     child.on('error', (e) => {
       clearTimeout(timer);
+      release();
       if (!done) {
         done = true;
         reject(e);

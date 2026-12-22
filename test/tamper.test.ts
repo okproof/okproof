@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertionCount, codeMask, declaredTitle, exitShortcut, isSnapshotPath, onlyMarker, parseDiff, skipMarker, tamperFindings } from '../src/tamper.js';
+import { assertionCount, codeMask, declaredTitle, exitShortcut, isSnapshotPath, onlyMarker, parseDiff, skipMarker, tamperFindings, unquoteGitPath } from '../src/tamper.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
@@ -286,4 +286,33 @@ test('more test files than the cap is an error, not a silent pass', () => {
   const { findings } = tamperFindings(diffs);
   assert.ok(findings.some((f) => f.kind === 'too-many-files' && f.severity === 'error'));
   assert.equal(tamperFindings(diffs.slice(0, 500)).findings.some((f) => f.kind === 'too-many-files'), false);
+});
+
+// ------------------------------------------------------------------ diffs that hide their content
+
+test('parseDiff: a "Binary files ... differ" test file is kept and flagged, not dropped', () => {
+  const diffs = parseDiff('diff --git a/tests/pay.test.js b/tests/pay.test.js\nindex 1..2 100644\nBinary files a/tests/pay.test.js and b/tests/pay.test.js differ\n');
+  assert.equal(diffs.length, 1);
+  assert.equal(diffs[0]!.path, 'tests/pay.test.js');
+  assert.ok(tamperFindings(diffs).findings.some((f) => f.severity === 'error' && /binary/.test(f.text)));
+});
+
+test('parseDiff: C-quoted paths (", \\, octal UTF-8) are unquoted, so the file is still a test file', () => {
+  const diffs = parseDiff('diff --git "a/tests/a\\"b.test.js" "b/tests/a\\"b.test.js"\n--- "a/tests/a\\"b.test.js"\n+++ "b/tests/a\\"b.test.js"\n@@ -1,1 +1,1 @@\n-test(\'x\', () => {});\n+test.skip(\'x\', () => {});\n');
+  assert.equal(diffs[0]!.path, 'tests/a"b.test.js');
+  assert.ok(tamperFindings(diffs).findings.some((f) => f.kind === 'skip-added'));
+  assert.equal(unquoteGitPath('"b/\\303\\251.test.js"'), 'b/é.test.js');
+  assert.equal(unquoteGitPath('b/plain.test.js'), 'b/plain.test.js');
+});
+
+test('okproof tamper-check: a .gitattributes "-diff" line does not hide a skipped or deleted test', async () => {
+  const root = await repoWithPr(async (r) => {
+    await put(r, '.gitattributes', '*.js -diff\n');
+    await put(r, 'tests/pay.test.js', "test.skip('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\n");
+  });
+  const res = run(root, ['tamper-check', '--base', 'main', '--json']);
+  assert.equal(res.status, 1, res.stdout + res.stderr);
+  const j = JSON.parse(res.stdout);
+  assert.ok(j.findings.some((f: any) => f.kind === 'skip-added'), res.stdout);
+  assert.ok(j.findings.some((f: any) => f.kind === 'test-removed' && /refund works/.test(f.text)), res.stdout);
 });

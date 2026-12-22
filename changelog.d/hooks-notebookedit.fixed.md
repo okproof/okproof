@@ -1,0 +1,1 @@
+- `okproof init --hooks` now protects proof files from NotebookEdit too: the hook matcher is `Edit|Write|MultiEdit|NotebookEdit`. Re-running `okproof init --hooks --yes` widens the matcher an earlier version wrote.

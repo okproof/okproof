@@ -59,6 +59,13 @@ export interface ScriptedResponse {
 
 export type ScriptedStep = ScriptedResponse | ((req: ModelRequest) => ScriptedResponse);
 
+/** Seconds one model request may take: OKPROOF_MODEL_TIMEOUT (10 to 3600), else 300. */
+export function modelTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.OKPROOF_MODEL_TIMEOUT?.trim() ?? '';
+  const n = /^\d{1,4}$/.test(raw) ? Number(raw) : NaN;
+  return (n >= 10 && n <= 3600 ? n : 300) * 1000;
+}
+
 /** Returns queued responses in order. For tests: never touches a network. */
 export class ScriptedModel implements ModelClient {
   readonly requests: ModelRequest[] = [];
@@ -145,7 +152,8 @@ export class AnthropicModel implements ModelClient {
     }
     const Anthropic = mod.default ?? mod.Anthropic;
     // authToken: null stops the SDK from picking up ANTHROPIC_AUTH_TOKEN from the environment.
-    this.client = new Anthropic({ apiKey: this.apiKey, authToken: null }) as AnthropicLike;
+    // The SDK waits up to ten minutes for one response by default; a stalled call should not hold a CI job that long.
+    this.client = new Anthropic({ apiKey: this.apiKey, authToken: null, timeout: modelTimeoutMs() }) as AnthropicLike;
     return this.client;
   }
 

@@ -1,10 +1,11 @@
 import { errorMessage } from '../errors.js';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { Cdp } from './cdp.js';
+import { onInterrupt } from '../shutdown.js';
 
 export interface LaunchOptions {
   executablePath?: string;
@@ -123,17 +124,26 @@ async function launchChromeOnce(opts: LaunchOptions = {}): Promise<LaunchedChrom
   child.once('error', () => { exited = true; });
 
   const cleanup = (): void => {
-    for (let i = 0; i < 5; i++) {
-      try { rmSync(profile, { recursive: true, force: true }); return; } catch { /* Windows may still hold locks */ }
-    }
+    // Chrome's child processes on Windows can hold the profile for a moment after the parent exits.
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* left in the temp folder */ }
   };
+  // On Windows child.kill() ends only the browser process, not its renderer and GPU children.
+  const killAll = (): void => {
+    if (process.platform === 'win32' && child.pid !== undefined) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else child.kill('SIGKILL');
+  };
+  const release = onInterrupt(() => {
+    if (!exited) killAll();
+    cleanup();
+  });
   const kill = (): Promise<void> => {
     killing ??= new Promise<void>((resolve) => {
+      release();
       const finish = (): void => { setTimeout(() => { cleanup(); resolve(); }, exited ? 0 : 200); };
       if (exited) { finish(); return; }
       child.once('exit', () => { exited = true; finish(); });
       child.kill();
-      setTimeout(() => { if (!exited) child.kill('SIGKILL'); }, 3000).unref();
+      setTimeout(() => { if (!exited) killAll(); }, 3000).unref();
     });
     return killing;
   };

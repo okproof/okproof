@@ -24,7 +24,7 @@ test('init --hooks creates the settings and both scripts', async () => {
   assert.equal(s.hooks.Stop.length, 1);
   assert.match(s.hooks.Stop[0].hooks[0].command, /okproof-stop\.mjs/);
   assert.equal(s.hooks.Stop[0].hooks[0].type, 'command');
-  assert.equal(s.hooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit');
+  assert.equal(s.hooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit|NotebookEdit');
   assert.match(s.hooks.PreToolUse[0].hooks[0].command, /okproof-protect\.mjs/);
   // The version is pinned into the script, and no placeholder is left behind.
   const stop = await read(cwd, HOOK_STOP_SCRIPT);
@@ -360,4 +360,18 @@ test('stop script shows criterion text as quoted data: a data note, no raw newli
   assert.equal(r.stderr.includes('\u0007'), false);
   assert.equal(r.stderr.includes('‮'), true, 'only C0 and C1 controls and line separators are stripped');
   assert.equal(r.stderr.includes('7.2'), false, 'met criteria are not listed');
+});
+
+test('init --hooks --yes widens the protect matcher an earlier version wrote, and changes nothing else', async () => {
+  const cwd = await tmp();
+  await runInit({ cwd, hooks: true });
+  const s = await readJson(cwd, HOOK_SETTINGS);
+  s.hooks.PreToolUse[0].matcher = 'Edit|Write|MultiEdit';
+  await writeFile(join(cwd, HOOK_SETTINGS), JSON.stringify(s, null, 2));
+  const r = await runInit({ cwd, hooks: true, yes: true });
+  assert.ok(r.lines.some((l) => l.includes('-> Edit|Write|MultiEdit|NotebookEdit')), r.lines.join('\n'));
+  const after = await readJson(cwd, HOOK_SETTINGS);
+  assert.equal(after.hooks.PreToolUse.length, 1);
+  assert.equal(after.hooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit|NotebookEdit');
+  assert.equal(after.hooks.Stop.length, 1);
 });

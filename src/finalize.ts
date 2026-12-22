@@ -95,7 +95,11 @@ export async function finalize(outcomes: TestOutcome[], options: FinalizeOptions
   if (options.github !== false && ledgers.length > 0) {
     const published = await publishToGitHub(ledgers, undefined, undefined, await evaluateGate(dir, { issue: options.issue, ledgers, minLevel: options.minLevel, checkNames: true, requireIssues: options.requireIssues }));
     if (published.comment !== 'skipped') lines.push(`okproof: pull request comment ${published.comment}`);
-    else if (published.reason !== 'not running in GitHub Actions') lines.push(`okproof: no PR comment (${published.reason})`);
+    else if (published.reason !== 'not running in GitHub Actions') {
+      // As a warning annotation, so a comment left over from an earlier commit is not mistaken for this run's result.
+      const reason = (published.reason ?? '').replace(/[\r\n]+/g, ' ');
+      lines.push(`${process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : ''}okproof: no PR comment (${reason})`);
+    }
   }
   return { ledgers, lines };
 }

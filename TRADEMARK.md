@@ -1,5 +1,8 @@
 # Trademark policy
 
+okproof™ and the okproof logo are trademarks of the okproof project, used in commerce since 24 November 2026, when
+okproof 0.1.0 was published to npm. They are not yet registered; ™ marks that the name is claimed.
+
 The code is open source under Apache-2.0: you may use, copy, modify and
 redistribute it. **The name "okproof" and its logo are not part of that
 license** (Apache-2.0, section 6). They identify the official project, so
@@ -38,4 +41,4 @@ workflow, with npm provenance. Check provenance with `npm audit signatures`.
 
 ## Questions or permission
 
-Open an issue, or contact [@hexrkp](https://github.com/hexrkp).
+Open an issue, or contact the maintainers ([@okproof](https://github.com/okproof)).

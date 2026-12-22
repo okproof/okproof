@@ -1,6 +1,6 @@
 # Acceptance Proof Record: specification (draft 0)
 
-Status: **draft, not stable.** This is the first written form of the record okproof produces today, so other tools can read and write it and so the format can be reviewed in the open before it is frozen. Nothing here is a promise until it is marked stable; changes before 1.0 are listed in the [changelog](../../CHANGELOG.md). Tracked as WP-15 in [open-points-status.md](../open-points-status.md).
+Status: **draft, not stable.** This is the first written form of the record okproof produces today, so other tools can read and write it and so the format can be reviewed in the open before it is frozen. Nothing here is a promise until it is marked stable; changes before 1.0 are listed in the [changelog](../../CHANGELOG.md).
 
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -71,7 +71,7 @@ Conformance fixtures (valid and invalid records) are not published yet. Until th
 ## 4. Not specified yet
 
 - Hosted storage and transport of records.
-- A manual-evidence record with a signed tester and an expiry (E14, WP-14 in the open-points list).
+- A manual-evidence record with a signed tester and an expiry.
 - Mapping to CTRF extensions and an OpenTelemetry attribute for the requirement id.
 - Signed identity of the verifier.
 

@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "Optional, advisory semantic auditor for okproof: asks a model you supply whether a test matches its criterion. Never changes a verdict.",
   "license": "Apache-2.0",
-  "author": "Rudra Kumar Pandey",
+  "author": "The okproof Authors",
   "type": "module",
   "main": "src/index.js",
   "types": "src/index.d.ts",

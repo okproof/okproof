@@ -27,11 +27,20 @@ export interface Protocol {
   rejectBusy(line: string): Promise<void>;
 }
 
+/** Seconds one tool call may take before it is answered with an error: OKPROOF_MCP_TOOL_TIMEOUT (1 to 86400), else 900. */
+export function toolTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.OKPROOF_MCP_TOOL_TIMEOUT?.trim() ?? '';
+  const n = /^\d{1,5}$/.test(raw) ? Number(raw) : NaN;
+  return (n >= 1 && n <= 86_400 ? n : 900) * 1000;
+}
+
 export function createProtocol(options: ProtocolOptions): Protocol {
   const tools = options.tools ?? defaultTools;
   const cwd = options.cwd ?? process.cwd();
   const version = options.version ?? '0.0.0';
   const log = options.log ?? (() => {});
+  /** The tool whose call timed out but has not ended yet. */
+  let stuck: { name: string } | undefined;
   const state = { adds: 0 };
 
   const send = async (msg: object) => {
@@ -54,7 +63,7 @@ export function createProtocol(options: ProtocolOptions): Protocol {
       case 'ping':
         return reply(id, {});
       case 'tools/list':
-        return reply(id, { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) });
+        return reply(id, { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, ...(t.annotations ? { annotations: t.annotations } : {}) })) });
       case 'tools/call': {
         if (!p || typeof p.name !== 'string') return fail(id, -32602, 'tools/call needs params.name (string).');
         const tool = tools.find((t) => t.name === p.name);
@@ -63,7 +72,29 @@ export function createProtocol(options: ProtocolOptions): Protocol {
         if (typeof args !== 'object' || args === null || Array.isArray(args)) {
           return fail(id, -32602, 'params.arguments must be an object.');
         }
-        return reply(id, await runTool(tool, args as Record<string, unknown>, { cwd, state, allowCommands: options.allowCommands === true }));
+        // A call that outlived its timeout may still be writing: never start another tool beside it.
+        if (stuck) return fail(id, -32002, `${stuck.name} timed out and is still running, so no other tool runs until it ends. Wait, or restart the okproof MCP server.`);
+        // Calls run one at a time, so a tool that never returns would leave every later call waiting; answer instead.
+        const limit = toolTimeoutMs();
+        let timer: NodeJS.Timeout | undefined;
+        const timedOut = new Promise<'timeout'>((resolve) => {
+          timer = setTimeout(() => resolve('timeout'), limit);
+        });
+        const running = runTool(tool, args as Record<string, unknown>, { cwd, state, allowCommands: options.allowCommands === true });
+        try {
+          const result = await Promise.race([running, timedOut]);
+          if (result === 'timeout') {
+            const entry = { name: tool.name };
+            stuck = entry;
+            void running.finally(() => {
+              if (stuck === entry) stuck = undefined;
+            });
+            return fail(id, -32001, `${tool.name} did not finish within ${limit / 1000}s (OKPROOF_MCP_TOOL_TIMEOUT).`);
+          }
+          return reply(id, result);
+        } finally {
+          clearTimeout(timer);
+        }
       }
       default:
         return fail(id, -32601, `Method not found: ${method}`);

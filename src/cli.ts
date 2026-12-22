@@ -21,6 +21,9 @@
 //                                 and committed ledgers are ignored
 // okproof lint   [--tests <path>] [--strict-relevance] [--max-claims N] [dir]  flag tagged tests that assert nothing or only trivially (exit 1); warn on tests unrelated to their criterion or claiming more than N criteria (default 3)
 // okproof init [--issue N --title T] [--runner r] [--agents] [--workflow [--split]] [--hooks] [--yes]
+// okproof draft --issue <n> --issue-body <file> [--runner r]   proof file and failing tagged test stubs from an issue
+// okproof coverage-diff --base <ref> --lcov <file> [--min pct]  changed source lines no test ran
+// okproof export --format csv|xray|stats <ledger.json|dir>...  traceability CSV, Xray import, proof rate per folder
 //                                 scaffold .okproof/, and optionally CI and agent files; never overwrites
 // okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir]
 //                                 differential proof: run the tests on the base and on HEAD; a test that passes on both proves nothing
@@ -45,15 +48,13 @@ import { renderSuggestions, suggestTests } from './suggest.js';
 import { parseTagScope, type TagScope } from './tag-scope.js';
 import { proofDirs, takeValues } from './args.js';
 import { parseIssueList } from './gate.js';
-import { AnthropicModel, MISSING_KEY_MESSAGE, type Effort } from './verify/model.js';
-import { parseConfirm, planVerify, DEFAULT_CONFIRM, replayOnly, verify, type Confirm } from './verify/run.js';
-import { setAllowExternalNavigationDefault, setReadOnlyDefault } from './verify/actions.js';
-import { baseUrlWarning, collectHeaders, parseBudgetTokens, parseMaxSteps, parseTimeoutSeconds, validateBaseUrl } from './verify/safety.js';
-import { DEFAULT_BUDGET_TOKENS } from './verify/agent.js';
-import { runProbesCli } from './verify/probe-cli.js';
-import { WAIT_UNTIL_VALUES, type WaitUntil } from './driver/index.js';
-import { prepareAuth, type AuthOptions } from './verify/auth.js';
-import { startMcpServer } from './mcp/server.js';
+// The verifier, the browser driver, the MCP server and the less used commands are loaded when their command runs,
+// so `gate`, `ingest` and the agent hooks do not pay for them on every call.
+import type { Effort } from './verify/model.js';
+import type { Confirm } from './verify/run.js';
+import type { collectHeaders as CollectHeaders } from './verify/safety.js';
+import type { WaitUntil } from './driver/index.js';
+import type { AuthOptions } from './verify/auth.js';
 import { runCriteriaDiff } from './criteria-diff-cli.js';
 import { runTamperCheck } from './tamper-cli.js';
 import { runReviewCommand } from './review-cli.js';
@@ -69,24 +70,35 @@ import { DEFAULT_MIN_LEVEL, parseLevel, type EvidenceLevel } from './evidence.js
 import { repoFromRemote, runDoctor } from './doctor.js';
 import { spawnSync } from 'node:child_process';
 import { runReportCommand } from './report.js';
-import { runPageCommand } from './proof-page.js';
-import { runHardenCommand } from './harden.js';
-import { runAttestationCommand } from './attestation.js';
 import { pushMissingCriteria } from './sync-push.js';
 import { runMigrateIds } from './stable-ids.js';
 import { EXTRA_FORMATS } from './formats.js';
 import { runTagHash } from './taghash.js';
-import { runVerifyFindingsCli } from './findings-cli.js';
 import { runBriefCheckCli } from './brief-cli.js';
 import { packageVersion } from './release-info.js';
 
-const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] | okproof report [--out file.html] <ledger.json|dir>... | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
+const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof coverage-diff --base <ref> --lcov <lcov.info> [--min <percent>] [--report-only] [--json] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--changed-only] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] | okproof report [--out file.html] <ledger.json|dir>... | okproof export --format csv|xray|stats [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>... | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
 /** The usage text, one command per line (the source string keeps commands apart with " | "). */
 const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
-if (argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
+
+/** The usage lines of one command (`okproof gate --help`, `okproof help gate`), or undefined for an unknown command. */
+function commandUsage(usage: string, command: string): string | undefined {
+  const lines = usage.split('\n').filter((l) => l.startsWith(`  okproof ${command} `) || l === `  okproof ${command}`);
+  if (lines.length === 0) return undefined;
+  const notes = usage.slice(usage.indexOf('\n\n') + 2).trim();
+  return `Usage:\n${lines.join('\n')}${notes ? `\n\n${notes}` : ''}`;
+}
+
+const helpFor = argv[0] === 'help' ? argv[1] : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
+if (argv[0] === '--help' || argv[0] === '-h' || (argv[0] === 'help' && helpFor === undefined)) {
   console.log(USAGE);
   process.exit(0);
+}
+if (helpFor !== undefined && !helpFor.startsWith('-')) {
+  const one = commandUsage(USAGE, helpFor);
+  console.log(one ?? `Unknown command "${helpFor}".\n\n${USAGE}`);
+  process.exit(one === undefined ? 2 : 0);
 }
 if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
@@ -182,13 +194,13 @@ function unknownFlag(f: Map<string, string | true>, known: readonly string[], co
 const VERIFY_FLAGS = ['dir', 'issue', 'url', 'max-steps', 'budget-tokens', 'timeout', 'allow-external-navigation', 'wait-until', 'confirm', 'allow-destructive', 'read-only', 'concurrency', 'replay-only', 'dry-run', 'no-probes', 'probes-only', 'model', 'effort', 'strict-detectors', 'check-links', 'no-variants', 'no-sequences', 'variants', 'json', 'header', 'header-b', 'storage-state', 'storage-state-b', 'login'] as const;
 
 /** --storage-state, --login and every --header 'Name: value'. Throws a message that never repeats a secret. */
-function authFlags(list: string[], str: (k: string) => string | undefined): AuthOptions {
+function authFlags(list: string[], str: (k: string) => string | undefined, collectHeaders: typeof CollectHeaders): AuthOptions {
   const headers = collectHeaders(list, '--header');
   return { storageState: str('storage-state'), login: str('login'), ...(Object.keys(headers).length > 0 ? { headers } : {}) };
 }
 
 /** --storage-state-b and every --header-b 'Name: value': the second actor's own identity for the two-actors check. Undefined when neither is given. */
-function authFlagsB(list: string[], str: (k: string) => string | undefined): AuthOptions | undefined {
+function authFlagsB(list: string[], str: (k: string) => string | undefined, collectHeaders: typeof CollectHeaders): AuthOptions | undefined {
   const headers = collectHeaders(list, '--header-b');
   const storageState = str('storage-state-b');
   if (storageState === undefined && Object.keys(headers).length === 0) return undefined;
@@ -196,6 +208,14 @@ function authFlagsB(list: string[], str: (k: string) => string | undefined): Aut
 }
 
 async function runVerify(): Promise<number> {
+  const { AnthropicModel, MISSING_KEY_MESSAGE } = await import('./verify/model.js');
+  const { parseConfirm, planVerify, DEFAULT_CONFIRM, replayOnly, verify } = await import('./verify/run.js');
+  const { setAllowExternalNavigationDefault, setReadOnlyDefault } = await import('./verify/actions.js');
+  const { baseUrlWarning, collectHeaders, parseBudgetTokens, parseMaxSteps, parseTimeoutSeconds, validateBaseUrl } = await import('./verify/safety.js');
+  const { DEFAULT_BUDGET_TOKENS } = await import('./verify/agent.js');
+  const { runProbesCli } = await import('./verify/probe-cli.js');
+  const { WAIT_UNTIL_VALUES } = await import('./driver/index.js');
+  const { prepareAuth } = await import('./verify/auth.js');
   const f = flags(args.slice(1));
   const str = (k: string): string | undefined => (typeof f.get(k) === 'string' ? (f.get(k) as string) : undefined);
   const badFlag = unknownFlag(f, VERIFY_FLAGS, 'verify');
@@ -206,8 +226,8 @@ async function runVerify(): Promise<number> {
   let auth: AuthOptions;
   let authB: AuthOptions | undefined;
   try {
-    auth = authFlags(args.slice(1), str);
-    authB = authFlagsB(args.slice(1), str);
+    auth = authFlags(args.slice(1), str, collectHeaders);
+    authB = authFlagsB(args.slice(1), str, collectHeaders);
     await prepareAuth(auth); // fail on a bad file or login script before anything else
     if (authB) await prepareAuth(authB);
   } catch (e) {
@@ -306,7 +326,7 @@ async function runVerify(): Promise<number> {
   if (probesOnly || f.get('no-probes') !== true) {
     return runProbesCli({ dir, issue, url, auth, waitUntil, mode: probesOnly ? 'only' : 'first', model: str('model'), effort: str('effort') as Effort | undefined, maxSteps, strictDetectors: f.has('strict-detectors'), budgetTokens, checkLinks: f.get('check-links') === true, confirm, concurrency, variants: f.get('no-variants') !== true, sequences: f.get('no-sequences') !== true, authB, timeoutSeconds });
   }
-  let model: AnthropicModel;
+  let model: InstanceType<typeof AnthropicModel>;
   try {
     model = new AnthropicModel({ model: str('model'), effort: str('effort') as Effort | undefined });
   } catch (e) {
@@ -703,6 +723,7 @@ async function main(): Promise<number> {
   }
   if (cmd === 'criteria-diff') return runCriteriaDiff(args.slice(1), minLevel());
   if (cmd === 'tamper-check') return runTamperCheck(args.slice(1));
+  if (cmd === 'coverage-diff') return (await import('./coverage-diff.js')).runCoverageDiff(args.slice(1));
   if (cmd === 'review') return runReviewCommand(args.slice(1), format, jsonFlag, { minLevel: minLevel(), proofMatchesBase, tagScope: tagScope(), allowQuarantined, strictAssertions });
   if (cmd === 'matrix') return runMatrixCommand(args.slice(1), format, jsonFlag, { minLevel: minLevel(), proofMatchesBase, tagScope: tagScope(), allowQuarantined, strictAssertions });
   if (cmd === 'diff') return runDiffCommand(args.slice(1), format);
@@ -711,18 +732,21 @@ async function main(): Promise<number> {
   if (cmd === 'red-first') return runRedFirstCommand(args.slice(1), format);
   if (cmd === 'mcp') {
     const allowCommands = args.includes('--allow-commands') || process.env.OKPROOF_MCP_ALLOW_COMMANDS === '1';
+    const { startMcpServer } = await import('./mcp/server.js');
     await startMcpServer(process.stdin, process.stdout, { allowCommands });
     return 0;
   }
   if (cmd === 'verify') return runVerify();
-  if (cmd === 'verify-findings') return runVerifyFindingsCli(args.slice(1));
+  if (cmd === 'verify-findings') return (await import('./findings-cli.js')).runVerifyFindingsCli(args.slice(1));
   if (cmd === 'brief-check') return runBriefCheckCli(args.slice(1));
   if (cmd === 'init') return runInitCmd();
+  if (cmd === 'draft') return (await import('./draft.js')).runDraftCommand(args.slice(1));
   if (cmd === 'doctor') return runDoctorCmd();
   if (cmd === 'report') return runReportCommand(args.slice(1));
-  if (cmd === 'page') return runPageCommand(args.slice(1));
-  if (cmd === 'harden') return runHardenCommand(args.slice(1));
-  if (cmd === 'attestation') return runAttestationCommand(args.slice(1));
+  if (cmd === 'export') return (await import('./export.js')).runExportCommand(args.slice(1));
+  if (cmd === 'page') return (await import('./proof-page.js')).runPageCommand(args.slice(1));
+  if (cmd === 'harden') return (await import('./harden.js')).runHardenCommand(args.slice(1));
+  if (cmd === 'attestation') return (await import('./attestation.js')).runAttestationCommand(args.slice(1));
   console.error(`Unknown command "${cmd}". ${USAGE}`);
   return 2;
 }

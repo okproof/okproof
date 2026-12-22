@@ -1,9 +1,8 @@
 # Good first issues
 
 Six starter tasks drawn from real gaps in the repository. Each one is small, has acceptance
-criteria you can tick off, and names the files to touch. `scripts/create-issues.ps1` turns every
-`## N. Title` section below into a GitHub issue labelled `good first issue` and `help wanted`
-(the maintainer runs it), so keep that heading format if you edit this file.
+criteria you can tick off, and names the files to touch. Each is also open as a GitHub issue labelled `good first issue`;
+comment on it before you start so two people do not take the same one.
 
 Before you start any of them, read [CONTRIBUTING.md](../CONTRIBUTING.md): sign off your commits
 (`git commit -s`), add the CLA phrase to your first pull request, and add a line under

@@ -1,0 +1,1 @@
+- A line break in a JUnit `classname`, `file` or suite, or in a CTRF `filePath`, suite or attachment path, is now replaced with a space, so a results file cannot start a workflow command line in CI output.
