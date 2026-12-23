@@ -42,6 +42,9 @@ is a verification gap, not proof of a regression.
 
 | If the change touches… | Ask for evidence that… |
 | --- | --- |
+| A behavior fix | The focused regression fails on the base for the reported symptom and passes on the proposed head. A setup failure or a test that did not run is not the red result. |
+| An acceptance verdict | In a fresh project, install the packed artifact, follow the documented setup, run a real producer, and verify the gate both blocks and passes for the intended reasons. Compare verdicts from the affected CLI, MCP, Action and report paths under equivalent settings. |
+| Test adequacy | A seeded known-bad case is detected while a valid equivalent implementation still passes. Distinguish report-only findings from strict-policy failures; verify the expected verdict and exit code in each mode that changed. |
 | Artifact producers or readers | A real producer fixture is interpreted consistently by the affected readers, including CLI, Action, and MCP routes where applicable. Check a current record and a stale or wrong-revision record; missing or unverified metadata must not look current or gain trust. |
 | Path resolution or working directory | The first/default directory and an explicit or changed working directory resolve against the documented root. Test equivalent paths and different roots; use the Windows CI job for separator, drive, and case behavior rather than inferring it from a POSIX pass. |
 | CLI or package output | A real delayed pipe reader gets the complete JSON document or diagnostics, including the expected record count and last record. Check stdout/stderr separation and exit 0 (success), 1 (findings), and 2 (usage or execution error) where those meanings apply. Status alone is not enough: confirm the intended test ran, not zero tests or a loader failure. |
