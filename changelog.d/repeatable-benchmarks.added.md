@@ -1,0 +1,1 @@
+- Add an opt-in maintainer benchmark for proof parsing, result ingestion, mapping and source lint, with reproducible fixtures and advisory baseline comparison.

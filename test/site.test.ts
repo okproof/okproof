@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { VERDICTS } from '../src/ledger.js';
 
 const repo = process.cwd();
 const script = join(repo, 'scripts', 'build-site.mjs');
@@ -39,6 +40,26 @@ test('site: real docs build, and every page has title, description and canonical
   assert.equal(canonicalUrl.host, 'okproof.github.io');
   assert.equal(canonicalUrl.pathname, '/okproof/');
   assert.doesNotMatch(read(out, 'index.html'), /\{\{version\}\}/);
+});
+
+test('site: publishes both agent documentation files and links to them from the homepage', () => {
+  const out = tmp();
+  build(repo, out);
+  const hrefs = [...read(out, 'index.html').matchAll(/\shref="([^"]*)"/g)].map((m) => m[1]!);
+  for (const name of ['llms.txt', 'llms-full.txt']) {
+    assert.equal(read(out, name), read(repo, name), `${name} should be published verbatim`);
+    const href = hrefs.find((link) => link === name);
+    assert.ok(href, `Homepage should have a project-relative link to ${name}`);
+    assert.equal(new URL(href, 'https://okproof.github.io/okproof/').pathname, `/okproof/${name}`);
+  }
+});
+
+test('site: Pages rebuilds when an index, its generator, or the version changes', () => {
+  const workflow = read(repo, '.github/workflows/pages.yml');
+  for (const file of ['llms.txt', 'llms-full.txt', 'scripts/make-llms.mjs', 'package.json']) {
+    assert.ok(workflow.includes(`- '${file}'`), `Pages should watch ${file}`);
+  }
+  assert.ok(workflow.includes('node scripts/make-llms.mjs --check'), 'Pages should reject a stale full index');
 });
 
 test('site: sitemap lists every indexable page, robots.txt points to it', () => {
@@ -140,6 +161,12 @@ test('llms: generator is deterministic and under 300 KB; llms.txt links point at
   assert.ok(existsSync(join(repo, 'llms-full.txt')));
   const txt = readFileSync(join(repo, 'llms.txt'), 'utf8');
   assert.match(txt, /^# okproof\n\n> /);
+  const summary = txt.split('## Start here')[0]!;
+  for (const verdict of VERDICTS) {
+    assert.ok(summary.includes('`' + verdict + '`'), `short index lists ${verdict}`);
+  }
+  assert.match(summary, /ordinary ledgers are unsigned/i);
+  assert.match(summary, /optional.*attestations/i);
   for (const m of txt.matchAll(/blob\/main\/([^)#]+)\)/g)) {
     assert.ok(existsSync(join(repo, m[1])), `llms.txt links to missing ${m[1]}`);
   }

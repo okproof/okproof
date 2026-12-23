@@ -1,11 +1,11 @@
 # Manual tester evidence
 
-Some criteria cannot be automated ("the printed invoice looks right"). A named person tests them and leaves a record
+Some criteria cannot be automated ("the chart’s colors remain distinguishable by eye"). A named person tests them and leaves a record
 that okproof can bind to the criterion, the criteria text, the commit and the person.
 
 ```sh
 npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
-  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+  --build "$(git rev-parse HEAD)" --notes "viewed on screen" --sign-key ~/.ssh/okproof_ed25519
 npx okproof manual check
 npx okproof gate --results junit.xml --accept-manual
 ```

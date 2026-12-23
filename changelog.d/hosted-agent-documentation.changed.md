@@ -1,0 +1,1 @@
+- Publish the agent-readable documentation index and full text on the docs site, and clarify verdicts and optional attestations in the short index.

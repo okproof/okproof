@@ -4,11 +4,11 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 
 ## Rules of thumb
 
-1. **One observable outcome per criterion.** "Users can sign up and are emailed a receipt" is two criteria. A compound criterion lets one test prove half of it and call it met. Split on "and", "then" and "also".
-2. **Say who sees what.** Name the actor and the observable result: "A free user sees the upgrade prompt on /billing". Avoid passive phrases with no actor ("is handled").
+1. **One observable outcome per criterion.** "A user can save a theme and see it after reloading" is two criteria. A compound criterion lets one test prove half of it and call it met. Split on "and", "then" and "also".
+2. **Say who sees what.** Name the actor and the observable result: "A member sees the theme control on /settings". Avoid passive phrases with no actor ("is handled").
 3. **Make it checkable by a test.** "The page is fast" and "the UI is intuitive" cannot be proven by a passing test. Give a number or a state ("the list renders 100 rows in under 2 seconds on the CI runner"), or move the point out of the acceptance list and review it by hand.
 4. **Include the failure case when it matters.** "Rejects a password under 8 characters" is a criterion; "validates the password" is not.
-5. **No implementation words.** "Calls `stripe.charge`" tests the code, not the behaviour. State what the user or caller can observe.
+5. **No implementation words.** "Calls `themeStore.save`" tests the code, not the behaviour. State what the user or caller can observe.
 6. **Stable wording.** The wording is hashed. Changing it after tests exist is a criteria change that the guard reports; add a criterion rather than editing a proven one.
 7. **Do not tick boxes by hand.** A hand-ticked `[x]` is ignored; only tests prove a criterion.
 
@@ -32,11 +32,11 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 ## A short template
 
 ```md
-## #142 Pro upgrade
+## #142 Workspace theme settings
 
-- [ ] A free user who clicks Upgrade on /billing reaches the checkout page
-- [ ] A payment that is declined shows the card error and keeps the user on checkout
-- [ ] After a successful payment the account shows the Pro badge on the next page load
+- [ ] A member who opens Settings sees the theme selector
+- [ ] If saving fails, the member still sees the previous theme
+- [ ] After saving a theme, a member sees it on the next page load
 ```
 
 Each line has an actor, an action and an observable result, and is one test.
