@@ -68,10 +68,9 @@ and `browser-path`. Consumers should tolerate new diagnostic IDs and additional 
 
 `browser-path` appears only when `OKPROOF_CHROME` is set. It is advisory:
 `failed` means the configured path could not be used as a local executable
-candidate, and `skipped` means doctor did not verify a launch. This also
-covers paths containing a symbolic link or junction, which doctor leaves
-unverified rather than following the link. Doctor does not run the configured
-program.
+candidate, and `skipped` means doctor did not verify a launch. Doctor leaves
+symbolic links, junctions, paths containing `..`, and paths ending with a
+directory separator or `/.` unverified. It does not run the configured program.
 
 ## SARIF (gate --sarif)
 

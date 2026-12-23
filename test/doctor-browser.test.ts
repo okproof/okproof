@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv } from './helpers/clean-env.js';
@@ -108,6 +108,43 @@ test('doctor leaves linked browser paths unverified [okproof:236.2]', async (t) 
     assert.doesNotMatch(check.message, /browser candidate/i);
     assert.doesNotMatch(check.message, /installation/);
   }
+});
+
+test('doctor does not turn a different literal browser path into a candidate', async (t) => {
+  const cwd = await project();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const browserDir = join(cwd, 'browser-directory');
+  const linkedTarget = join(cwd, 'nested', 'installation');
+  await mkdir(browserDir);
+  await mkdir(linkedTarget, { recursive: true });
+  const filename = process.platform === 'win32' ? 'browser.cmd' : 'browser-probe';
+  const launcher = process.platform === 'win32' ? '@echo called>browser-launched\r\n' : '#!/bin/sh\nprintf called > browser-launched\n';
+  await writeFile(join(cwd, filename), launcher, { mode: 0o700 });
+  await writeFile(join(browserDir, filename), launcher, { mode: 0o700 });
+  await symlink(linkedTarget, join(cwd, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+
+  // Do not use path.join here: it would normalize away the path elements under test.
+  for (const configured of [
+    ['linked', '..', filename].join(sep),
+    ['missing', '..', filename].join(sep),
+    filename + sep,
+    [filename, '.'].join(sep),
+  ]) {
+    const check = browserCheck(doctor(cwd, configured));
+    assert.equal(check.status, 'skipped', configured);
+    assert.match(check.message, /launch not verified/i, configured);
+    assert.doesNotMatch(check.message, /points to a browser candidate/i, configured);
+  }
+  for (const configured of [
+    ['.', filename].join(sep),
+    ['browser-directory', '.', filename].join(sep),
+    ['browser-directory', filename].join(sep),
+  ]) {
+    const check = browserCheck(doctor(cwd, configured));
+    assert.equal(check.status, 'skipped');
+    assert.match(check.message, /points to a browser candidate/i, configured);
+  }
+  await assert.rejects(access(join(cwd, 'browser-launched')), { code: 'ENOENT' });
 });
 
 test('contributor guidance distinguishes optional local browser tests from required CI [okproof:236.3]', async () => {

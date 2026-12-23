@@ -473,6 +473,15 @@ async function checkBrowserPath(cwd: string, configured: string, out: DoctorChec
     warn('OKPROOF_CHROME is not a local browser path that doctor can inspect. Launch not verified.', choose, 'skipped');
     return;
   }
+  // resolve() can erase a linked or missing intermediate directory before '..',
+  // or remove a trailing directory marker. Do not inspect a different file.
+  const configuredParts = configured.slice(parse(configured).root.length)
+    .split(process.platform === 'win32' ? /[\\/]/ : '/');
+  const finalPart = configuredParts.at(-1);
+  if (configuredParts.includes('..') || finalPart === '.' || finalPart === '') {
+    warn('OKPROOF_CHROME is not a direct browser file path that doctor can inspect. Launch not verified.', choose, 'skipped');
+    return;
+  }
   try {
     const { root } = parse(path);
     let prefix = root;

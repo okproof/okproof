@@ -36,9 +36,10 @@ If a browser test reports that the launcher exited early, check the browser
 installation and its runtime dependencies. If needed, set `OKPROOF_CHROME`
 to the absolute path of a trusted installed browser. After building the
 checkout, run `node dist/src/cli.js doctor --no-network`. Doctor checks the
-configured path without starting the program. It leaves paths containing
-a symbolic link or junction unverified; use the path to the installed
-executable to inspect it directly. A candidate can still fail to launch;
+configured path without starting the program. Doctor leaves symbolic links,
+junctions, paths containing `..`, and paths ending with a directory separator
+or `/.` unverified. Use a direct path to the installed executable. A candidate
+can still fail to launch;
 this diagnostic does not skip tests or replace required CI checks.
 
 Replace `YOUR-USERNAME` with your GitHub username after forking the repository.
