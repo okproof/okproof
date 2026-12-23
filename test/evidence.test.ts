@@ -59,7 +59,7 @@ test('a typo in a recognised block is an error, never silently ignored', () => {
 });
 
 test('splitStableId still returns just the id and text', () => {
-  assert.deepEqual(splitStableId('{#count E3} Pay'), { id: 'count', text: 'Pay' });
+  assert.deepEqual(splitStableId('{#count E3} Counter'), { id: 'count', text: 'Counter' });
   assert.deepEqual(splitStableId('plain'), { text: 'plain' });
 });
 
@@ -238,7 +238,7 @@ test('readAdversarial reads verify, diff and revert files and ignores stale or m
   const dir = await work(LEDGER_PROOF);
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.1', verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' },
       { criterionId: '7.low', verdict: 'inconclusive', outcome: 'budget', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' },
     ] }),
@@ -261,7 +261,7 @@ test('finalize turns a held verify result into E3 and writes level, required and
   const dir = await work(LEDGER_PROOF);
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.once', criterion: 'x', verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 } },
     ] }),
   );
@@ -282,7 +282,7 @@ test('a refuted verify result fails the criterion and sets its level to E0', asy
   const dir = await work('## #7 Shapes\n- [ ] A\n');
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.1', criterion: 'A', verdict: 'refuted', outcome: 'concluded', findings: [{ kind: 'violation', severity: 4, title: 'bug', detail: '', url: '', step: 1, confirmed: true }], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 } },
     ] }),
   );
@@ -342,7 +342,7 @@ test('gate --min-level applies to criteria whose line names none', async () => {
 });
 
 test('a ledger from before evidence levels counts as E2, so it passes E2 and fails E3', async () => {
-  const legacy: Ledger = { issue: '7', title: 'Pay', proven: true, entries: [{ id: '7.1', text: 'A', verdict: 'met', tests: [] }] };
+  const legacy: Ledger = { issue: '7', title: 'Counter', proven: true, entries: [{ id: '7.1', text: 'A', verdict: 'met', tests: [] }] };
   const dir = await gateDir('## #7 Shapes\n- [ ] A\n', legacy);
   assert.equal((await evaluateGate(dir)).ok, true);
   const r = await evaluateGate(dir, { minLevel: 3 });
@@ -431,7 +431,7 @@ test('okproof check shows an explicit required level', async () => {
 test('sync keeps a criterion\'s required level and {pre} when it rewrites the proof file', async () => {
   const root = await project('## #7 Shapes\n- [ ] {#a E3 pre} Alpha\n- [ ] Beta\n', JUNIT);
   const dir = join(root, '.okproof');
-  await syncProofFile({ cwd: root, dir: '.okproof', issue: 7, title: 'Pay', body: '- [ ] Alpha\n- [ ] Beta\n- [ ] {E2} Gamma\n' });
+  await syncProofFile({ cwd: root, dir: '.okproof', issue: 7, title: 'Counter', body: '- [ ] Alpha\n- [ ] Beta\n- [ ] {E2} Gamma\n' });
   const text = await readFile(join(dir, '7.md'), 'utf8');
   assert.match(text, /- \[ \] \{#a E3 pre\} Alpha/);
   assert.match(text, /- \[ \] Beta/);
