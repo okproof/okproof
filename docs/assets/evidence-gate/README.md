@@ -13,18 +13,20 @@ Two offset, aligned gates create an open passage: the opening represents an evid
 | [logo-light.svg](logo-light.svg) · [PNG](logo-light.png) | Horizontal lockup for light surfaces |
 | [logo-dark.svg](logo-dark.svg) · [PNG](logo-dark.png) | Horizontal lockup for dark surfaces |
 | [logo-mark.svg](logo-mark.svg) · [PNG](logo-mark.png) | Standalone mark on light surfaces |
+| [logo-mark-dark.svg](logo-mark-dark.svg) · [PNG](logo-mark-dark.png) | Standalone mark on dark surfaces |
 | [logo-mark-mono.svg](logo-mark-mono.svg) · [PNG](logo-mark-mono.png) | One-color mark on light surfaces |
-| [favicon.svg](favicon.svg) | 16 × 16 SVG, theme-aware; identical path geometry in a square viewBox |
+| [logo-mark-mono-dark.svg](logo-mark-mono-dark.svg) · [PNG](logo-mark-mono-dark.png) | One-color mark on dark surfaces |
+| [favicon.svg](favicon.svg) | 16 × 16 SVG; automatically switches from the light-surface mark to the dark-surface mark with `prefers-color-scheme`; identical path geometry in a square viewBox |
 
 SVGs are editable vectors. PNG exports are transparent (horizontal: 1800 × 497 px; marks: 512 × 520 px). The horizontal SVGs contain outlined glyphs rather than live text or embedded font files; they render without a font dependency.
 
 ## Usage
 
-- Light: deep green `#102B24` and green `#0A6B3A`. Dark: near-white `#F4FFF7` and mint `#D9F8DC`.
+- Light: deep green `#102B24` and green `#0A6B3A`. Dark: near-white `#F4FFF7` and muted green `#559D75`. On the planned `#102B24` dark surface, the two dark fills contrast at 14.71:1 and 4.64:1 against the background, and 3.17:1 with one another (WCAG relative-luminance formula, rounded). The negative space between the paths is unchanged.
 - Typography: lowercase Manrope Bold (700), outlined. Keep spacing, proportions and negative space intact.
 - Prefer the horizontal lockup at widths of at least 180 CSS px; use the standalone mark on smaller surfaces. The mark was visually inspected at 32 px and 16 px. Avoid added strokes, gradients, rotation or distortion.
 - Keep a minimum clear space around the visible artwork of roughly one gate-rail width (~one-sixth of the mark's height); retain the transparent padding in the supplied SVG.
-- The monochrome mark can be used where only one ink/color is possible; on dark backgrounds use a light single-color treatment of the same geometry.
+- The two monochrome files are supplied for one-color use: use the deep-green version on light backgrounds and the near-white version on dark backgrounds. On small dark surfaces, use the dark standalone mark or the theme-aware favicon, not the light mark.
 - Use the assets to identify the project accurately. See [Trademark policy](../../../TRADEMARK.md); this design is proposed and no trademark clearance or registration is claimed.
 
 ## Typeface and license
