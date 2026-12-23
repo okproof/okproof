@@ -89,3 +89,43 @@ test('strict import fails without a proof write, but permits explicitly skipped 
   assert.match(accepted.stderr, /1 imported, 1 skipped, 0 unrecognized/);
   assert.deepEqual(parseProof(await readFile(proofFile, 'utf8')).criteria.map(({ stableId }) => stableId), ['retention-save']);
 });
+
+test('strict OpenSpec import preserves accepted same-level named scenarios [okproof:107.strict-import]', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-openspec-headings-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const input = join(cwd, 'spec.md');
+  const proofFile = join(cwd, '.okproof', '7.md');
+  const spec = [
+    '## ADDED Requirements',
+    '### Requirement: Retention',
+    'The system SHALL keep records.',
+    '### Scenario: Save',
+    '- **WHEN** a member saves a record',
+    '- **THEN** the record is retained',
+    '#### Scenario: Restore',
+    '- **THEN** a member can restore the record',
+    '',
+  ].join('\n');
+  await writeFile(input, spec);
+  const run = (...flags: string[]) => spawnSync(process.execPath, [
+    cli, 'sync', '--issue', '7', '--from', 'openspec', '--body-file', 'spec.md', '--title', 'Retention', ...flags,
+  ], { cwd, encoding: 'utf8', env: cleanEnv({ OKPROOF_NO_COMMENT: '1' }) });
+
+  const permissive = run();
+  assert.equal(permissive.status, 0, permissive.stderr);
+  const original = await readFile(proofFile, 'utf8');
+  assert.deepEqual(parseProof(original).criteria.map(({ stableId }) => stableId), ['retention-save', 'retention-restore']);
+  const strict = run('--strict-import', '--check');
+  assert.equal(strict.status, 0, strict.stderr);
+  assert.match(strict.stderr, /Import summary: 2 imported, 0 skipped, 0 unrecognized/);
+  assert.equal(await readFile(proofFile, 'utf8'), original);
+
+  // The following requirement really does have no scenarios. Its error must not be hidden
+  // by the earlier accepted heading, and strict mode must not write the supported edit.
+  await writeFile(input, spec.replace('member can restore', 'member can reload') + '### Requirement: Search\nThe system SHALL find records.\n');
+  const refused = run('--strict-import');
+  assert.equal(refused.status, 2, refused.stdout);
+  assert.match(refused.stderr, /Import summary: 2 imported, 0 skipped, 1 unrecognized/);
+  assert.match(refused.stderr, /line 9: unrecognized: .*no named scenarios/);
+  assert.equal(await readFile(proofFile, 'utf8'), original);
+});

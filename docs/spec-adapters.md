@@ -58,6 +58,7 @@ OpenSpec delta specs (and the base specs they change).
 ```
 
 - One criterion per `#### Scenario: <name>`. The id is the requirement name and the scenario name slugged (`session-expiry-idle-session`). The text is the scenario name, then its `GIVEN` / `WHEN` / `THEN` / `AND` / `BUT` bullets.
+- For compatibility, an existing named `### Scenario:` directly under a `### Requirement:` still imports with the same ID. Use the standard `#### Scenario:` heading in new OpenSpec files.
 - Scenarios under `## REMOVED` or `## RENAMED` headings are skipped. The requirement statement itself ("The system SHALL ...") is not a criterion; only scenarios are.
 
 ## `speckit`

@@ -42,7 +42,11 @@ export function parseOpenSpec(text: string, omissions?: SpecOmission[]): SpecCri
     if (b.kind === 'heading') {
       flush();
       const r = named(b.text, 'Requirement');
-      if (requirement && (b.level <= requirement.level || r !== undefined)) endRequirement();
+      const sc = named(b.text, 'Scenario');
+      // Keep the same-level named scenarios that the existing importer associates with a requirement.
+      // Levels 1 and 2 still start separate sections and reset the requirement.
+      const sameLevelScenario = b.level > 2 && b.level === requirement?.level && sc !== undefined && sc !== '';
+      if (requirement && (r !== undefined || (b.level <= requirement.level && !sameLevelScenario))) endRequirement();
       if (b.level <= 2) {
         const removed = startsWithWord(b.text, 'REMOVED');
         skip = removed || startsWithWord(b.text, 'RENAMED');
@@ -55,7 +59,6 @@ export function parseOpenSpec(text: string, omissions?: SpecOmission[]): SpecCri
         req = slug(r);
         if (!skip && omissions) requirement = { line: b.line, level: b.level, previous: out.length, reported: false };
       }
-      const sc = named(b.text, 'Scenario');
       if (!skip && (sc === '' || (sc === undefined && b.level === 4 && requirement && startsWithWord(b.text, 'SCENARIO')))) {
         omissions?.push({ line: b.line, kind: 'unrecognized', reason: 'expected a heading of the form Scenario: <name>' });
         if (requirement) requirement.reported = true;
