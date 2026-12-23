@@ -32,8 +32,8 @@ async function collect(stream: Readable, slow: boolean): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function run(cwd: string, args: string[], slow?: 'out' | 'err') {
-  const child = spawn(process.execPath, [cli, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+async function run(cwd: string, args: string[], slow?: 'out' | 'err', nodeArgs: string[] = []) {
+  const child = spawn(process.execPath, [...nodeArgs, cli, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
   const [[code, signal], stdout, stderr] = await Promise.all([
     once(child, 'close') as Promise<[number | null, NodeJS.Signals | null]>,
     collect(child.stdout, slow === 'out'),
@@ -86,4 +86,37 @@ test('check retains stderr findings and usage and execution errors keep their ex
   assert.equal(failure.code, 2);
   assert.equal(failure.stdout, '');
   assert.match(failure.stderr, /ENOENT.*not-a-file\.md/);
+});
+
+test('early help, version and usage errors wait for queued output', { timeout: 60_000 }, async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-cli-early-output-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const preload = join(cwd, 'queue-output.mjs');
+  const prefix = 'x'.repeat(1_000_000);
+  const cases: { args: string[]; code: number; stream: 'out' | 'err' }[] = [
+    { args: ['--help'], code: 0, stream: 'out' },
+    { args: ['help', 'gate'], code: 0, stream: 'out' },
+    { args: ['--version'], code: 0, stream: 'out' },
+    { args: ['lint', '--max-claims=0'], code: 2, stream: 'err' },
+  ];
+  for (const { args, code, stream } of cases) {
+    const original = await run(cwd, args);
+    const name = stream === 'out' ? 'stdout' : 'stderr';
+    await writeFile(preload, `process.${name}.write('x'.repeat(1_000_000));\n`);
+    const buffered = await run(cwd, args, stream, ['--import', preload]);
+    assert.equal(buffered.code, code, buffered.stderr.slice(-1000));
+    assert.equal(buffered[name].length, prefix.length + original[name].length);
+    assert.ok(buffered[name].startsWith(prefix));
+    assert.equal(buffered[name].slice(prefix.length), original[name]);
+  }
+});
+
+test('closed stdout with no pending bytes cannot produce a successful exit', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-cli-closed-output-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const preload = join(cwd, 'closed-output.mjs');
+  await writeFile(preload, "import { PassThrough } from 'node:stream'; const failed = new PassThrough(); failed.on('error', () => {}); failed.destroy(new Error('injected output failure')); Object.defineProperty(process, 'stdout', { value: failed });\n");
+  const result = await run(cwd, ['--version'], undefined, ['--import', preload]);
+  assert.equal(result.code, 2, result.stderr);
+  assert.match(result.stderr, /could not finish writing command output/);
 });
