@@ -31,8 +31,10 @@ test('member upgrades to Pro [okproof:142.upgrade-to-pro]', async ({ page }) => 
 **Prefer stable IDs.** When writing a proof file by hand, give each criterion a
 `{#slug}` prefix as in the example above. A line without a prefix uses a
 positional ID such as `142.3`, which can change if a line above it is added or
-removed. `okproof sync` assigns stable IDs to new criteria by default and keeps
-existing IDs. Use `okproof check` to copy the exact tag for either format.
+removed. `okproof sync` assigns stable IDs to new criteria by default and
+preserves stable IDs on retained criteria. A retained positional criterion can
+be renumbered when an earlier item is removed. Review the renumbering warning,
+update the affected test tags, and use `okproof check` to confirm the exact tags.
 See [stable criterion IDs](stable-ids.md) and [stable ID defaults](stable-ids-default.md).
 
 ## 3. Build the ledger
