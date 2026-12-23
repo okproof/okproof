@@ -20,8 +20,7 @@ test('report and proof page support keyboard jumps to headings and their data ta
     await writeFile(ledger, JSON.stringify(buildLedger(proof, [{ title: 'demo [okproof:7.1]', status: 'passed', assertions: 1 }])));
     const browser = await Browser.launch();
     try {
-      const page = await browser.newPage();
-      const active = () => page.evaluate<{ tag: string; id: string; href: string | null; label: string | null }>(
+      const active = (page: Awaited<ReturnType<Browser['newPage']>>) => page.evaluate<{ tag: string; id: string; href: string | null; label: string | null }>(
         '({tag:document.activeElement.tagName,id:document.activeElement.id,href:document.activeElement.getAttribute("href"),label:document.activeElement.getAttribute("aria-label")})',
       );
       for (const [command, fragment, caption] of [
@@ -30,17 +29,36 @@ test('report and proof page support keyboard jumps to headings and their data ta
       ] as const) {
         const output = join(dir, command + '.html');
         execFileSync(process.execPath, [cli, command, '--out', output, ledger]);
-        await page.goto(pathToFileURL(output).href);
-        await page.press('Tab');
-        if (command === 'report') await page.press('Tab'); // summary is the first jump
-        assert.equal((await active()).href, fragment);
-        assert.equal(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
-        await page.press('Enter');
-        assert.equal((await active()).id, fragment.slice(1));
-        assert.equal((await active()).tag, command === 'report' ? 'H3' : 'H2');
-        await page.press('Tab');
-        assert.equal((await active()).label, caption);
-        assert.equal(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+        for (const theme of ['light', 'dark'] as const) {
+          const page = await browser.newPage();
+          try {
+            await browser.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] }, page.sessionId);
+            await page.goto(pathToFileURL(output).href);
+            const targets = await page.evaluate<Array<{ href: string; width: number; height: number; clickable: boolean }>>(`
+              Array.from(document.querySelectorAll('main > nav a'), link => {
+                const {x, y, width, height} = link.getBoundingClientRect();
+                return {href: link.getAttribute('href'), width, height, clickable: link.contains(document.elementFromPoint(x + width / 2, y + height / 2))};
+              })
+            `);
+            assert.ok(targets.length > 0);
+            for (const { href, width, height, clickable } of targets) {
+              assert.ok(width >= 24 && height >= 24, `${command} ${theme} ${href}: ${width} × ${height} CSS px`);
+              assert.ok(clickable, `${command} ${theme} ${href}: the link receives pointer hits at its center`);
+            }
+            await page.press('Tab');
+            if (command === 'report') await page.press('Tab'); // summary is the first jump
+            assert.equal((await active(page)).href, fragment);
+            assert.equal(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+            await page.press('Enter');
+            assert.equal((await active(page)).id, fragment.slice(1));
+            assert.equal((await active(page)).tag, command === 'report' ? 'H3' : 'H2');
+            await page.press('Tab');
+            assert.equal((await active(page)).label, caption);
+            assert.equal(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+          } finally {
+            await page.close();
+          }
+        }
       }
     } finally {
       await browser.close();
