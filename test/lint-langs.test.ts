@@ -245,7 +245,7 @@ test('extensions and file names', () => {
   assert.equal(OTHER_TEST_NAME.test('app/models/user.rb'), false);
 });
 
-test('scanners stay within the performance regression time budget on hostile input [okproof:92.1]', () => {
+test('scanners stay fast on hostile input [okproof:92.1]', () => {
   const t0 = Date.now();
   for (const lang of ['ruby', 'php', 'rust'] as const) {
     analyzeOther(`[okproof:1.1] ${'it "'.repeat(20000)}`, lang);
