@@ -1235,7 +1235,7 @@ npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info
 
 ```text
 okproof coverage-diff: 1 of 2 changed executable lines ran (50.0%, minimum 100%).
-  src/pay.js: not run: 3
+  src/playlist.js: not run: 3
 Changed code that no test ran is not proven by any criterion. Add a tagged test that exercises it, or remove the change.
 ```
 
@@ -2511,8 +2511,8 @@ Source file: docs/other-ways-to-attach.md
 
 A `[okproof:<id>]` tag in the test title is the default. Three more ways, for tests whose titles you cannot edit:
 
-- **Playwright annotation.** With the okproof reporter, `test('pays', { annotation: { type: 'okproof', description: '7.card' } }, ...)`
-  (or `test.info().annotations.push(...)`) claims criterion `7.card`. Several ids may be comma or space separated.
+- **Playwright annotation.** With the okproof reporter, `test('plays', { annotation: { type: 'okproof', description: '7.play' } }, ...)`
+  (or `test.info().annotations.push(...)`) claims criterion `7.play`. Several ids may be comma or space separated.
   Lint does not see annotations in source, only the reporter does, so run the gate with the reporter's results.
 - **Mapping file.** `.okproof/mapping.json` maps a criterion to tests by their exact reported title:
 
@@ -3721,7 +3721,7 @@ to new criteria by default, so inserting or removing a line does not move those
 tags. For a hand-written line without a `{#slug}`, the parser still uses its
 position. Use `okproof check` to print the tag in either case.
 
-- `okproof sync` writes `- [ ] {#member-upgrade-pro} A member can upgrade to Pro` for a criterion it adds.
+- `okproof sync` writes `- [ ] {#member-select-theme} A member can select a theme` for a criterion it adds.
   Retained criteria that already have a stable ID keep it. Retained positional
   criteria can be renumbered when an earlier item is removed; review the warning
   and update the affected test tags. `okproof sync --positional-ids` (or
