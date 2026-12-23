@@ -24,9 +24,12 @@ interface BranchOutcome {
   hit: boolean;
 }
 
+type BranchLayouts = Map<string, Map<string, string>>;
+type BranchProblem = 'invalid' | 'incompatible';
+
 interface BranchRecord {
   outcomes: Map<string, BranchOutcome>;
-  sawOutcome: boolean;
+  layouts: BranchLayouts;
   found?: number;
   hits?: number;
   invalid: boolean;
@@ -34,7 +37,8 @@ interface BranchRecord {
 
 interface BranchData {
   outcomes: Map<string, BranchOutcome>;
-  invalid: boolean;
+  layouts: BranchLayouts;
+  problem?: BranchProblem;
 }
 
 /** Parses LCOV text. `root` turns absolute SF: paths into repository-relative ones. */
@@ -50,14 +54,15 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
   let record: BranchRecord | undefined;
   const finishRecord = (complete: boolean) => {
     if (source === undefined || record === undefined) return;
-    const coverage = branches.get(source) ?? { outcomes: new Map<string, BranchOutcome>(), invalid: false };
+    const coverage: BranchData = branches.get(source) ?? { outcomes: new Map(), layouts: new Map() };
     const outcomes = record.outcomes;
-    if (!complete || record.invalid || (!record.sawOutcome && record.found !== 0) ||
+    if (!complete || record.invalid || (record.layouts.size === 0 && record.found !== 0) ||
         (record.found !== undefined && record.found !== outcomes.size) ||
         (record.hits !== undefined && record.hits !== [...outcomes.values()].filter((outcome) => outcome.hit).length)) {
-      coverage.invalid = true;
-    } else {
-      for (const [key, outcome] of outcomes) mergeOutcome(coverage.outcomes, key, outcome);
+      coverage.problem = 'invalid';
+    } else if (coverage.problem === undefined) {
+      if (!mergeLayouts(coverage.layouts, record.layouts)) coverage.problem = 'incompatible';
+      else for (const [key, outcome] of outcomes) mergeOutcome(coverage.outcomes, key, outcome);
     }
     branches.set(source, coverage);
     record = undefined;
@@ -80,12 +85,24 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
       lineHits = undefined;
     } else if (source !== undefined && (branchFiles?.get(source)?.length ?? 0) > 0 &&
                (raw.startsWith('BRDA:') || raw.startsWith('BRF:') || raw.startsWith('BRH:'))) {
-      record ??= { outcomes: new Map(), sawOutcome: false, invalid: false };
+      record ??= { outcomes: new Map(), layouts: new Map(), invalid: false };
       readBranchRecord(record, raw);
     }
   }
   finishRecord(false);
   return { lines, branches };
+}
+
+// A repeated positional block ID is only safe to combine when its outcome IDs and types agree.
+function mergeLayouts(known: BranchLayouts, incoming: BranchLayouts): boolean {
+  for (const [block, signature] of incoming) {
+    const previous = known.get(block);
+    if (previous) {
+      if (previous.size !== signature.size) return false;
+      for (const [branch, flags] of signature) if (previous.get(branch) !== flags) return false;
+    } else known.set(block, signature);
+  }
+  return true;
 }
 
 function mergeOutcome(outcomes: Map<string, BranchOutcome>, key: string, outcome: BranchOutcome): void {
@@ -109,7 +126,7 @@ function readBranchRecord(record: BranchRecord, raw: string): void {
   const fields = raw.slice(5).split(',');
   const line = count(fields.shift() ?? '');
   // LCOV permits optional exception/fallthrough/unreachable flags and a source location on a block.
-  const block = /^[ef]?(U?)([0-9]+(?:\^[0-9]+)?)$/.exec(fields.shift() ?? '');
+  const block = /^([ef]?U?)([0-9]+(?:\^[0-9]+)?)$/.exec(fields.shift() ?? '');
   const taken = fields.pop() ?? '';
   const branch = fields.join(',');
   const hits = taken === '-' ? 0 : count(taken);
@@ -117,10 +134,16 @@ function readBranchRecord(record: BranchRecord, raw: string): void {
     record.invalid = true;
     return;
   }
-  record.sawOutcome = true;
-  if (block[1] === 'U') return; // LCOV BRF/BRH deliberately exclude these outcomes.
+  const flags = block[1]!;
   const id = block[2]!;
-  mergeOutcome(record.outcomes, `${line}:${id}:${branch}`, { line, block: id, branch, hit: hits > 0 });
+  const blockKey = `${line}:${id}`;
+  const signature = record.layouts.get(blockKey) ?? new Map<string, string>();
+  const priorFlags = signature.get(branch);
+  if (priorFlags !== undefined && priorFlags !== flags) record.invalid = true;
+  signature.set(branch, flags);
+  record.layouts.set(blockKey, signature);
+  if (flags.endsWith('U')) return; // LCOV BRF/BRH deliberately exclude these outcomes.
+  mergeOutcome(record.outcomes, `${blockKey}:${branch}`, { line, block: id, branch, hit: hits > 0 });
 }
 
 export interface UncoveredFile {
@@ -167,7 +190,7 @@ export function compareCoverage(changed: Map<string, number[]>, coverage: LineCo
 }
 
 function compareBranches(changedLines: Map<string, number[]>, data: Map<string, BranchData>, min: number | undefined) {
-  const unavailable: Array<{ file: string; reason: 'missing' | 'invalid' }> = [];
+  const unavailable: Array<{ file: string; reason: 'missing' | BranchProblem }> = [];
   const files: Array<{ file: string; outcomes: Array<Omit<BranchOutcome, 'hit'>> }> = [];
   let changed = 0;
   let covered = 0;
@@ -175,8 +198,8 @@ function compareBranches(changedLines: Map<string, number[]>, data: Map<string, 
   for (const [file, lines] of [...changedLines].sort(([a], [b]) => a.localeCompare(b))) {
     if (lines.length === 0) continue;
     const coverage = data.get(file);
-    if (!coverage || coverage.invalid) {
-      unavailable.push({ file, reason: coverage ? 'invalid' : 'missing' });
+    if (!coverage || coverage.problem) {
+      unavailable.push({ file, reason: coverage?.problem ?? 'missing' });
       continue;
     }
     availableFiles++;

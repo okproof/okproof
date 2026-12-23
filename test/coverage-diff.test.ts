@@ -185,3 +185,18 @@ test('LCOV flagged and located blocks retain their outcome counts', async (t) =>
     files: [{ file: 'src/pay.js', outcomes: [{ line: 2, block: '0^3', branch: 'off' }] }],
   });
 });
+
+test('conflicting LCOV layouts cannot turn distinct untaken outcomes into a pass', async (t) => {
+  const { run } = await branchFixture(t);
+  const first = 'SF:src/pay.js\nDA:2,1\nBRDA:2,0,0,1\nBRDA:2,0,1,0\nBRF:2\nBRH:1\nend_of_record\n';
+  const second = 'SF:src/pay.js\nDA:2,1\nBRDA:2,0,0,0\nBRDA:2,0,1,1\nBRDA:2,0,2,1\nBRDA:2,0,3,1\nBRF:4\nBRH:3\nend_of_record\n';
+  const typed = 'SF:src/pay.js\nDA:2,1\nBRDA:2,e0,0,0\nBRDA:2,0,1,1\nBRF:2\nBRH:1\nend_of_record\n';
+  for (const mismatched of [second, typed]) {
+    const result = await run(first + mismatched, '--min-branches', '100', '--json');
+    expectExit(result, 1);
+    assert.deepEqual(JSON.parse(result.stdout).branches, {
+      status: 'unavailable', changed: 0, covered: 0, percent: null, min: 100, ok: false,
+      unavailable: [{ file: 'src/pay.js', reason: 'incompatible' }], files: [],
+    });
+  }
+});
