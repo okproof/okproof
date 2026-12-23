@@ -149,7 +149,14 @@ test('the --list output, --reporter=list lines and plain titles are all read', (
   assert.equal(listedTitle('  [chromium] › pay.spec.ts:8:5 › budget warning (1s)'), 'budget warning (1s)');
   assert.equal(listedTitle('card works'), 'card works');
   assert.equal(listedTitle('Listing tests:'), undefined);
-  assert.equal(listedTitle('Total: 2 tests in 1 file'), undefined);
+  for (const summary of [
+    'Total: 1 test',
+    'Total: 2 tests in 1 file',
+    'Total: 0 tests in 0 files',
+    'Running 2 tests',
+    'Running 1 test using 1 worker',
+    'Running 2 tests using 2 workers, shard 1 of 2, shuffle seed 42',
+  ]) assert.equal(listedTitle(summary), undefined, summary);
   const list = parseTestsList(LIST);
   assert.equal(list.count, 2);
   assert.ok(isListed('refunds › refund works [okproof:7.refund]', list));
@@ -196,6 +203,8 @@ test('gate --tests-list preserves plain test titles that resemble reporter decor
     `okay to use the dashboard ${tag}`,
     `2 linked dashboards ${tag}`,
     `budget warning ${tag} (1s)`,
+    `Running 2 tests shows a summary ${tag}`,
+    `Total: 1 test is displayed ${tag}`,
   ]) {
     await writeFile(join(root, 'tests.txt'), `${title}\n`);
     await writeFile(join(root, 'ok.json'), JSON.stringify({
