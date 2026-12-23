@@ -13,8 +13,8 @@ import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const raw = [
-  '## #1 Invoice print',
-  '- [ ] {#approved E1} The invoice prints on one page',
+  '## #1 Status indicator',
+  '- [ ] {#approved E1} The status indicator is visible',
   '- [ ] {#rejected E1} The total is aligned',
   '- [ ] {#strong E2} The item names are legible',
   '- [ ] {#automated E1} PDF generation finishes',
@@ -147,7 +147,7 @@ test('fresh CLI and MCP explanations honor manual opt-in without overriding a ta
 
 test('fresh CLI and MCP explanations do not count manual records for stale criteria', async () => {
   await withProject(async (cwd, dir) => {
-    await writeFile(join(dir, '1.md'), raw.replace('prints on one page', 'prints on two pages'));
+    await writeFile(join(dir, '1.md'), raw.replace('indicator is visible', 'indicator is hidden'));
     const answer = cliExplanation(cwd, 'approved', true, true);
     assert.equal(answer.verdict, 'untested');
     assert.equal(answer.source, 'results');
