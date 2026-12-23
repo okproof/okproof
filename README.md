@@ -7,7 +7,7 @@
 
 # okproof
 
-**Your agent says it's done. Can your tests prove it?**
+**Your agent says it's done. okproof proves it, criterion by criterion.**
 
 okproof is an open-source acceptance-proof gate for code written by people or AI agents. It connects issue requirements to test evidence and tells you exactly what is met, what failed, and what is still missing.
 
@@ -51,6 +51,11 @@ flowchart LR
   E -->|All criteria met| F["Ready for review"]
   E -->|Missing or failed evidence| G["Blocked + reasons"]
 ```
+
+<a name="what-proven-means-exactly"></a>
+<a name="evidence-levels"></a>
+
+"Proves" is the promise; here is what it means. A criterion is met only when a tagged test passed and, as far as okproof can tell, made a real assertion. Assertion and relevance checks are heuristic, not guarantees of correctness. A trusted CI gate requires CODEOWNERS plus required review for the proof files and workflow, and a protected source of test results. [Trust model](docs/trust.md) · [Evidence levels](docs/evidence-levels.md) · [Known limits](docs/known-limits.md)
 
 <a name="quick-start-30-seconds"></a>
 
@@ -114,10 +119,7 @@ Protect `.okproof/` and the workflow with CODEOWNERS and required reviews, then 
 - **Stronger verification:** Use optional revert, mutation and replay checks to challenge false confidence.
 - **CI enforcement:** Rebuild the ledger from CI's own results; optionally sign the resulting ledger.
 
-<a name="what-proven-means-exactly"></a>
-<a name="evidence-levels"></a>
-
-Proof here means evidence against a stated criterion, not a guarantee of correctness. Assertion and relevance checks have heuristic limits, and a robust CI gate depends on protecting its criteria, workflow and result source. [Evidence levels](docs/evidence-levels.md) · [Assertion proof by runner](docs/assertion-proof.md) · [Trust model](docs/trust.md) · [Known limits](docs/known-limits.md)
+[Assertion proof by runner](docs/assertion-proof.md)
 
 ## Works with
 
@@ -146,7 +148,27 @@ The built-in MCP server tells agents which acceptance criteria are unmet and wha
 
 <a name="okproof-definition-of-done"></a>
 
-Read criteria before coding, tag the tests, run them, and check `okproof_status` before claiming completion. With the GitHub Action configured, CI independently rechecks evidence before merging. MCP instructions aren't a security boundary; [enforce the agent workflow](docs/agent-platforms.md) and [protect proof files](docs/proof-files-and-gate.md).
+With the GitHub Action configured, CI independently rechecks evidence before merging. MCP instructions aren't a security boundary; [enforce the agent workflow](docs/agent-platforms.md) and [protect proof files](docs/proof-files-and-gate.md).
+
+<details>
+<summary>Definition of done: copy into AGENTS.md or CLAUDE.md</summary>
+
+```markdown
+<!-- okproof -->
+## okproof: definition of done
+
+This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
+
+1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
+2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
+   `test('member can upgrade [okproof:142.1]', ...)`.
+3. Run the tests, then `npx okproof@0.5.0 ingest <results>` (JUnit XML or CTRF JSON) and
+   `npx okproof@0.5.0 gate` (or call the MCP tool `okproof_status`). Keep working until it says proven.
+4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
+5. Add a real assertion to every tagged test. Untested, flaky and assertion-less tests never count.
+```
+
+</details>
 
 ## Documentation
 
