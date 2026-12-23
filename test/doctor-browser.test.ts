@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import { cleanEnv } from './helpers/clean-env.js';
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
 async function project(): Promise<string> {
-  const cwd = await mkdtemp(join(tmpdir(), 'doctor-browser-'));
+  const cwd = await mkdtemp(join(await realpath(tmpdir()), 'doctor-browser-'));
   await mkdir(join(cwd, '.github', 'workflows'), { recursive: true });
   await writeFile(join(cwd, '.github', 'CODEOWNERS'), '/.okproof/ @team\n');
   await writeFile(join(cwd, '.gitignore'), '.okproof/ledger-*\n');
@@ -82,6 +82,32 @@ test('doctor reports a browser candidate without executing it or changing existi
   assert.deepEqual(JSON.parse(configured.stdout).checks.filter((c: { id: string }) => c.id !== 'browser-path'), JSON.parse(absent.stdout).checks);
   assert.match(doctor(cwd, launcher, false).stdout, /launch (?:was )?not (?:verified|checked)/i);
   await assert.rejects(access(join(cwd, 'browser-launched')), { code: 'ENOENT' });
+});
+
+test('doctor leaves linked browser paths unverified [okproof:236.2]', async (t) => {
+  const cwd = await project();
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const installation = join(cwd, 'installation');
+  await mkdir(installation);
+  const filename = process.platform === 'win32' ? 'browser.exe' : 'browser-probe';
+  const target = join(installation, filename);
+  await writeFile(target, 'local fixture, not a browser\n', { mode: 0o700 });
+  await symlink(installation, join(cwd, 'browser-directory-link'), process.platform === 'win32' ? 'junction' : 'dir');
+  const links = [join('browser-directory-link', filename), join('browser-directory-link', 'missing')];
+  if (process.platform !== 'win32') {
+    await symlink(target, join(cwd, 'browser-file-link'));
+    links.push('browser-file-link');
+  }
+
+  for (const path of links) {
+    const check = browserCheck(doctor(cwd, path));
+    assert.ok(check);
+    assert.equal(check.status, 'skipped');
+    assert.equal(check.severity, 'warning');
+    assert.match(check.message, /symbolic link or junction.*launch not verified/i);
+    assert.doesNotMatch(check.message, /browser candidate/i);
+    assert.doesNotMatch(check.message, /installation/);
+  }
 });
 
 test('contributor guidance distinguishes optional local browser tests from required CI [okproof:236.3]', async () => {

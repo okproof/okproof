@@ -5,8 +5,8 @@
 // token is optional and is never printed or written anywhere).
 import { errorMessage } from './errors.js';
 import { constants } from 'node:fs';
-import { access, readFile, readdir, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { access, lstat, readFile, readdir } from 'node:fs/promises';
+import { join, parse, resolve, sep } from 'node:path';
 import { apiBase } from './github.js';
 import { globMatch } from './lint.js';
 
@@ -474,7 +474,21 @@ async function checkBrowserPath(cwd: string, configured: string, out: DoctorChec
     return;
   }
   try {
-    if (!(await stat(path)).isFile()) {
+    const { root } = parse(path);
+    let prefix = root;
+    let regularFile = false;
+    // lstat checks the final component only. Check each prefix before looking
+    // at its children so a linked installation directory is left unverified too.
+    for (const part of path.slice(root.length).split(sep).filter(Boolean)) {
+      prefix = join(prefix, part);
+      const entry = await lstat(prefix);
+      if (entry.isSymbolicLink()) {
+        warn('OKPROOF_CHROME includes a symbolic link or junction. Launch not verified.', choose, 'skipped');
+        return;
+      }
+      regularFile = entry.isFile();
+    }
+    if (!regularFile) {
       warn('OKPROOF_CHROME is not a regular file.', choose);
       return;
     }
