@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const count = 1200;
@@ -103,7 +103,7 @@ test('early help, version and usage errors wait for queued output', { timeout: 6
     const original = await run(cwd, args);
     const name = stream === 'out' ? 'stdout' : 'stderr';
     await writeFile(preload, `process.${name}.write('x'.repeat(1_000_000));\n`);
-    const buffered = await run(cwd, args, stream, ['--import', preload]);
+    const buffered = await run(cwd, args, stream, ['--import', pathToFileURL(preload).href]);
     assert.equal(buffered.code, code, buffered.stderr.slice(-1000));
     assert.equal(buffered[name].length, prefix.length + original[name].length);
     assert.ok(buffered[name].startsWith(prefix));
@@ -116,7 +116,7 @@ test('closed stdout with no pending bytes cannot produce a successful exit', asy
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const preload = join(cwd, 'closed-output.mjs');
   await writeFile(preload, "import { PassThrough } from 'node:stream'; const failed = new PassThrough(); failed.on('error', () => {}); failed.destroy(new Error('injected output failure')); Object.defineProperty(process, 'stdout', { value: failed });\n");
-  const result = await run(cwd, ['--version'], undefined, ['--import', preload]);
+  const result = await run(cwd, ['--version'], undefined, ['--import', pathToFileURL(preload).href]);
   assert.equal(result.code, 2, result.stderr);
   assert.match(result.stderr, /could not finish writing command output/);
 });
