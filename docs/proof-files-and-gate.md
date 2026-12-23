@@ -7,10 +7,10 @@ Part of the okproof reference; the [README](../README.md) has the short version 
 `.okproof/142.md`:
 
 ```md
-## #142 Pro upgrade
-- [ ] {#upgrade-to-pro} A member can upgrade the workspace to Pro from Billing
-- [ ] {#prorated-preview} Invoice preview shows a prorated amount before confirming
-- [ ] {#viewer-no-upgrade} A viewer (non-admin) cannot see the upgrade button
+## #142 Workspace theme settings
+- [ ] {#change-theme} A member can change the workspace theme from Settings
+- [ ] {#preview-theme} The theme preview shows the selected colors before saving
+- [ ] {#viewer-no-edit} A viewer (non-admin) cannot see the edit button
 ```
 
 Run `npx okproof check` to print the tag for each criterion.
@@ -23,7 +23,7 @@ brackets to make plain list items, or move them under the first heading. `###` h
 ## 2. Claim criteria in test names
 
 ```ts
-test('member upgrades to Pro [okproof:142.upgrade-to-pro]', async ({ page }) => {
+test('member changes the workspace theme [okproof:142.change-theme]', async ({ page }) => {
   // ...
 });
 ```
@@ -125,7 +125,7 @@ API (the okproof check is required, code-owner review is required). A token
 never a failure. It exits 1 when a check fails. `--no-network` skips GitHub.
 
 A proof file can also demand verification. Put `{verify}` at the end of its
-heading (`## #142 Pro upgrade {verify}`), or pass `--require-verify` to the gate:
+heading (`## #142 Workspace theme settings {verify}`), or pass `--require-verify` to the gate:
 then `verify-<issue>.json` must exist. Independently, a saved repro under
 `.okproof/repro/<issue>.*.json` with no `verify-<issue>.json` fails the gate, so
 deleting the verifier file cannot hide a refutation.

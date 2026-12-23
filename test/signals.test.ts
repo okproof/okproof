@@ -73,7 +73,7 @@ test('relevance: stemming strips s, es, ed and ing on both sides', () => {
   assert.ok(forms('saving').includes('save'));
   assert.ok(forms('saved').includes('save'));
   assert.ok(forms('boxes').includes('box'));
-  assert.deepEqual(missingKeywords(['invoice'], body), ['invoice']);
+  assert.deepEqual(missingKeywords(['palette'], body), ['palette']);
 });
 
 // ---------------------------------------------------------------------------

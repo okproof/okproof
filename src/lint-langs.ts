@@ -11,6 +11,7 @@
 //          string of a Pest `it('...')`/`test('...')`, or above a class (a suite tag).
 //   Rust   in a comment above (or inside) a `#[test]` function. The reported name of a Rust test is its function
 //          path, which cannot carry a tag, so the claim itself is attached with .okproof/mapping.json.
+import { bracketPairs, indentOf, rubyBlockStops, StatementBoundaries } from './lint-langs-index.js';
 import { bodyWords, stripTags } from './relevance.js';
 import { isConstantExpr } from './weak-signals.js';
 import type { WeakDetail } from './weak-signals.js';
@@ -382,26 +383,6 @@ function matchRanges(code: string, re: RegExp): Range[] {
   return out;
 }
 
-/** Index of the bracket that closes the one at `open` (same kind only), or -1. Code is already blanked. */
-function matchClose(code: string, open: number): number {
-  const o = code[open]!;
-  const c = CLOSERS[o];
-  if (c === undefined) return -1;
-  let depth = 0;
-  for (let k = open; k < code.length; k++) {
-    const d = code[k];
-    if (d === o) depth++;
-    else if (d === c && --depth === 0) return k;
-  }
-  return -1;
-}
-
-/** Index after the first line break at or after `from` (but never past `limit`): a comment that trails earlier code on its own line is not "above" the next item. */
-function afterLine(code: string, from: number, limit: number): number {
-  const nl = code.indexOf('\n', from);
-  return nl === -1 || nl + 1 > limit ? Math.min(from, limit) : nl + 1;
-}
-
 interface Judged {
   weak: boolean;
   trivial: boolean;
@@ -430,6 +411,11 @@ class Lines {
       else hi = mid - 1;
     }
     return lo;
+  }
+  /** Do not include a comment that trails earlier code on the same line. */
+  afterLine(from: number, limit: number): number {
+    const next = this.starts[this.of(from) + 1];
+    return next !== undefined && next <= limit ? next : Math.min(from, limit);
   }
 }
 
@@ -500,33 +486,23 @@ function rubyTrivial(code: string): Range[] {
   return out;
 }
 
-function indentOf(line: string): number {
-  let k = 0;
-  while (k < line.length && (line[k] === ' ' || line[k] === '\t')) k++;
-  return k;
+interface RubyExtent {
+  end: number;
+  body: 'multiline' | 'inline' | 'empty';
 }
 
-/** Last line (inclusive) of the example or group whose header is on line `h`, and the body lines to judge. */
-function rubyExtent(lines: string[], h: number): { end: number; body: string } {
+function rubyExtent(lines: string[], stops: Int32Array, h: number): RubyExtent {
   const head = lines[h]!;
-  const base = indentOf(head);
   const doBlock = /\bdo\s*(?:\|[^|]*\|)?\s*$/.test(head);
   const brace = !doBlock && /\{\s*(?:\|[^|]*\|)?\s*$/.test(head);
   if (doBlock || brace) {
     const closer = doBlock ? /^[ \t]*end\b/ : /^[ \t]*\}/;
-    let end = lines.length - 1;
-    for (let k = h + 1; k < lines.length && k <= h + MAX_BLOCK_LINES; k++) {
-      const l = lines[k]!;
-      if (l.trim() !== '' && indentOf(l) <= base) {
-        end = closer.test(l) ? k : k - 1;
-        break;
-      }
-      if (k === h + MAX_BLOCK_LINES) end = k;
-    }
-    return { end, body: lines.slice(h + 1, end).join('\n') };
+    const limit = Math.min(lines.length - 1, h + MAX_BLOCK_LINES);
+    const stop = stops[h]!;
+    const end = stop > limit ? limit : closer.test(lines[stop]!) ? stop : stop - 1;
+    return { end, body: 'multiline' };
   }
-  if (/\bdo\b|\{/.test(head)) return { end: h, body: head };
-  return { end: h, body: '' };
+  return { end: h, body: /\bdo\b|\{/.test(head) ? 'inline' : 'empty' };
 }
 
 function analyzeRuby(src: string): OtherFindings {
@@ -537,7 +513,17 @@ function analyzeRuby(src: string): OtherFindings {
   const { found, tags } = collectTags(src, lineIdx);
   const out: OtherFindings = { tests: [], tags };
   const byHeader = new Map<number, OtherTest>();
-  const ends = new Map<number, number>();
+  if (found.length === 0) return out;
+  const stops = rubyBlockStops(lines);
+  const extents = new Map<number, RubyExtent>();
+  const extentFor = (h: number): RubyExtent => {
+    let extent = extents.get(h);
+    if (extent === undefined) {
+      extent = rubyExtent(lines, stops, h);
+      extents.set(h, extent);
+    }
+    return extent;
+  };
 
   const headerFor = (idx: number, L: number): number | undefined => {
     const here = lines[L] ?? '';
@@ -557,12 +543,7 @@ function analyzeRuby(src: string): OtherFindings {
     for (let k = L - 1; k >= 0 && k >= L - MAX_LINES_BACK; k--) {
       const l = lines[k]!;
       if (!RB_TEST.test(l) || indentOf(l) >= myIndent) continue;
-      let end = ends.get(k);
-      if (end === undefined) {
-        end = rubyExtent(lines, k).end;
-        ends.set(k, end);
-      }
-      if (end >= L) return k;
+      if (extentFor(k).end >= L) return k;
     }
     return undefined;
   };
@@ -577,22 +558,22 @@ function analyzeRuby(src: string): OtherFindings {
       addId(existing, t.id);
       continue;
     }
-    const ext = rubyExtent(lines, h);
-    ends.set(h, ext.end);
+    const ext = extentFor(h);
+    const body = ext.body === 'multiline' ? lines.slice(h + 1, ext.end).join('\n') : ext.body === 'inline' ? lines[h]! : '';
     const suite = RB_SUITE.test(lines[h]!);
     const headStart = lineIdx.starts[h]!;
     const headEnd = headStart + lines[h]!.length;
     const lit = titleLit(s, t.idx, headEnd, headStart);
     const bodyFrom = lineIdx.starts[Math.min(h + 1, lineIdx.starts.length - 1)]!;
     const bodyTo = ext.end + 1 < lineIdx.starts.length ? lineIdx.starts[ext.end + 1]! : src.length;
-    const judged = judgeBody(ext.body, RB_ASSERTION, rubyTrivial);
+    const judged = judgeBody(body, RB_ASSERTION, rubyTrivial);
     const test: OtherTest = {
       line: t.line,
       title: lineText(src, t.idx),
       ids: [t.id],
       ...judged,
       name: stripTags(lit),
-      words: bodyWords(ext.body, litsIn(s, headEnd, Math.max(bodyTo, bodyFrom))),
+      words: bodyWords(body, litsIn(s, headEnd, Math.max(bodyTo, bodyFrom))),
       ...(suite ? { suite: true } : {}),
     };
     if (test.name === '') test.name = stripTags(test.title);
@@ -602,7 +583,7 @@ function analyzeRuby(src: string): OtherFindings {
   // A suite tag with tagged examples inside it: count them (they are tests of their own).
   for (const [h, test] of byHeader) {
     if (!test.suite) continue;
-    const end = ends.get(h) ?? h;
+    const end = extentFor(h).end;
     let inner = 0;
     for (const [h2] of byHeader) if (h2 > h && h2 <= end) inner++;
     if (inner > 0) test.inner = inner;
@@ -643,20 +624,16 @@ interface Container {
   litTitle?: boolean;
 }
 
-/** Start of the region of leading comments and attributes of an item that begins at `at`: just after the previous statement or block boundary, from the next line. */
-function regionStart(code: string, at: number, boundary: RegExp): number {
-  let k = at - 1;
-  while (k >= 0 && !boundary.test(code[k]!)) k--;
-  return afterLine(code, k + 1, at);
-}
-
 function analyzePhp(src: string): OtherFindings {
   const s = stripPhp(src);
   const code = s.code;
   const lineIdx = new Lines(src);
   const { found, tags } = collectTags(src, lineIdx);
   const out: OtherFindings = { tests: [], tags };
-  const boundary = /[;{}]/;
+  if (found.length === 0) return out;
+  const pairs = bracketPairs(code);
+  const boundaries = new StatementBoundaries(code);
+  const regionStart = (at: number) => lineIdx.afterLine(boundaries.before(at) + 1, at);
   const cs: Container[] = [];
 
   const fnRe = /\bfunction\s+&?\s*([A-Za-z_]\w*)\s*\(/g;
@@ -664,33 +641,31 @@ function analyzePhp(src: string): OtherFindings {
   while ((m = fnRe.exec(code)) !== null && cs.length < MAX_CONTAINERS) {
     const name = m[1]!;
     const paren = m.index + m[0].length - 1;
-    const pc = matchClose(code, paren);
+    const pc = pairs[paren]!;
     if (pc === -1) continue;
-    let k = pc + 1;
-    while (k < code.length && code[k] !== '{' && code[k] !== ';') k++;
+    const k = boundaries.atOrAfter(pc + 1);
     if (code[k] !== '{') continue; // abstract or interface method: nothing to judge
-    const close = matchClose(code, k);
+    const close = pairs[k]!;
     if (close === -1) continue;
-    const from = regionStart(code, m.index, boundary);
+    const from = regionStart(m.index);
     const header = src.slice(from, m.index);
     const isTest = /^test/i.test(name) || /@test\b/.test(header) || /#\[[^\]]*\bTest\s*[\](,]/.test(header);
     cs.push({ from, to: close, bodyFrom: k, bodyTo: close, name, suite: false, headerOnly: false, isTest });
   }
   const classRe = /\b(?:(?:final|abstract|readonly)\s+)*class\s+([A-Za-z_]\w*)/g;
   while ((m = classRe.exec(code)) !== null && cs.length < MAX_CONTAINERS) {
-    let k = m.index + m[0].length;
-    while (k < code.length && code[k] !== '{' && code[k] !== ';') k++;
+    const k = boundaries.atOrAfter(m.index + m[0].length);
     if (code[k] !== '{') continue;
-    const close = matchClose(code, k);
+    const close = pairs[k]!;
     if (close === -1) continue;
-    cs.push({ from: regionStart(code, m.index, boundary), to: k, bodyFrom: k, bodyTo: close, name: m[1]!, suite: true, headerOnly: true, isTest: true });
+    cs.push({ from: regionStart(m.index), to: k, bodyFrom: k, bodyTo: close, name: m[1]!, suite: true, headerOnly: true, isTest: true });
   }
   const pestRe = /(?<![\w$>:])(it|test|describe)\s*\(/g;
   while ((m = pestRe.exec(code)) !== null && cs.length < MAX_CONTAINERS) {
     const paren = m.index + m[0].length - 1;
-    const close = matchClose(code, paren);
+    const close = pairs[paren]!;
     if (close === -1) continue;
-    cs.push({ from: regionStart(code, m.index, boundary), to: close, bodyFrom: paren, bodyTo: close, name: '', suite: m[1] === 'describe', headerOnly: false, isTest: true, litTitle: true });
+    cs.push({ from: regionStart(m.index), to: close, bodyFrom: paren, bodyTo: close, name: '', suite: m[1] === 'describe', headerOnly: false, isTest: true, litTitle: true });
   }
 
   const byContainer = new Map<Container, OtherTest>();
@@ -766,11 +741,12 @@ function rustConst(expr: string): boolean {
 
 function rustTrivial(code: string): Range[] {
   const out: Range[] = [];
+  const pairs = bracketPairs(code);
   const re = /\b(?:debug_)?assert(_eq|_ne)?!\s*([([{])/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(code)) !== null && out.length < 2000) {
     const open = m.index + m[0].length - 1;
-    const close = matchClose(code, open);
+    const close = pairs[open]!;
     if (close === -1) continue;
     const args = splitTopLevel(code.slice(open + 1, close));
     const trivial = m[1] ? args.length >= 2 && rustConst(args[0]!) && rustConst(args[1]!) : args.length >= 1 && rustConst(args[0]!);
@@ -786,6 +762,9 @@ function analyzeRust(src: string): OtherFindings {
   const lineIdx = new Lines(src);
   const { found, tags } = collectTags(src, lineIdx);
   const out: OtherFindings = { tests: [], tags };
+  if (found.length === 0) return out;
+  const pairs = bracketPairs(code);
+  const boundaries = new StatementBoundaries(code);
   const cs: Container[] = [];
   const fnRe = /\bfn\s+([A-Za-z_]\w*)/g;
   let m: RegExpExecArray | null;
@@ -806,12 +785,7 @@ function analyzeRust(src: string): OtherFindings {
         continue;
       }
       if (code[k] === ']') {
-        let depth = 0;
-        let o = k;
-        for (; o >= 0; o--) {
-          if (code[o] === ']') depth++;
-          else if (code[o] === '[' && --depth === 0) break;
-        }
+        const o = pairs[k]!;
         if (o <= 0 || code[o - 1] !== '#') break;
         const attr = src.slice(o + 1, k);
         if (RUST_TEST_ATTR.test(attr)) isTest = true;
@@ -823,14 +797,13 @@ function analyzeRust(src: string): OtherFindings {
       break;
     }
     if (!isTest) continue;
-    let b = m.index + m[0].length;
-    while (b < code.length && code[b] !== '{' && code[b] !== ';') b++;
+    const b = boundaries.atOrAfter(m.index + m[0].length);
     if (code[b] !== '{') continue;
-    const close = matchClose(code, b);
+    const close = pairs[b]!;
     if (close === -1) continue;
     let rs = first - 1;
     while (rs >= 0 && /\s/.test(code[rs]!)) rs--;
-    cs.push({ from: afterLine(code, rs + 1, first), to: close, bodyFrom: b, bodyTo: close, name: m[1]!, suite: false, headerOnly: false, isTest: true, shouldPanic });
+    cs.push({ from: lineIdx.afterLine(rs + 1, first), to: close, bodyFrom: b, bodyTo: close, name: m[1]!, suite: false, headerOnly: false, isTest: true, shouldPanic });
   }
   const byContainer = new Map<Container, OtherTest>();
   for (const t of found) {
