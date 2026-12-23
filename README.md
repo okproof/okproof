@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo-light.svg" alt="okproof" width="260">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/evidence-gate/logo-dark.svg">
+    <img src="docs/assets/evidence-gate/logo-light.svg" alt="okproof" width="300">
   </picture>
 </p>
 
