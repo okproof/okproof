@@ -80,7 +80,7 @@ test('retaggedInFile: a test keeping its tag, or an old tagged test gaining a se
 test('retaggedInFile: a Python test function that gained a marker is listed', () => {
   const base = 'def test_skip():\n    assert skip() is True\n';
   const head = '@pytest.mark.okproof("7.skip")\ndef test_skip():\n    assert skip() is True\n';
-  const r = retaggedInFile('tests/test_pay.py', base, head);
+  const r = retaggedInFile('tests/test_playlist.py', base, head);
   assert.equal(r.length, 1);
   assert.deepEqual(r[0]!.gained, ['7.skip']);
 });
