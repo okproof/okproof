@@ -2290,7 +2290,7 @@ that okproof can bind to the criterion, the criteria text, the commit and the pe
 
 ```sh
 npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
-  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+  --build "$(git rev-parse HEAD)" --notes "viewed on screen" --sign-key ~/.ssh/okproof_ed25519
 npx okproof manual check
 npx okproof gate --results junit.xml --accept-manual
 ```
@@ -2315,6 +2315,20 @@ npx okproof gate --results junit.xml --accept-manual
 - `expires` (optional) is the last UTC calendar day on which the record can count. After that day it is ignored.
 - The tester is an id or an email (letters, digits, `. _ @ + -`).
 - The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## History limit
+
+Each issue's manual evidence file can hold up to 1,000 records for the current criteria. At the
+limit, `manual add` can replace a record with the same criterion, tester and date, but it cannot
+append a new record. A rejected append leaves the file unchanged.
+
+If the history for the current criteria has more than 1,000 records, `manual check` and gates that
+accept manual evidence report a validation error rather than use a partial history. To make room or
+recover an oversized history, archive older records separately and remove them from the active file
+before retrying. Do not edit the contents of records you keep.
+
+A file tied to earlier criteria is ignored regardless of record count. After retesting updated
+criteria, `manual add` starts a new history for them.
 
 ## Renewal reminders
 
