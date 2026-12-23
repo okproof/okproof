@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { PAGE_USAGE } from './cli-usage.js';
 import { MAX_RESULTS_BYTES } from './junit.js';
 import { readFileCapped } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
@@ -83,7 +84,7 @@ export async function readPageRuns(inputs: string[]): Promise<PageRun[]> {
 
 /** okproof page [--out file.html] [--title text] <ledger.json|dir>... */
 export async function runPageCommand(argv: string[]): Promise<number> {
-  const usage = 'Usage: okproof page [--out file.html] [--title text] <ledger.json|dir>... (oldest first)';
+  const usage = `Usage: ${PAGE_USAGE}`;
   let out = 'okproof-proof-page.html';
   let title: string | undefined;
   const inputs: string[] = [];

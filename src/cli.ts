@@ -47,6 +47,7 @@ import { runExplain } from './explain.js';
 import { renderSuggestions, suggestTests } from './suggest.js';
 import { parseTagScope, type TagScope } from './tag-scope.js';
 import { proofDirs, takeValues } from './args.js';
+import { completeHelp } from './cli-usage.js';
 import { parseIssueList } from './gate.js';
 // The verifier, the browser driver, the MCP server and the less used commands are loaded when their command runs,
 // so `gate`, `ingest` and the agent hooks do not pay for them on every call.
@@ -81,6 +82,7 @@ const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issu
 /** The usage text, one command per line (the source string keeps commands apart with " | "). */
 const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
+const HELP_USAGE = completeHelp(USAGE);
 
 /** The usage lines of one command (`okproof gate --help`, `okproof help gate`), or undefined for an unknown command. */
 function commandUsage(usage: string, command: string): string | undefined {
@@ -90,14 +92,15 @@ function commandUsage(usage: string, command: string): string | undefined {
   return `Usage:\n${lines.join('\n')}${notes ? `\n\n${notes}` : ''}`;
 }
 
-const helpFor = argv[0] === 'help' ? argv[1] : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
+const helpTarget = argv[1] === '--help' || argv[1] === '-h' ? 'help' : argv[1];
+const helpFor = argv[0] === 'help' ? helpTarget : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
 if (argv[0] === '--help' || argv[0] === '-h' || (argv[0] === 'help' && helpFor === undefined)) {
-  console.log(USAGE);
+  console.log(HELP_USAGE);
   process.exit(0);
 }
 if (helpFor !== undefined && !helpFor.startsWith('-')) {
-  const one = commandUsage(USAGE, helpFor);
-  console.log(one ?? `Unknown command "${helpFor}".\n\n${USAGE}`);
+  const one = commandUsage(HELP_USAGE, helpFor);
+  console.log(one ?? `Unknown command "${helpFor}".\n\n${HELP_USAGE}`);
   process.exit(one === undefined ? 2 : 0);
 }
 if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {

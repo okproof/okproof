@@ -1939,6 +1939,8 @@ Source file: docs/harden.md
 When the verifier finds a bug and a fix makes its replay pass, `okproof harden` turns the saved repro
 (`.okproof/repro/<criterion>.json`) into a Playwright test tagged to the criterion, so the proof survives without the verifier.
 
+Use `okproof harden --help` or `okproof help harden` to see the options without running the command.
+
 ```sh
 npx okproof verify --replay-only --json replays.json        # the bug no longer reproduces
 npx okproof harden .okproof/repro/142.1.json --replays replays.json
@@ -2828,6 +2830,8 @@ Source file: docs/proof-page.md
 
 `okproof page` writes one static HTML file for a repository: for each issue, its criteria as rows and the runs as
 columns, so the history of every criterion's verdict across pull requests reads at a glance.
+
+Use `okproof page --help` or `okproof help page` to see the options without running the command.
 
 ```sh
 npx okproof page --out proof.html --title "acme/shop proof" runs/1/ledger-142.json runs/2/ledger-142.json
