@@ -3232,6 +3232,12 @@ a run with a lot of `system-out` no longer has to be split:
 - TRX, TAP, Cucumber JSON and Jest JSON are converted from a whole document, so above 50 MB they are still refused
   with the "larger than the 50 MB limit" message. Split them or drop noisy output.
 
+Across one run, all result files together can contain up to 2 GiB, including streamed files.
+Files read whole also count toward a separate 200 MiB buffered total. Both totals use the
+input bytes, including non-ASCII text and any UTF-8 byte-order mark. A single streamed
+JUnit or CTRF file can still use the full 2 GiB. If a run exceeds a limit, split it into
+separate runs or omit noisy output such as `system-out` from its reports.
+
 The digest recorded in the ledger is the SHA-256 of the file's bytes in both cases.
 
 ---
