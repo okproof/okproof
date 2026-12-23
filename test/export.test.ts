@@ -174,3 +174,27 @@ test('metadata cannot be silently replaced by another explicit format', (t) => {
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
 });
+
+
+test('export rejects result-evaluation flags without applying them or writing a file', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'okproof-export-opts-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = join(dir, 'ledger-1.json');
+  const out = join(dir, 'prior-export');
+  writeFileSync(input, JSON.stringify(ledger('1', ['met'])));
+  writeFileSync(out, 'existing export');
+  for (const [format, flag, ...value] of [
+    ['csv', '--min-level', 'E4'],
+    ['xray', '--expect-commit', 'a'.repeat(40)],
+    ['stats', '--baseline', '1'],
+    ['metadata', '--lint'],
+    ['metadata', '--tests', 'tests'],
+    ['metadata', '--max-claims', '0'],
+  ]) {
+    const result = runExport('--format', format!, input, '--out', out, flag!, ...value);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trim(), `Unknown option ${flag} for okproof export.`);
+    assert.equal(readFileSync(out, 'utf8'), 'existing export');
+  }
+});

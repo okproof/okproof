@@ -1,7 +1,8 @@
 # Exporting ledgers: traceability, Xray, proof rate, and sharing
 
 `okproof export` turns ledger files (`ledger-<issue>.json`, from a run or from CI artifacts) into formats other tools
-and people read. The verdicts are the ledgers' own; nothing is re-judged. Every ledger is validated first, as
+and people read. The verdicts are the ledgers' own; nothing is re-judged. Export rejects result-evaluation options such
+as `--min-level` and `--expect-commit`; apply those when running the gate. Every ledger is validated first, as
 `okproof report` does, and an invalid one stops the export.
 
 ```sh

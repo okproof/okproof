@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "issue": "41",
+  "title": "Show the total before payment",
+  "entries": [
+    {
+      "id": "41.total",
+      "text": "The order total is visible before payment",
+      "verdict": "met",
+      "level": 2,
+      "required": 2
+    }
+  ],
+  "proven": true
+}

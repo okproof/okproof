@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "issue": "42",
+  "title": "Sample checkout rollout",
+  "entries": [
+    {
+      "id": "42.total",
+      "text": "Show the order total before payment",
+      "verdict": "met",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:42.total]",
+          "status": "passed",
+          "assertions": 2
+        }
+      ],
+      "level": 4,
+      "required": 2
+    },
+    {
+      "id": "42.retry",
+      "text": "Keep one cart after refreshing checkout",
+      "verdict": "flaky",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:42.retry]",
+          "status": "flaky",
+          "assertions": 1
+        }
+      ],
+      "level": 0,
+      "required": 2
+    },
+    {
+      "id": "42.email",
+      "text": "Send one receipt per order",
+      "verdict": "failed",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:42.email]",
+          "status": "failed",
+          "assertions": 1
+        }
+      ],
+      "level": 0,
+      "required": 2
+    },
+    {
+      "id": "42.tax",
+      "text": "Show tax details before paying",
+      "verdict": "unproven",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:42.tax]",
+          "status": "passed",
+          "assertions": 0
+        }
+      ],
+      "level": 1,
+      "required": 2
+    },
+    {
+      "id": "42.date",
+      "text": "Show the estimated shipping date",
+      "verdict": "untested",
+      "tests": [],
+      "level": 0,
+      "required": 2
+    },
+    {
+      "id": "42.cancel",
+      "text": "Return stock after a cancellation",
+      "verdict": "insufficient",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:42.cancel]",
+          "status": "passed",
+          "assertions": 1
+        }
+      ],
+      "level": 2,
+      "required": 3
+    }
+  ],
+  "proven": false
+}

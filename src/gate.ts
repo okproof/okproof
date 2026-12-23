@@ -10,7 +10,7 @@ import { assertNever, parseLedgerText, type Ledger } from './ledger.js';
 import { criteriaHash, readVerifyFile } from './verify/ledger.js';
 import { techniqueFindings } from './techniques.js';
 import { redFirstFindings } from './red-first-gate.js';
-import { readManualEvidence } from './manual-evidence.js';
+import { manualExpiryWarningDays, readManualEvidence } from './manual-evidence.js';
 import { staleTagProblems } from './taghash.js';
 import { ledgerBuildProblem, resolveExpectation, verifyUrlProblem, type BuildExpectation } from './build-identity.js';
 import { criteriaProblems, diffCriteria, weakening } from './criteria-diff.js';
@@ -404,7 +404,7 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
     for (const f of await techniqueFindings(dir, proof, options)) problems.push(f.message);
     if (options.requireRedFirst) for (const f of await redFirstFindings(dir, proof)) problems.push(f.message);
     {
-      const m = await readManualEvidence(dir, proof);
+      const m = await readManualEvidence(dir, proof, { warnExpiryDays: options.acceptManual ? manualExpiryWarningDays() : undefined });
       if (options.acceptManual) {
         problems.push(...m.problems);
         for (const n of m.notes) notes.push(`#${proof.issue}: ${n}`);

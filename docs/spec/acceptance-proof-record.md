@@ -66,7 +66,7 @@ A signed in-toto statement over the ledger files. The predicate type is `https:/
 
 A **producer** conforms when its records validate against `docs/schemas/ledger-run.schema.json` and obey the MUST rules above. A **consumer** conforms when it refuses a record that is not an object, has a non-array `entries`, an unknown verdict, an evidence level outside E0 to E4, or a `proven` that disagrees with its entries, and ignores unknown fields.
 
-Conformance fixtures (valid and invalid records) are not published yet. Until they are, the test suite (`test/ledger-boundary.test.ts` and `test/ledger.test.ts`) is the reference. Publishing fixtures under `docs/spec/fixtures/` is the next step before this draft can be called stable.
+The [versioned conformance fixtures](fixtures/README.md) publish valid and invalid records with expected reader outcomes. They supplement the boundary and ledger tests (`test/ledger-boundary.test.ts` and `test/ledger.test.ts`); publishing the fixtures does not make this draft stable.
 
 ## 4. Not specified yet
 

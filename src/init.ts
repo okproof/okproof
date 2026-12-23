@@ -164,21 +164,40 @@ def test_does_the_thing(claim):
   }
 }
 
+const PLAYWRIGHT_RESULTS = 'okproof-results.json';
+
+/** Keep generated Playwright evidence outside the checkout, so a committed result is not used as fresh output. */
+function resultArtifactRoot(runner: Runner): string {
+  return runner === 'playwright' ? `${DOLLAR}{{ runner.temp }}/` : '';
+}
+
 /** The install and test steps for a runner, and the results file they write. Shared by the single and the split workflow. */
 function runnerSteps(runner: Runner): { setup: string; results: string } {
   let setup: string;
   let results: string;
   switch (runner) {
     case 'playwright':
-      results = 'junit.xml';
+      results = PLAYWRIGHT_RESULTS;
       setup = `      - run: npm ci
-      # Playwright's JUnit reporter does not mark retried-then-passed tests as flaky.
-      # For flaky detection add the okproof reporter too: reporter: [['junit'], ['okproof/playwright']]
+      # Install okproof as a dev dependency and append this entry to your existing Playwright reporters:
+      # ['okproof/playwright', { github: false, resultsFile: process.env.OKPROOF_PLAYWRIGHT_RESULTS_FILE }]
+      # See https://github.com/okproof/okproof/blob/main/docs/recipes/playwright.md
       - run: npx playwright install --with-deps chromium
-      - name: Run tests (JUnit)
-        run: npx playwright test --reporter=junit
+      - name: Run tests (retry-aware CTRF)
         env:
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: junit.xml`;
+          OKPROOF_PLAYWRIGHT_RESULTS_FILE: ${resultArtifactRoot(runner)}${results}
+        run: |
+          rm -f -- "$OKPROOF_PLAYWRIGHT_RESULTS_FILE"
+          npx playwright test
+      - name: Require okproof reporter results
+        if: ${DOLLAR}{{ !cancelled() }}
+        env:
+          OKPROOF_PLAYWRIGHT_RESULTS_FILE: ${resultArtifactRoot(runner)}${results}
+        run: |
+          if ! test -s "$OKPROOF_PLAYWRIGHT_RESULTS_FILE"; then
+            echo "::error::No retry-aware results. Add the okproof/playwright reporter to your config as shown above."
+            exit 1
+          fi`;
       break;
     case 'vitest':
       results = 'junit.xml';
@@ -248,7 +267,7 @@ ${ref.comments.map((c) => `      ${c}\n`).join('')}      - id: okproof
         if: ${DOLLAR}{{ !cancelled() }}
         uses: ${ref.uses}
         with:
-          results: ${results}
+          results: ${resultArtifactRoot(runner)}${results}
 `;
 }
 
@@ -260,6 +279,7 @@ ${ref.comments.map((c) => `      ${c}\n`).join('')}      - id: okproof
 export function workflowsFor(opts: { runner: Runner; ref?: ActionRef }): { tests: string; gate: string } {
   const ref = opts.ref ?? okproofActionRef();
   const { setup, results } = runnerSteps(opts.runner);
+  const artifactRoot = resultArtifactRoot(opts.runner);
   const tests = `# okproof, part 1 of 2: run the project's own tests with NO write access.
 # This workflow executes the pull request's code (npm ci, the test command). That code can write any file, so this job
 # gets a read-only token and no secrets, and it only produces data: the results file and okproof-pr.json (the pull
@@ -293,15 +313,16 @@ ${setup}
           HEAD_SHA: ${DOLLAR}{{ github.event.pull_request.head.sha }}
           MERGE_SHA: ${DOLLAR}{{ github.sha }}
           BASE_REF: ${DOLLAR}{{ github.event.pull_request.base.ref }}
+          PR_METADATA: ${artifactRoot}okproof-pr.json
         run: |
-          node -e 'const e = process.env; require("node:fs").writeFileSync("okproof-pr.json", JSON.stringify({ pr: Number(e.PR_NUMBER), head_sha: e.HEAD_SHA, merge_sha: e.MERGE_SHA, base_ref: e.BASE_REF }) + "\\n")'
+          node -e 'const e = process.env; require("node:fs").writeFileSync(e.PR_METADATA, JSON.stringify({ pr: Number(e.PR_NUMBER), head_sha: e.HEAD_SHA, merge_sha: e.MERGE_SHA, base_ref: e.BASE_REF }) + "\\n")'
       - uses: ${UPLOAD_ARTIFACT}
         if: ${DOLLAR}{{ !cancelled() }}
         with:
           name: okproof-results
           path: |
-            ${results}
-            okproof-pr.json
+            ${artifactRoot}${results}
+            ${artifactRoot}okproof-pr.json
           if-no-files-found: error
           retention-days: 7
 `;
@@ -636,7 +657,14 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   lines.push('  2. npx okproof check   # prints the [okproof:<id>] tag for each criterion');
   lines.push(`  3. Tag every test that covers a criterion with [okproof:<id>] in its title (${runner}); copy this:`);
   for (const l of tagExample(runner, `${id}.1`).snippet.split('\n')) lines.push(`       ${l}`);
-  lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof ingest junit.xml && npx okproof gate');
+  if (runner === 'playwright' && opts.workflow) {
+    lines.push('  4. Install okproof as a dev dependency, then append this entry to your existing Playwright reporters:');
+    lines.push("       ['okproof/playwright', { github: false, resultsFile: process.env.OKPROOF_PLAYWRIGHT_RESULTS_FILE }]");
+    lines.push(`     Run locally (POSIX): OKPROOF_PLAYWRIGHT_RESULTS_FILE=${PLAYWRIGHT_RESULTS} npx playwright test`);
+    lines.push(`     Gate those results: npx okproof gate --results ${PLAYWRIGHT_RESULTS} --strict-assertions`);
+  } else {
+    lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof ingest junit.xml && npx okproof gate');
+  }
   if (!opts.workflow) lines.push('  5. Add CI with: npx okproof init --workflow --runner <runner>');
   else if (opts.split) lines.push('  5. Commit the two files in .github/workflows/ (okproof-tests.yml, okproof-gate.yml) to the default branch and make the "okproof" check required. See docs/fork-pull-requests.md.');
   else lines.push('  5. Commit .github/workflows/okproof.yml and make the "prove" job a required check.');

@@ -10,12 +10,32 @@ import { apiBase } from './github.js';
 import { globMatch } from './lint.js';
 
 export type Level = 'pass' | 'warn' | 'fail';
+type DoctorStatus = 'passed' | 'failed' | 'skipped' | 'unavailable';
+type DoctorCategory = 'configuration' | 'permissions' | 'network';
+type DoctorCheckId = 'codeowners' | 'gitignore' | 'workflow' | 'workflow-checks' | 'workflow-labeled'
+  | 'base' | 'shallow-guards' | 'fetch-depth' | 'github' | 'required-check' | 'codeowner-review';
+
+const SEVERITY = { pass: 'info', warn: 'warning', fail: 'error' } as const;
 
 export interface DoctorCheck {
   level: Level;
   /** Short stable id such as "codeowners". */
-  id: string;
+  id: DoctorCheckId;
   message: string;
+  category: DoctorCategory;
+  status: DoctorStatus;
+  remediation: string | null;
+}
+
+function check(
+  id: DoctorCheckId,
+  level: Level,
+  message: string,
+  remediation: string | null = null,
+  category: DoctorCategory = 'configuration',
+  status: DoctorStatus = level === 'pass' ? 'passed' : 'failed',
+): DoctorCheck {
+  return { id, level, message, category, status, remediation };
 }
 
 export interface DoctorOptions {
@@ -38,6 +58,17 @@ export interface DoctorResult {
   /** False when any check failed. */
   ok: boolean;
   lines: string[];
+}
+
+export function doctorJson(result: DoctorResult) {
+  return {
+    schemaVersion: 1 as const,
+    command: 'doctor' as const,
+    ok: result.ok,
+    checks: result.checks.map(({ id, level, message, category, status, remediation }) => ({
+      id, severity: SEVERITY[level], status, category, message, remediation,
+    })),
+  };
 }
 
 const MAX_BYTES = 1_000_000;
@@ -127,22 +158,22 @@ async function checkCodeowners(cwd: string, dir: string, out: DoctorCheck[]): Pr
     }
   }
   if (text === undefined) {
-    out.push({ level: 'fail', id: 'codeowners', message: `No CODEOWNERS file. Add .github/CODEOWNERS with "/${dir}/ @your-team" so criteria cannot change without review.` });
+    out.push(check('codeowners', 'fail', `No CODEOWNERS file. Add .github/CODEOWNERS with "/${dir}/ @your-team" so criteria cannot change without review.`, `Add .github/CODEOWNERS with "/${dir}/ @your-team".`));
     return;
   }
   const probe = `${dir}/probe.md`;
   const owners = ownersOf(codeownersRules(text), probe);
-  if (owners === undefined) out.push({ level: 'fail', id: 'codeowners', message: `${where} has no rule covering ${dir}/. Add "/${dir}/ @your-team".` });
-  else if (owners.length === 0) out.push({ level: 'fail', id: 'codeowners', message: `${where}: the rule matching ${dir}/ names no owner, which leaves it unowned.` });
-  else out.push({ level: 'pass', id: 'codeowners', message: `${where} covers ${dir}/ (${owners.join(' ')}).` });
+  if (owners === undefined) out.push(check('codeowners', 'fail', `${where} has no rule covering ${dir}/. Add "/${dir}/ @your-team".`, `Add "/${dir}/ @your-team" to ${where}.`));
+  else if (owners.length === 0) out.push(check('codeowners', 'fail', `${where}: the rule matching ${dir}/ names no owner, which leaves it unowned.`, `Name an owner for ${dir}/ in the matching ${where} rule.`));
+  else out.push(check('codeowners', 'pass', `${where} covers ${dir}/ (${owners.join(' ')}).`));
 }
 
 async function checkGitignore(cwd: string, dir: string, out: DoctorCheck[]): Promise<void> {
   const text = (await readText(join(cwd, '.gitignore'))) ?? '';
   const paths = [`${dir}/ledger-1.json`, `${dir}/ledger-1.md`];
   const missing = paths.filter((p) => !isIgnored(text, p));
-  if (missing.length === 0) out.push({ level: 'pass', id: 'gitignore', message: `.gitignore ignores ${dir}/ledger-* (ledgers are rebuilt from test results, never trusted from git).` });
-  else out.push({ level: 'warn', id: 'gitignore', message: `.gitignore does not ignore ${missing.map((m) => m.replace('1', '*')).join(', ')}. Committed ledgers can be written by hand; add "${dir}/ledger-*" to .gitignore.` });
+  if (missing.length === 0) out.push(check('gitignore', 'pass', `.gitignore ignores ${dir}/ledger-* (ledgers are rebuilt from test results, never trusted from git).`));
+  else out.push(check('gitignore', 'warn', `.gitignore does not ignore ${missing.map((m) => m.replace('1', '*')).join(', ')}. Committed ledgers can be written by hand; add "${dir}/ledger-*" to .gitignore.`, `Add "${dir}/ledger-*" to .gitignore.`));
 }
 
 /** Lines of the `with:` block of the step that starts at `usesLine` (same step only). */
@@ -196,12 +227,12 @@ function pullRequestTrigger(lines: string[]): string | undefined {
 /** Warnings for a workflow that uses the Action but cannot publish a check run or read the criteria-change label override. */
 export function workflowCapabilityChecks(name: string, text: string): DoctorCheck[] {
   const out: DoctorCheck[] = [];
-  if (/^\s*checks\s*:\s*write\b/m.test(text)) out.push({ level: 'pass', id: 'workflow-checks', message: `${name}: has checks: write, so the Action can publish a check run.` });
-  else out.push({ level: 'warn', id: 'workflow-checks', message: `${name}: no "checks: write" permission, so the Action falls back to the job summary instead of a check run. Add "checks: write" under the job's permissions.` });
+  if (/^\s*checks\s*:\s*write\b/m.test(text)) out.push(check('workflow-checks', 'pass', `${name}: has checks: write, so the Action can publish a check run.`, null, 'permissions'));
+  else out.push(check('workflow-checks', 'warn', `${name}: no "checks: write" permission, so the Action falls back to the job summary instead of a check run. Add "checks: write" under the job's permissions.`, 'Add "checks: write" to the job permissions.', 'permissions'));
   const trigger = pullRequestTrigger(text.split(/\r?\n/));
   if (trigger !== undefined) {
-    if (/\blabeled\b/.test(trigger) && /\bunlabeled\b/.test(trigger)) out.push({ level: 'pass', id: 'workflow-labeled', message: `${name}: runs on labeled and unlabeled, so the okproof-criteria-change label override takes effect at once.` });
-    else out.push({ level: 'warn', id: 'workflow-labeled', message: `${name}: the pull_request trigger does not list labeled and unlabeled, so the okproof-criteria-change label override is ignored until the next push. Use "types: [opened, synchronize, reopened, labeled, unlabeled]".` });
+    if (/\blabeled\b/.test(trigger) && /\bunlabeled\b/.test(trigger)) out.push(check('workflow-labeled', 'pass', `${name}: runs on labeled and unlabeled, so the okproof-criteria-change label override takes effect at once.`));
+    else out.push(check('workflow-labeled', 'warn', `${name}: the pull_request trigger does not list labeled and unlabeled, so the okproof-criteria-change label override is ignored until the next push. Use "types: [opened, synchronize, reopened, labeled, unlabeled]".`, 'Add labeled and unlabeled to the pull_request trigger types.'));
   }
   return out;
 }
@@ -232,30 +263,30 @@ async function checkWorkflows(cwd: string, out: DoctorCheck[]): Promise<void> {
         const w = withBlock(lines, i);
         const results = w.find((l) => keyOf(l) === 'results');
         const committed = w.find((l) => keyOf(l) === 'allow-committed-ledgers');
-        if (results && valueOf(results) !== '') out.push({ level: 'pass', id: 'workflow', message: `${n}: the okproof Action gets a results input.` });
-        else if (committed && valueOf(committed) === 'true') out.push({ level: 'warn', id: 'workflow', message: `${n}: allow-committed-ledgers is true, so the gate trusts ledgers committed to git.` });
-        else out.push({ level: 'fail', id: 'workflow', message: `${n}: the okproof Action has no results input; it would trust committed ledgers. Set results: junit.xml (or your CTRF file).` });
+        if (results && valueOf(results) !== '') out.push(check('workflow', 'pass', `${n}: the okproof Action gets a results input.`));
+        else if (committed && valueOf(committed) === 'true') out.push(check('workflow', 'warn', `${n}: allow-committed-ledgers is true, so the gate trusts ledgers committed to git.`, 'Provide a results input and stop trusting committed ledgers.'));
+        else out.push(check('workflow', 'fail', `${n}: the okproof Action has no results input; it would trust committed ledgers. Set results: junit.xml (or your CTRF file).`, 'Set results to your JUnit or CTRF output file.'));
         const allowEmpty = w.find((l) => keyOf(l) === 'allow-empty');
-        if (allowEmpty && valueOf(allowEmpty) === 'true') out.push({ level: 'pass', id: 'workflow', message: `${n}: allow-empty is on, so the check can run on every pull request.` });
+        if (allowEmpty && valueOf(allowEmpty) === 'true') out.push(check('workflow', 'pass', `${n}: allow-empty is on, so the check can run on every pull request.`));
       } else if (/\bokproof\s+gate\b/.test(t) && !t.startsWith('#')) {
         found = true;
-        if (/--results\b/.test(t)) out.push({ level: 'pass', id: 'workflow', message: `${n}: okproof gate runs with --results.` });
-        else out.push({ level: 'fail', id: 'workflow', message: `${n}: okproof gate runs without --results; it would trust committed ledgers.` });
-        if (!/--base/.test(t) && !/OKPROOF_REQUIRE_BASE/.test(text)) out.push({ level: 'warn', id: 'base', message: `${n}: okproof gate runs without --base, so weakened criteria and changed tests are not detected. Add --base origin/<branch> and set OKPROOF_REQUIRE_BASE=1 (or --require-base) to fail a run that has no base.` });
+        if (/--results\b/.test(t)) out.push(check('workflow', 'pass', `${n}: okproof gate runs with --results.`));
+        else out.push(check('workflow', 'fail', `${n}: okproof gate runs without --results; it would trust committed ledgers.`, 'Pass --results with the test result file.'));
+        if (!/--base/.test(t) && !/OKPROOF_REQUIRE_BASE/.test(text)) out.push(check('base', 'warn', `${n}: okproof gate runs without --base, so weakened criteria and changed tests are not detected. Add --base origin/<branch> and set OKPROOF_REQUIRE_BASE=1 (or --require-base) to fail a run that has no base.`, 'Pass --base origin/<branch> and enable --require-base.'));
       }
     }
     // The criteria and test guards compare with the merge base. A depth-1 checkout has none, so the guards fall back to the base tip and can report changes made on the base branch.
     const guardsOn = !/criteria-guard:\s*['"]?false/.test(text);
     const depthText = /fetch-depth:\s*['"]?(\d+)/.exec(text);
     const shallow = depthText ? depthText[1] === '1' : /\bokproof\s+gate\b[^\n]*--base\b/.test(text);
-    if (guardsOn && shallow && /okproof/.test(text)) out.push({ level: 'warn', id: 'shallow-guards', message: `${n}: the checkout is depth 1 (fetch-depth: 1 or the default) while the criteria guard compares with the base branch. Use fetch-depth: 0, or the Action, which deepens the history itself; otherwise the guard may report changes made on the base branch as this pull request's.` });
+    if (guardsOn && shallow && /okproof/.test(text)) out.push(check('shallow-guards', 'warn', `${n}: the checkout is depth 1 (fetch-depth: 1 or the default) while the criteria guard compares with the base branch. Use fetch-depth: 0, or the Action, which deepens the history itself; otherwise the guard may report changes made on the base branch as this pull request's.`, 'Use fetch-depth: 0 or let the okproof Action deepen the checkout.'));
     if (differential && found) {
       const depth = /fetch-depth:\s*['"]?(\d+)/.exec(text);
-      if (depth && (depth[1] === '0' || Number(depth[1]) > 1)) out.push({ level: 'pass', id: 'fetch-depth', message: `${n}: differential checks have history to compare (fetch-depth ${depth[1]}).` });
-      else out.push({ level: 'fail', id: 'fetch-depth', message: `${n}: differential checks need git history, but actions/checkout has no fetch-depth: 0 (the default is a single commit).` });
+      if (depth && (depth[1] === '0' || Number(depth[1]) > 1)) out.push(check('fetch-depth', 'pass', `${n}: differential checks have history to compare (fetch-depth ${depth[1]}).`));
+      else out.push(check('fetch-depth', 'fail', `${n}: differential checks need git history, but actions/checkout has no fetch-depth: 0 (the default is a single commit).`, 'Set actions/checkout fetch-depth to 0.'));
     }
   }
-  if (!found) out.push({ level: 'fail', id: 'workflow', message: 'No workflow in .github/workflows runs okproof (uses the Action or runs okproof gate).' });
+  if (!found) out.push(check('workflow', 'fail', 'No workflow in .github/workflows runs okproof (uses the Action or runs okproof gate).', 'Configure a workflow to run the okproof Action or okproof gate.'));
 }
 
 // ---------------------------------------------------------------------------
@@ -285,12 +316,26 @@ function api(opts: DoctorOptions, base: string): Api {
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// 403 can also mean rate limiting, so only classify it as access denial when
+// the API supplies a recognizable permissions error. Never infer it from 404.
+function deniedAccess(status: number, body: unknown): boolean {
+  return status === 401 || (status === 403 && isObj(body) && typeof body.message === 'string'
+    && /resource not accessible|requires authentication|insufficient permissions/i.test(body.message));
+}
+
+function accessRemedy(category: DoctorCategory): string {
+  return category === 'permissions'
+    ? 'Check that your read token can access the repository.'
+    : 'Verify the repository name, GitHub API access, and repository settings; then retry.';
+}
+
 interface Findings {
   /** Status check names required, or undefined when this source could not say. */
   contexts?: string[];
   /** require_code_owner_reviews, or undefined when unknown. */
   codeOwnerReview?: boolean;
   readable: boolean;
+  denied?: boolean;
   /** The branch is definitively unprotected by this source. */
   unprotected?: boolean;
 }
@@ -322,23 +367,23 @@ function fromProtection(status: number, body: unknown): Findings {
     return { readable: true, contexts, codeOwnerReview: prr?.require_code_owner_reviews === true };
   }
   if (status === 404 && isObj(body) && body.message === 'Branch not protected') return { readable: true, unprotected: true, contexts: [], codeOwnerReview: false };
-  return { readable: false };
+  return { readable: false, denied: deniedAccess(status, body) };
 }
 
 async function checkGitHub(opts: DoctorOptions, out: DoctorCheck[]): Promise<void> {
   const repo = opts.repo;
   if (!repo) {
-    out.push({ level: 'warn', id: 'github', message: 'No repository given (--repo owner/name), so branch protection was not checked.' });
+    out.push(check('github', 'warn', 'No repository given (--repo owner/name), so branch protection was not checked.', 'Run without --no-network and supply --repo owner/name or configure a GitHub origin.', 'network', 'skipped'));
     return;
   }
   if (!isRepoName(repo)) {
-    out.push({ level: 'fail', id: 'github', message: `--repo must look like owner/name, got "${repo}".` });
+    out.push(check('github', 'fail', `--repo must look like owner/name, got "${repo}".`, 'Supply a GitHub repository as --repo owner/name.'));
     return;
   }
   // Same rule as the GitHub client: https only, no credentials, query or fragment (the token is sent to this URL).
   const base = apiBase(opts.apiUrl);
   if (base === undefined) {
-    out.push({ level: 'fail', id: 'github', message: 'The GitHub API URL must be an https URL without credentials, a query or a fragment; branch protection was not checked.' });
+    out.push(check('github', 'fail', 'The GitHub API URL must be an https URL without credentials, a query or a fragment; branch protection was not checked.', 'Use an HTTPS GitHub API URL with no credentials, query, or fragment.'));
     return;
   }
   const a = api(opts, base);
@@ -346,27 +391,28 @@ async function checkGitHub(opts: DoctorOptions, out: DoctorCheck[]): Promise<voi
   try {
     const r = await a.get(`/repos/${repo}`);
     if (r.status !== 200 || !isObj(r.body) || typeof r.body.default_branch !== 'string') {
-      out.push({ level: 'warn', id: 'github', message: `Could not read ${repo} (HTTP ${r.status}); branch protection was not checked. ${opts.token ? '' : 'A token may be needed for a private repository.'}`.trim() });
+      const category = deniedAccess(r.status, r.body) ? 'permissions' : 'network';
+      out.push(check('github', 'warn', `Could not read ${repo} (HTTP ${r.status}); branch protection was not checked. ${opts.token ? '' : 'A token may be needed for a private repository.'}`.trim(), accessRemedy(category), category, 'unavailable'));
       return;
     }
     branch = r.body.default_branch;
   } catch (e) {
-    out.push({ level: 'warn', id: 'github', message: `Could not reach GitHub (${errorMessage(e)}); branch protection was not checked.` });
+    out.push(check('github', 'warn', `Could not reach GitHub (${errorMessage(e)}); branch protection was not checked.`, 'Check network access to the GitHub API and retry.', 'network', 'unavailable'));
     return;
   }
   if (!/^[\w./-]+$/.test(branch)) {
-    out.push({ level: 'warn', id: 'github', message: 'The default branch name is unusual; branch protection was not checked.' });
+    out.push(check('github', 'warn', 'The default branch name is unusual; branch protection was not checked.', 'Verify the default branch protection in the repository settings.', 'network', 'unavailable'));
     return;
   }
   const enc = branch.split('/').map(encodeURIComponent).join('/');
   const sources: Findings[] = [];
   try {
     const rs = await a.get(`/repos/${repo}/rules/branches/${enc}`);
-    sources.push(rs.status === 200 ? fromRulesets(rs.body) : { readable: false });
+    sources.push(rs.status === 200 ? fromRulesets(rs.body) : { readable: false, denied: deniedAccess(rs.status, rs.body) });
     const bp = await a.get(`/repos/${repo}/branches/${enc}/protection`);
     sources.push(fromProtection(bp.status, bp.body));
   } catch (e) {
-    out.push({ level: 'warn', id: 'github', message: `Could not read branch protection (${errorMessage(e)}).` });
+    out.push(check('github', 'warn', `Could not read branch protection (${errorMessage(e)}).`, 'Check network access to the GitHub API and retry.', 'network', 'unavailable'));
     return;
   }
   const readable = sources.filter((s) => s.readable);
@@ -376,16 +422,17 @@ async function checkGitHub(opts: DoctorOptions, out: DoctorCheck[]): Promise<voi
   const reviewed = readable.some((s) => s.codeOwnerReview === true);
   const allReadable = readable.length === sources.length;
   const nothingKnown = readable.length === 0;
+  const unavailableCategory = sources.some((source) => source.denied) ? 'permissions' : 'network';
 
-  if (required.length > 0) out.push({ level: 'pass', id: 'required-check', message: `${branch} requires the status check "${required[0]}".` });
-  else if (nothingKnown) out.push({ level: 'warn', id: 'required-check', message: `Could not read protection for ${branch} (no token, or it lacks admin read). Check by hand that the okproof job is a required status check.` });
-  else if (!allReadable) out.push({ level: 'warn', id: 'required-check', message: `No ruleset on ${branch} requires an okproof check, and classic branch protection could not be read (needs a token with admin read). Check by hand.` });
-  else out.push({ level: 'fail', id: 'required-check', message: `${branch} does not require the okproof check${opts.check ? ` "${opts.check}"` : ''}. Add it as a required status check (branch protection or a ruleset).` });
+  if (required.length > 0) out.push(check('required-check', 'pass', `${branch} requires the status check "${required[0]}".`));
+  else if (nothingKnown) out.push(check('required-check', 'warn', `Could not read protection for ${branch} (no token, or it lacks admin read). Check by hand that the okproof job is a required status check.`, 'Verify in the repository settings that the okproof job is a required check.', unavailableCategory, 'unavailable'));
+  else if (!allReadable) out.push(check('required-check', 'warn', `No ruleset on ${branch} requires an okproof check, and classic branch protection could not be read (needs a token with admin read). Check by hand.`, 'Verify the required okproof check in the repository settings.', unavailableCategory, 'unavailable'));
+  else out.push(check('required-check', 'fail', `${branch} does not require the okproof check${opts.check ? ` "${opts.check}"` : ''}. Add it as a required status check (branch protection or a ruleset).`, 'Make the okproof check required in branch protection or a ruleset.'));
 
-  if (reviewed) out.push({ level: 'pass', id: 'codeowner-review', message: `${branch} requires code-owner review.` });
-  else if (nothingKnown) out.push({ level: 'warn', id: 'codeowner-review', message: `Could not read protection for ${branch}. Check by hand that code-owner review is required; without it CODEOWNERS does not protect ${opts.dir ?? '.okproof'}/.` });
-  else if (!allReadable) out.push({ level: 'warn', id: 'codeowner-review', message: `No ruleset on ${branch} requires code-owner review, and classic branch protection could not be read. Check by hand.` });
-  else out.push({ level: 'fail', id: 'codeowner-review', message: `${branch} does not require code-owner review, so CODEOWNERS is advisory. Turn on "Require review from Code Owners".` });
+  if (reviewed) out.push(check('codeowner-review', 'pass', `${branch} requires code-owner review.`));
+  else if (nothingKnown) out.push(check('codeowner-review', 'warn', `Could not read protection for ${branch}. Check by hand that code-owner review is required; without it CODEOWNERS does not protect ${opts.dir ?? '.okproof'}/.`, 'Verify in the repository settings that code-owner review is required.', unavailableCategory, 'unavailable'));
+  else if (!allReadable) out.push(check('codeowner-review', 'warn', `No ruleset on ${branch} requires code-owner review, and classic branch protection could not be read. Check by hand.`, 'Verify code-owner review in the repository settings.', unavailableCategory, 'unavailable'));
+  else out.push(check('codeowner-review', 'fail', `${branch} does not require code-owner review, so CODEOWNERS is advisory. Turn on "Require review from Code Owners".`, 'Enable required code-owner review in branch protection or a ruleset.'));
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +466,14 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
   await checkGitignore(cwd, dir, checks);
   await checkWorkflows(cwd, checks);
   await checkGitHub({ ...options, dir }, checks);
+  // API errors can be supplied by a custom transport; do not expose the token
+  // even if it was included in an exception message.
+  if (options.token) {
+    for (const check of checks) {
+      check.message = check.message.replaceAll(options.token, '[redacted]');
+      if (check.remediation !== null) check.remediation = check.remediation.replaceAll(options.token, '[redacted]');
+    }
+  }
   const lines = checks.map((c) => `${c.level.toUpperCase().padEnd(4)}  ${c.message}`);
   const fails = checks.filter((c) => c.level === 'fail').length;
   const warns = checks.filter((c) => c.level === 'warn').length;

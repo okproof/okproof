@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "issue": "44",
+  "title": "Sample mismatched build",
+  "entries": [
+    {
+      "id": "44.receipt",
+      "text": "Generate a receipt after payment",
+      "verdict": "wrong-build",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:44.receipt]",
+          "status": "passed",
+          "assertions": 1
+        }
+      ],
+      "level": 2,
+      "required": 2,
+      "reason": "these results come from commit 111111111111 (results), not 222222222222: the tests ran against a different build."
+    }
+  ],
+  "proven": false,
+  "build": {
+    "recorded": {
+      "commit": "1111111111111111111111111111111111111111",
+      "source": "results"
+    },
+    "expected": {
+      "commits": [
+        "2222222222222222222222222222222222222222"
+      ]
+    },
+    "ok": false,
+    "reason": "these results come from commit 111111111111 (results), not 222222222222: the tests ran against a different build."
+  }
+}

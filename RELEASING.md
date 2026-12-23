@@ -1,39 +1,29 @@
 # Releasing okproof
 
-Official versions are published only by `.github/workflows/release.yml`, when a
-GitHub release is published. The workflow runs the tests, checks that the tag
-equals `package.json`'s version, publishes to npm with a provenance
-attestation, attests the tarball, attaches the tarball and its attestation bundle (okproof-<version>.intoto.jsonl) to the release, and then moves the `v0` tag to the released
-commit so `uses: okproof/okproof@v0` follows it.
+The [release workflow](.github/workflows/release.yml) is the only path for
+publishing an official version. It checks that the GitHub release tag matches
+`package.json` and points to a commit on `main`, then tests, attests, and publishes
+the package to npm. The GitHub release receives the tarball, its attestation
+bundle, and the SBOM. For a `v0.x.y` release, the workflow then updates `v0`.
 
-Nobody publishes from a laptop. Never run `npm publish` by hand: it would ship
-without provenance.
+Do not run `npm publish` by hand for okproof. Use the release workflow so the
+published tarball is the one built, tested, and attested by CI.
 
-## One time
+## Check release setup
 
-1. **npm account.** Create one at npmjs.com and turn on 2FA (authorization and
-   publishing). Create an npm organization if you want a home for later
-   packages.
-2. **Reserve the name.** `npm view okproof` returned 404 when this was written,
-   so `okproof` is free; re-check with `npm view okproof` right before releasing.
-   The first successful release claims the name. Also consider claiming the
-   `@okproof` scope (create an npm org named `okproof`), since the bare
-   name is a collision risk.
-3. **Register a trusted publisher (no token).** On npmjs.com, open the package
-   `okproof`, Settings, Trusted Publisher, GitHub Actions: organization `okproof`,
-   repository `okproof`, workflow `release.yml`, environment `npm`. The workflow
-   then publishes with a short-lived OIDC credential and `--provenance`, so no
-   long-lived npm token exists to leak or rotate. (The package must already exist; the
-   first ever publish of a new name needs a one-time manual publish.)
-4. **Create the `npm` environment.** GitHub repo, Settings, Environments, New
-   environment, name it exactly `npm`. Add yourself as a required reviewer, and
-   restrict deployment to the `main` branch and `v*` tags.
-5. **No secret is needed.** Delete any old `NPM_TOKEN` secret and revoke the token on npmjs.com.
-6. **Check tag rules.** The workflow force-moves `v0`. If you use tag
-   protection or a tag ruleset, let GitHub Actions (or the repo admin role)
-   update `v0`, or the last job will fail after a successful publish.
-7. **Check Actions settings.** Settings, Actions, General: workflow permissions
-   may stay on read-only. The jobs request what they need.
+1. **npm package.** `npm view okproof version` shows the current published version.
+   The package already exists; no name reservation or first publish is needed.
+   The package maintainer should keep two-factor authentication enabled.
+2. **Trusted publisher.** Verify the existing [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+   for package `okproof`: GitHub owner `okproof`, repository `okproof`, workflow
+   `release.yml`, environment `npm`. The workflow uses a short-lived OIDC credential,
+   not an `NPM_TOKEN` secret.
+3. **GitHub environment.** Check that the `npm` environment has the intended
+   deployment reviewers and allows the release tags. The workflow also checks
+   that the tag's commit is on `main`.
+4. **Tag rules and workflow permissions.** The release workflow must be allowed
+   to update `v0` after publishing. The repository's default Actions permissions
+   can stay read-only; the workflow grants each job the permissions it needs.
 
 ## Every release
 
@@ -42,28 +32,34 @@ without provenance.
 2. On a branch, bump `version` in `package.json` (and run
    `npm install --package-lock-only --ignore-scripts` so `package-lock.json`
    matches).
-3. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new
-   `## [x.y.z] - YYYY-MM-DD` heading, and update the compare links if any.
+3. On the release-preparation branch, run `node scripts/changelog.mjs --release`
+   to assemble fragments into `[Unreleased]` and remove the assembled files.
+   Move those entries under the new `## [x.y.z] - YYYY-MM-DD` heading and update
+   any compare links. Add a fresh `.none.md` fragment for the preparation pull
+   request after assembling the release notes, so CI's added-fragment check still passes.
 4. Run `npm test` and `npm run smoke` locally. Both must pass.
 5. Open a PR, wait for CI (which also runs the pack smoke test on Node 22),
    merge to `main`.
-6. Create the GitHub release **from `main`**, with a tag that is exactly
-   `v` plus the package version, for example:
+6. Create a GitHub release for the approved release commit on `main`. Use a new
+   tag equal to `v` plus the package version. Replace `RELEASE_COMMIT_SHA` and
+   `X.Y.Z` in this example:
 
    ```bash
-   gh release create vX.Y.Z --target main --title "vX.Y.Z" --notes "See CHANGELOG.md"
+   gh release create vX.Y.Z --target RELEASE_COMMIT_SHA --title "vX.Y.Z" --notes "See CHANGELOG.md"
    ```
 
-   (or use the GitHub web UI: Releases, Draft a new release, choose a new tag
-   `vX.Y.Z` on `main`, paste the CHANGELOG entry, publish). Do not mark it as a pre-release: the workflow
-   moves `v0` only for tags that match `v0.X.Y`.
+   In GitHub's release editor, select the equivalent tag and release commit,
+   paste the changelog entry, and publish a normal release, not a pre-release.
+   The workflow updates `v0` only for tags matching `v0.X.Y`.
 7. Approve the `npm` environment deployment when GitHub asks. The workflow then:
    - fails fast if the tag differs from `package.json`'s version;
    - runs `npm ci --ignore-scripts` and `npm test` on the unstamped source, as CI did;
    - then stamps the released commit into `src/release-info.ts` (`scripts/stamp-release.mjs`) and
      rebuilds, so the published package can write `uses: okproof/okproof@<sha> # vX.Y.Z` from
-     `okproof init --workflow` (the tests never run on the stamped tree);
-   - packs, writes the SBOM (`scripts/make-sbom.mjs`, SPDX JSON, attached to the release), attests the tarball (`actions/attest-build-provenance`), and runs
+     `okproof init --workflow`;
+   - runs the tests again against the stamped build and smoke-tests the packed CLI;
+   - packs, writes the SBOM (`scripts/make-sbom.mjs`, SPDX JSON), attests the tarball
+     (`actions/attest-build-provenance`), and runs
      `npm publish --provenance --access public --ignore-scripts`;
    - moves `v0` to the released commit.
 
@@ -75,12 +71,12 @@ without provenance.
 ## Verify the release
 
 ```bash
-npm view okproof version dist.tarball          # X.Y.Z
-npm view okproof --json | grep -i provenance   # attestation present
+npm view okproof@X.Y.Z version dist.tarball     # inspect this exact release
+npm view okproof@X.Y.Z dist.attestations        # attestation metadata for this release
 
 # In a scratch project (not this repo):
 mkdir /tmp/verify && cd /tmp/verify && npm init -y
-npm i -D okproof
+npm i -D okproof@X.Y.Z
 npm audit signatures                         # "verified registry signatures" and "verified attestations"
 npx okproof nonsense; echo "exit $?"           # prints usage, exit 2: the CLI starts
 
@@ -89,16 +85,19 @@ npm pack okproof@X.Y.Z
 gh attestation verify okproof-X.Y.Z.tgz --repo okproof/okproof
 
 # The moving tag:
-git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # same commit
+git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # compares current v0 with the release tag
 ```
 
 ## If something fails
 
 - **Tag/version mismatch.** Nothing was published. Delete the release and tag,
   fix `package.json`, and create the release again.
-- **Publish failed, nothing on npm.** Fix the cause (usually the token), then
-  re-run the failed workflow run from the Actions tab. Re-running is safe: the
-  same commit and tag are used.
+- **Publish failed.** First check whether the exact version exists on npm. If it
+  does not, look at the workflow error. For an authentication failure, check the
+  trusted publisher's owner, repository, workflow filename, and environment, and
+  confirm the job is using a supported npm version. Do not add an npm token as a
+  workaround. Once the cause is fixed and the version is still absent, re-run
+  the failed job for the same release.
 - **Published, but `v0` did not move.** `move-major-tag` runs only after `publish` and
   `release-assets` both succeed. Fix the failed job and re-run it; `move-major-tag` follows.
 - **Rolling back `v0`.** Run the **Repoint major tag** workflow from the Actions tab with the

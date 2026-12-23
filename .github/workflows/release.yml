@@ -67,12 +67,12 @@ jobs:
       # The bytes that ship are the stamped build, so the suite runs on it too (the build above is reused).
       - name: Test the stamped build
         run: node scripts/test.mjs
-      # The tests ran on the unstamped tree. Pack the stamped build and run the packed CLI against a temp project
-      # (the same smoke test CI runs, plus the stamped-commit checks), before anything is attested or published.
+      # Pack the stamped build and exercise it in fresh consumer projects
+      # (the same matrix CI runs, plus the stamped-commit checks), before attesting or publishing.
       - name: Smoke-test the stamped build
         env:
           RELEASE_SHA: ${{ github.sha }}
-        run: node scripts/pack-smoke.mjs
+        run: node scripts/pack-smoke.mjs --runner-matrix
       - run: npm pack --ignore-scripts
       # The bill of materials of what users install (SPDX JSON, no new dependency: it is `npm sbom`). It fails the release
       # if it lists anything besides okproof, which would mean a runtime dependency was added (docs/sbom-and-licences.md).
