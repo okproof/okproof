@@ -27,7 +27,7 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
 
   On Windows, add the same directory to `PYTHONPATH` using your shell and
   the Windows path separator. With an older package, the equivalent
-  [pytest marker fixture](../test/pytest-marker.test.ts) can be used instead.
+  [pytest marker fixture](https://github.com/okproof/okproof/blob/main/test/pytest-marker.test.ts) can be used instead.
 
   Use `pytest.param(value, marks=pytest.mark.okproof("7.1"))` to mark just
   one parameter case. A mark on a function, class, or module applies to
