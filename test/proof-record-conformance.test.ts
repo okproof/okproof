@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LEDGER_SCHEMA_VERSION, parseLedgerText, VERDICTS } from '../src/index.js';
+import { buildLedger, LEDGER_SCHEMA_VERSION, parseLedgerText, parseProof, VERDICTS } from '../src/index.js';
+import { checkBuild } from '../src/build-identity.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
 const fixtures = new URL('../../docs/spec/fixtures/v1/', import.meta.url);
@@ -72,4 +73,20 @@ test('report renders a valid unproven record and refuses an inconsistent record'
   assert.ifError(rejected.error);
   assert.equal(rejected.status, 2, rejected.stderr);
   assert.match(rejected.stderr, /not a valid okproof ledger/);
+});
+
+test('the wrong-build fixture matches the ledger producer', async () => {
+  const raw = await readFile(new URL('valid-wrong-build.json', fixtures), 'utf8');
+  const fixture = parseLedgerText(raw);
+  assert.ok(fixture.ok);
+  const build = checkBuild({ commits: ['2'.repeat(40)] }, { commit: '1'.repeat(40), source: 'results' });
+  assert.ok(build && !build.ok);
+  const ledger = buildLedger(
+    parseProof('## #44 Sample mismatched build\n- [ ] {#receipt E2} Generate a receipt after payment\n'),
+    [{ title: 'Checkout behavior [okproof:44.receipt]', status: 'passed', assertions: 1 }],
+    { run: { build } },
+  );
+  // Compare the recorded evidence and verdict, not optional explanatory gaps.
+  const { gaps: _gaps, ...entry } = ledger.entries[0]!;
+  assert.deepEqual(fixture.ledger, { ...ledger, entries: [entry] });
 });

@@ -5,6 +5,8 @@ it to check readers of [ledger schema version 1](../acceptance-proof-record.md).
 Each manifest case names the file, its expected `valid` boolean and the reason.
 The fixture documents are synthetic examples. A valid record can be unproven;
 accepting the format is not evidence that a claim passed or came from trusted CI.
+For example, a wrong-build entry can retain the E2 level of a passing test while
+its verdict prevents the record from being proven.
 
 - The positive cases collectively contain all eight current verdicts and
   integer evidence levels 0 to 4. Current writers emit `schemaVersion: 1`;

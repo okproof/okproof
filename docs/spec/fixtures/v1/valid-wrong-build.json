@@ -14,14 +14,13 @@
           "assertions": 1
         }
       ],
-      "level": 0,
+      "level": 2,
       "required": 2,
-      "reason": "Results are for a different build"
+      "reason": "these results come from commit 111111111111 (results), not 222222222222: the tests ran against a different build."
     }
   ],
   "proven": false,
   "build": {
-    "ok": false,
     "recorded": {
       "commit": "1111111111111111111111111111111111111111",
       "source": "results"
@@ -31,6 +30,7 @@
         "2222222222222222222222222222222222222222"
       ]
     },
-    "reason": "Results are for a different build"
+    "ok": false,
+    "reason": "these results come from commit 111111111111 (results), not 222222222222: the tests ran against a different build."
   }
 }
