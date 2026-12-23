@@ -11,16 +11,16 @@ import { checkBrief, isNegated, parseBrief, quantities } from '../src/brief-chec
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
-const BRIEF = `# Checkout
+const BRIEF = `# Theme settings
 
-Customers pay by card. Payment is taken once the order is confirmed.
+Members can change the workspace theme. The selected theme applies when the screen reloads.
 
 ## Rules
-- A customer must never be charged twice for one order.
+- A user must never toggle the theme twice for one click.
 - Accounts shall be locked after 5 failed login attempts.
 - Sessions must expire after 30 minutes of inactivity.
-- Invoices are always emailed to the billing contact.
-- Prices are shown with VAT included.
+- Theme labels are always read aloud by the screen reader.
+- Colors are shown with their labels.
 
 \`\`\`
 The system must never run code in a fence.
@@ -36,15 +36,15 @@ test('brief parsing: rules by must/never/always/shall, headings as sections, cod
   assert.deepEqual(b.rules.map((r) => r.negated), [true, false, false, false]);
   assert.equal(b.rules[0]!.section, 'Rules');
   assert.ok(!b.rules.some((r) => r.text.includes('fence')));
-  assert.ok(b.sentences.some((s) => s.text.startsWith('Prices are shown')));
+  assert.ok(b.sentences.some((s) => s.text.startsWith('Colors are shown')));
   assert.equal(parseBrief('Users must not share passwords. They may not reuse one.').rules.every((r) => r.negated), true);
 });
 
 test('negation and quantity helpers', () => {
-  assert.equal(isNegated('Users are never charged twice'), true);
+  assert.equal(isNegated('Users never toggle the theme twice'), true);
   assert.equal(isNegated("A user doesn't see the banner"), true);
   assert.equal(isNegated('A user sees the banner'), false);
-  assert.deepEqual(quantities('Locked after 5 failed attempts within 15 minutes, max 10MB and 2.5% fee'), [
+  assert.deepEqual(quantities('Locked after 5 failed attempts within 15 minutes, max 10MB and 2.5% tolerance'), [
     { value: 5, unit: 'failed' },
     { value: 15, unit: 'minutes' },
     { value: 10, unit: 'mb' },
@@ -54,21 +54,21 @@ test('negation and quantity helpers', () => {
 
 test('uncovered rules and ungrounded criteria', () => {
   const r = checkBrief(parseBrief(BRIEF), [
-    crit('1.1', 'A customer is not charged twice when the pay button is double clicked'),
+    crit('1.1', 'A user does not toggle the theme twice for one click'),
     crit('1.2', 'Accounts are locked after 5 failed login attempts'),
     crit('1.3', 'The footer shows the company logo in dark mode'),
   ]);
-  assert.deepEqual(r.uncovered.map((u) => u.text.slice(0, 12)), ['Sessions mus', 'Invoices are']);
+  assert.deepEqual(r.uncovered.map((u) => u.text.slice(0, 12)), ['Sessions mus', 'Theme labels']);
   assert.deepEqual(r.ungrounded.map((g) => g.id), ['1.3']);
   assert.deepEqual(r.contradictions, []);
 });
 
 test('contradiction: polarity ("never X" against "X")', () => {
-  const r = checkBrief(parseBrief(BRIEF), [crit('1.1', 'A customer is charged twice for one order when they retry')]);
+  const r = checkBrief(parseBrief(BRIEF), [crit('1.1', 'A user can toggle the theme twice for one click')]);
   assert.equal(r.contradictions.length, 1);
   assert.equal(r.contradictions[0]!.kind, 'polarity');
   assert.match(r.contradictions[0]!.detail, /must not happen/);
-  const positive = checkBrief(parseBrief('- Invoices must always be emailed to the billing contact.'), [crit('1.1', 'Invoices are never emailed to the billing contact')]);
+  const positive = checkBrief(parseBrief('- Theme labels must always be read aloud by the screen reader.'), [crit('1.1', 'Theme labels are never read aloud by the screen reader')]);
   assert.equal(positive.contradictions.length, 1);
   assert.match(positive.contradictions[0]!.detail, /brief requires this/);
 });
@@ -90,7 +90,7 @@ test('unrelated criteria never contradict', () => {
 async function project(brief: string, criteria: string[]) {
   const root = await mkdtemp(join(tmpdir(), 'okproof-brief-'));
   await mkdir(join(root, '.okproof'));
-  await writeFile(join(root, '.okproof', '1.md'), `## #1 Checkout\n${criteria.map((c) => `- [ ] ${c}`).join('\n')}\n`);
+  await writeFile(join(root, '.okproof', '1.md'), `## #1 Theme settings\n${criteria.map((c) => `- [ ] ${c}`).join('\n')}\n`);
   await writeFile(join(root, 'brief.md'), brief);
   return root;
 }

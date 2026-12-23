@@ -1,4 +1,4 @@
 ## Acceptance criteria
 
-- [ ] Calculate the basket subtotal from prices and quantities.
-- [ ] Add delivery only when the basket is below the free-delivery minimum.
+- [ ] Calculate the weighted signal from amplitudes and counts.
+- [ ] Apply a fixed offset only when the signal is below the threshold.
