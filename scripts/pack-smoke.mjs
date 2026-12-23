@@ -172,8 +172,8 @@ ${init.stdout}${init.stderr}`);
   if (process.argv.includes('--runner-matrix')) {
     const fixtures = join(root, 'test', 'fixtures', 'pack-runners');
     const runners = [
-      { name: 'node-junit', file: 'basket.test.mjs', cmd: process.execPath, args: ['--test', '--test-reporter=junit'], results: 'results.xml' },
-      { name: 'perl-tap', file: 'basket.t', cmd: 'perl', args: [], results: 'results.tap' },
+      { name: 'node-junit', file: 'signal.test.mjs', cmd: process.execPath, args: ['--test', '--test-reporter=junit'], results: 'results.xml' },
+      { name: 'perl-tap', file: 'signal.t', cmd: 'perl', args: [], results: 'results.tap' },
     ];
     for (const { name, file, cmd, args, results } of runners) {
       const cwd = join(work, name);
@@ -198,13 +198,13 @@ ${init.stdout}${init.stderr}`);
       const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', 'okproof', 'package.json'), 'utf8'));
       assert.equal(installed.version, pkg.version, `${name}: npm installed the wrong package version`);
       const consumerCli = (...args) => run('npm', ['run', '--silent', 'okproof', '--', ...args], { cwd, env: clean });
-      requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Basket totals', '--body-file', 'issue.md', '--positional-ids'));
+      requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Signal adjustment', '--body-file', 'issue.md', '--positional-ids'));
 
       if (name === 'node-junit') {
         // No package type, loaders, explicit test files, or other tests in this fixture.
         const draftDir = join(cwd, 'draft');
         mkdirSync(draftDir);
-        writeFileSync(join(draftDir, 'issue.md'), '## Acceptance criteria\n- [ ] {#retain-basket} Retains the basket\n');
+        writeFileSync(join(draftDir, 'issue.md'), '## Acceptance criteria\n- [ ] {#retain-token} Retains the token\n');
         const installedCli = join(cwd, 'node_modules', 'okproof', installed.bin.okproof);
         requireExit('draft native Node test', run(process.execPath, [
           installedCli, 'draft', '--issue', '2', '--issue-body', 'issue.md', '--runner', 'node',
@@ -212,7 +212,7 @@ ${init.stdout}${init.stderr}`);
         const output = requireExit('native discovery runs the intentionally red stub', run(
           process.execPath, ['--test', '--test-reporter=tap'], { cwd: draftDir, env },
         ), 1);
-        assert.match(output, /^not ok 1 - Retains the basket \[okproof:2\.retain-basket\]\r?$/m);
+        assert.match(output, /^not ok 1 - Retains the token \[okproof:2\.retain-token\]\r?$/m);
         assert.match(output, /not written yet: replace this stub with a test that proves the criterion/);
         assert.match(output, /^# tests 1\r?$/m);
         assert.ok(existsSync(join(draftDir, 'tests', 'okproof-2.test.mjs')));

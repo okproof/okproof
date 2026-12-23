@@ -53,7 +53,7 @@ The GitHub issue is the source of truth. Instead of copying its checkboxes by ha
 
 ```sh
 npx okproof sync --issue 142            # needs GITHUB_REPOSITORY (or --repo owner/name) and GITHUB_TOKEN/GH_TOKEN
-npx okproof sync --issue 142 --body-file issue.md [--title "Pro upgrade"]   # offline
+npx okproof sync --issue 142 --body-file issue.md [--title "Workspace theme settings"]   # offline
 npx okproof sync --issue 142 --check    # CI: change nothing, exit 1 on drift
 ```
 

@@ -71,7 +71,7 @@ export function foreignForms(w: string, lang: Lang): string[] {
       break;
     }
   }
-  // German umlaut folding: "zahlungen" vs "zählungen"
+  // German umlaut folding: "faden" vs "fäden"
   if (lang === 'de') for (const f of [...out]) out.push(f.replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss'));
   return out;
 }
