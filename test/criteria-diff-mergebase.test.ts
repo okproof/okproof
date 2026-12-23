@@ -27,7 +27,7 @@ async function originWithMovedBase(): Promise<string> {
   git(origin, 'config', 'user.name', 't');
   git(origin, 'config', 'commit.gpgsign', 'false');
   await mkdir(join(origin, '.okproof'));
-  await writeFile(join(origin, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n');
+  await writeFile(join(origin, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'base');
   git(origin, 'checkout', '-q', '-b', 'pr');
@@ -35,7 +35,7 @@ async function originWithMovedBase(): Promise<string> {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'pr work, no proof change');
   git(origin, 'checkout', '-q', 'main');
-  await writeFile(join(origin, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund} refund works\n');
+  await writeFile(join(origin, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip} skip advances to the next track\n');
   git(origin, 'commit', '-qam', 'main adds a criterion');
   return origin;
 }

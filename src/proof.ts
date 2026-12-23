@@ -1,14 +1,14 @@
 // Parses a proof file: .okproof/<issue>.md
 //
-//   ## #142 Pro upgrade
-//   - [ ] A member can upgrade the workspace to Pro from Billing
-//   - [ ] Invoice preview shows a prorated amount
+//   ## #142 Workspace theme settings
+//   - [ ] A member can change the workspace theme from Settings
+//   - [ ] The theme preview shows the selected colors
 //
 // Each "- [ ]" line is one acceptance criterion with id "<issue>.<n>", e.g. "142.1".
 // A line may carry a stable id, which does not move when criteria are added or removed:
 //   - [ ] {#login} A user can sign in        -> id "142.login"
 // A line may start with one {...} block of space-separated tokens:
-//   - [ ] {#pay E3} Payments are charged once  -> id "142.pay", requires evidence level E3
+//   - [ ] {#counter E3} The counter advances once  -> id "142.counter", requires evidence level E3
 //   #id a stable id · E0..E4 the evidence level this criterion requires · pre reserved: it already held before the change
 // A test claims a criterion by putting "[okproof:142.1]" or "[okproof:142.login]" in its title.
 
@@ -362,7 +362,7 @@ export function parseProof(source: string): ProofFile {
 // A tag may carry a 4-hex text hash, [okproof:142.3#a1b2] (see taghash.ts); both forms claim the criterion.
 const TAG = /\[okproof:([\w-]+\.[a-z0-9-]+)(?:#(?:[0-9a-f]{8}|[0-9a-f]{4}))?\]/g;
 
-/** Criterion ids a test title claims, e.g. "upgrade works [okproof:142.1]". */
+/** Criterion ids a test title claims, e.g. "theme setting is saved [okproof:142.1]". */
 // The gate asks for the same titles' claims from many checks; parsing each title once keeps a large run linear.
 const claimedCache = new Map<string, readonly string[]>();
 const MAX_CLAIMED_CACHE = 200_000;

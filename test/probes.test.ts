@@ -16,8 +16,8 @@ const ids = (c: string): string[] => matchProbes(c).map((p) => p.id);
 
 test('criteria map to probes by whole words; unmatched criteria stay for the model', () => {
   assert.deepEqual(ids('A saved note is still there after reloading the page'), ['persistence']);
-  assert.ok(ids('Submitting the order form creates one order').includes('double-submit'));
-  assert.ok(ids('Submitting the order form creates one order').includes('hostile-input'));
+  assert.ok(ids('Submitting the note form creates one note').includes('double-submit'));
+  assert.ok(ids('Submitting the note form creates one note').includes('hostile-input'));
   assert.deepEqual(ids('The page works on a mobile phone'), ['narrow-viewport']);
   assert.deepEqual(ids('Everything is keyboard accessible'), ['keyboard']);
   assert.deepEqual(ids('Using the app offline shows a message'), ['offline']);
@@ -33,8 +33,8 @@ const BUGS: { name: string; bugs: Bugs; probe: ProbeId; title: RegExp; detail?: 
   { name: 'lost on reload', bugs: { lose: true }, probe: 'persistence', title: /Saved data is lost after reload/ },
   { name: 'double submit duplicates', bugs: { dup: true }, probe: 'double-submit', title: /Double click submits twice/, detail: /same request 2 times|2 list items/ },
   { name: 'overflow at 375px', bugs: { overflow: true }, probe: 'narrow-viewport', title: /does not fit a 375px phone screen/, detail: /\d+px wide in a 375px viewport/ },
-  { name: 'control collapses to zero size on a phone', bugs: { collapse: true }, probe: 'narrow-viewport', title: /does not fit a 375px phone screen/, detail: /"Pay now" has zero size/ },
-  { name: 'button unreachable by Tab', bugs: { unreachable: true }, probe: 'keyboard', title: /Controls cannot be reached with the keyboard/, detail: /Buy now/ },
+  { name: 'control collapses to zero size on a phone', bugs: { collapse: true }, probe: 'narrow-viewport', title: /does not fit a 375px phone screen/, detail: /"Show colors" has zero size/ },
+  { name: 'button unreachable by Tab', bugs: { unreachable: true }, probe: 'keyboard', title: /Controls cannot be reached with the keyboard/, detail: /Toggle theme/ },
   { name: 'no visible focus', bugs: { noFocus: true }, probe: 'keyboard', title: /no visible focus indicator/ },
   { name: 'XSS echo', bugs: { xss: true }, probe: 'hostile-input', title: /rendered unescaped \(XSS\)/ },
   { name: 'uncaught error offline', bugs: { crashOffline: true }, probe: 'offline', title: /Uncaught exception/ },
