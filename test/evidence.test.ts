@@ -29,12 +29,12 @@ const PASS = (id: string, extra: Partial<TestOutcome> = {}): TestOutcome => ({ t
 // ---------------------------------------------------------------- grammar
 
 test('the {...} block takes #id, E0-E4 and pre in any order', () => {
-  assert.deepEqual(splitCriterionFlags('{E3} Payments are charged once'), { level: 3, text: 'Payments are charged once' });
-  assert.deepEqual(splitCriterionFlags('{#pay E3} Payments are charged once'), { id: 'pay', level: 3, text: 'Payments are charged once' });
-  assert.deepEqual(splitCriterionFlags('{E3 #pay} Payments are charged once'), { id: 'pay', level: 3, text: 'Payments are charged once' });
-  assert.deepEqual(splitCriterionFlags('{#pay E3 pre} x'), { id: 'pay', level: 3, pre: true, text: 'x' });
+  assert.deepEqual(splitCriterionFlags('{E3} Tokens are counted once'), { level: 3, text: 'Tokens are counted once' });
+  assert.deepEqual(splitCriterionFlags('{#count E3} Tokens are counted once'), { id: 'count', level: 3, text: 'Tokens are counted once' });
+  assert.deepEqual(splitCriterionFlags('{E3 #count} Tokens are counted once'), { id: 'count', level: 3, text: 'Tokens are counted once' });
+  assert.deepEqual(splitCriterionFlags('{#count E3 pre} x'), { id: 'count', level: 3, pre: true, text: 'x' });
   assert.deepEqual(splitCriterionFlags('{pre} x'), { pre: true, text: 'x' });
-  assert.deepEqual(splitCriterionFlags('{  #pay   E0  } x'), { id: 'pay', level: 0, text: 'x' });
+  assert.deepEqual(splitCriterionFlags('{  #count   E0  } x'), { id: 'count', level: 0, text: 'x' });
   assert.deepEqual(splitCriterionFlags('{#login} A user can sign in'), { id: 'login', text: 'A user can sign in' });
 });
 
@@ -51,7 +51,7 @@ test('a typo in a recognised block is an error, never silently ignored', () => {
   assert.throws(() => splitCriterionFlags('{E03} x'), /must be one of/);
   assert.throws(() => splitCriterionFlags('{E3 E2} x'), /more than one evidence level/);
   assert.throws(() => splitCriterionFlags('{#a #b} x'), /more than one id/);
-  assert.throws(() => splitCriterionFlags('{#pay urgent} x'), /Unknown token "urgent"/);
+  assert.throws(() => splitCriterionFlags('{#count urgent} x'), /Unknown token "urgent"/);
   assert.throws(() => splitCriterionFlags('{#Bad} x'), /a-z, 0-9/);
   assert.throws(() => splitCriterionFlags('{#123} x'), /contain a letter/);
   assert.throws(() => splitCriterionFlags('{E3}'), /no text/);
@@ -59,25 +59,25 @@ test('a typo in a recognised block is an error, never silently ignored', () => {
 });
 
 test('splitStableId still returns just the id and text', () => {
-  assert.deepEqual(splitStableId('{#pay E3} Pay'), { id: 'pay', text: 'Pay' });
+  assert.deepEqual(splitStableId('{#count E3} Counter'), { id: 'count', text: 'Counter' });
   assert.deepEqual(splitStableId('plain'), { text: 'plain' });
 });
 
 test('proof files carry the required level, combined with {#id} and {pre}', () => {
-  const proof = parseProof(`## #142 Payments
+  const proof = parseProof(`## #142 Token checks
 - [ ] Default level
-- [ ] {E3} Payments are charged once
-- [ ] {#refund E4} A refund returns the money
-- [ ] {#pay E3 pre} Existing payments still work
-- [ ] {pre} Receipts still email
+- [ ] {E3} Tokens are counted once
+- [ ] {#restore E4} Reset restores the blue tile
+- [ ] {#count E3 pre} Existing token counts still work
+- [ ] {pre} Color labels stay visible
 - [ ] {E0} Only claimed
 `);
   assert.deepEqual(proof.criteria.map((c) => [c.id, c.level, c.pre, c.text]), [
     ['142.1', undefined, undefined, 'Default level'],
-    ['142.2', 3, undefined, 'Payments are charged once'],
-    ['142.refund', 4, undefined, 'A refund returns the money'],
-    ['142.pay', 3, true, 'Existing payments still work'],
-    ['142.5', undefined, true, 'Receipts still email'],
+    ['142.2', 3, undefined, 'Tokens are counted once'],
+    ['142.restore', 4, undefined, 'Reset restores the blue tile'],
+    ['142.count', 3, true, 'Existing token counts still work'],
+    ['142.5', undefined, true, 'Color labels stay visible'],
     ['142.6', 0, undefined, 'Only claimed'],
   ]);
 });
@@ -158,14 +158,14 @@ test('E4 needs E3, a results file from this job, and a .okproof/ that matches th
 
 // ----------------------------------------------------------------- ledger
 
-const LEDGER_PROOF = `## #7 Pay
+const LEDGER_PROOF = `## #7 Shapes
 - [ ] Default level criterion
-- [ ] {#once E3} Payments are charged once
+- [ ] {#once E3} Tokens are counted once
 - [ ] {#low E1} Low bar
 `;
 
 test('default required level is E2; a criterion meets it with a clean test', () => {
-  const l = buildLedger(parseProof('## #7 Pay\n- [ ] A\n'), [PASS('7.1')]);
+  const l = buildLedger(parseProof('## #7 Shapes\n- [ ] A\n'), [PASS('7.1')]);
   assert.equal(l.entries[0]!.level, 2);
   assert.equal(l.entries[0]!.required, 2);
   assert.equal(l.entries[0]!.verdict, 'met');
@@ -200,13 +200,13 @@ test('--min-level raises the default for lines that name no level, and never low
 });
 
 test('{E0} and {E1} never loosen the test rules: an untested or weak criterion is still not met', () => {
-  const proof = parseProof('## #7 Pay\n- [ ] {E0} A\n- [ ] {E1} B\n');
+  const proof = parseProof('## #7 Shapes\n- [ ] {E0} A\n- [ ] {E1} B\n');
   const l = buildLedger(proof, [PASS('7.2', { assertions: 0 })]);
   assert.deepEqual(l.entries.map((e) => e.verdict), ['untested', 'unproven']);
 });
 
 test('a lint-flagged unrelated test is insufficient at the default level but met at {E1}', () => {
-  const proof = parseProof('## #7 Pay\n- [ ] A\n- [ ] {E1} B\n');
+  const proof = parseProof('## #7 Shapes\n- [ ] A\n- [ ] {E1} B\n');
   const l = buildLedger(proof, [PASS('7.1', { unrelatedTo: ['7.1'] }), PASS('7.2', { unrelatedTo: ['7.2'] })]);
   assert.deepEqual(l.entries.map((e) => [e.verdict, e.level]), [['insufficient', 1], ['met', 1]]);
 });
@@ -216,7 +216,7 @@ test('markdown and the PR comment show a level column with a compact bar', () =>
   const l = buildLedger(proof, [PASS('7.1'), PASS('7.once'), PASS('7.low')]);
   const md = renderLedgerMarkdown(l);
   assert.match(md, /\| Criterion \| Verdict \| Level \| Evidence \|/);
-  assert.match(md, /7\.once Payments are charged once \| INSUFFICIENT EVIDENCE \| E2\/E3 ▰▰▱ \| needs E3: survive adversarial verification/);
+  assert.match(md, /7\.once Tokens are counted once \| INSUFFICIENT EVIDENCE \| E2\/E3 ▰▰▱ \| needs E3: survive adversarial verification/);
   assert.match(md, /7\.1 Default level criterion \| met \| E2\/E2 ▰▰ \|/);
   assert.match(md, /Levels: E0 claimed/);
   const comment = renderComment([l]);
@@ -238,7 +238,7 @@ test('readAdversarial reads verify, diff and revert files and ignores stale or m
   const dir = await work(LEDGER_PROOF);
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.1', verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' },
       { criterionId: '7.low', verdict: 'inconclusive', outcome: 'budget', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' },
     ] }),
@@ -261,7 +261,7 @@ test('finalize turns a held verify result into E3 and writes level, required and
   const dir = await work(LEDGER_PROOF);
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.once', criterion: 'x', verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 } },
     ] }),
   );
@@ -278,11 +278,11 @@ test('finalize turns a held verify result into E3 and writes level, required and
 });
 
 test('a refuted verify result fails the criterion and sets its level to E0', async () => {
-  const proof = parseProof('## #7 Pay\n- [ ] A\n');
-  const dir = await work('## #7 Pay\n- [ ] A\n');
+  const proof = parseProof('## #7 Shapes\n- [ ] A\n');
+  const dir = await work('## #7 Shapes\n- [ ] A\n');
   await writeFile(
     join(dir, 'verify-7.json'),
-    JSON.stringify({ issue: '7', title: 'Pay', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
+    JSON.stringify({ issue: '7', title: 'Counter', baseUrl: 'http://x', criteriaHash: criteriaHash(proof), results: [
       { criterionId: '7.1', criterion: 'A', verdict: 'refuted', outcome: 'concluded', findings: [{ kind: 'violation', severity: 4, title: 'bug', detail: '', url: '', step: 1, confirmed: true }], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 } },
     ] }),
   );
@@ -306,7 +306,7 @@ test('gate fails a criterion short of its required level and says exactly what i
   const r = await evaluateGate(dir);
   assert.equal(r.ok, false);
   assert.equal(r.problems.length, 1);
-  assert.match(r.problems[0]!, /^#7 criterion 7\.once has E2 evidence but requires E3: survive adversarial verification: run okproof verify until it holds for 7\.once, or add \.okproof\/diff-7\.json or revert-7\.json marking it proven-by-change or covered\. Payments are charged once$/);
+  assert.match(r.problems[0]!, /^#7 criterion 7\.once has E2 evidence but requires E3: survive adversarial verification: run okproof verify until it holds for 7\.once, or add \.okproof\/diff-7\.json or revert-7\.json marking it proven-by-change or covered\. Tokens are counted once$/);
 });
 
 test('gate takes the requirement from the proof file, not from the ledger', async () => {
@@ -331,9 +331,9 @@ test('gate takes the requirement from the proof file, not from the ledger', asyn
 });
 
 test('gate --min-level applies to criteria whose line names none', async () => {
-  const proof = parseProof('## #7 Pay\n- [ ] A\n');
+  const proof = parseProof('## #7 Shapes\n- [ ] A\n');
   const ledger = buildLedger(proof, [PASS('7.1')]);
-  const dir = await gateDir('## #7 Pay\n- [ ] A\n', ledger);
+  const dir = await gateDir('## #7 Shapes\n- [ ] A\n', ledger);
   assert.equal((await evaluateGate(dir)).ok, true);
   const r = await evaluateGate(dir, { minLevel: 3 });
   assert.equal(r.ok, false);
@@ -342,8 +342,8 @@ test('gate --min-level applies to criteria whose line names none', async () => {
 });
 
 test('a ledger from before evidence levels counts as E2, so it passes E2 and fails E3', async () => {
-  const legacy: Ledger = { issue: '7', title: 'Pay', proven: true, entries: [{ id: '7.1', text: 'A', verdict: 'met', tests: [] }] };
-  const dir = await gateDir('## #7 Pay\n- [ ] A\n', legacy);
+  const legacy: Ledger = { issue: '7', title: 'Counter', proven: true, entries: [{ id: '7.1', text: 'A', verdict: 'met', tests: [] }] };
+  const dir = await gateDir('## #7 Shapes\n- [ ] A\n', legacy);
   assert.equal((await evaluateGate(dir)).ok, true);
   const r = await evaluateGate(dir, { minLevel: 3 });
   assert.equal(r.ok, false);
@@ -354,7 +354,7 @@ test('a ledger from before evidence levels counts as E2, so it passes E2 and fai
 });
 
 test('only a ledger rebuilt in this job can be credited with E4', async () => {
-  const proofText = '## #7 Pay\n- [ ] {E4} A\n';
+  const proofText = '## #7 Shapes\n- [ ] {E4} A\n';
   const proof = parseProof(proofText);
   const ledger = buildLedger(proof, [PASS('7.1')], { adversarial: new Map([['7.1', { verified: true }]]), ci: { resultsBound: true, proofMatchesBase: true } });
   assert.equal(ledger.entries[0]!.level, 4);
@@ -379,7 +379,7 @@ async function project(proofText: string, junit: string): Promise<string> {
 const JUNIT = '<testsuite><testcase name="works [okproof:7.1]"/><testcase name="works [okproof:7.2]"/></testsuite>';
 
 test('CLI: gate --results fails below the required level; --min-level changes the default; a bad level is exit 2', async () => {
-  const root = await project('## #7 Pay\n- [ ] A\n- [ ] {E3} B\n', JUNIT);
+  const root = await project('## #7 Shapes\n- [ ] A\n- [ ] {E3} B\n', JUNIT);
   const g = run(root, ['gate', '--results', 'junit.xml']);
   assert.equal(g.status, 1);
   assert.match(g.stderr, /7\.2 has E2 evidence but requires E3/);
@@ -390,13 +390,13 @@ test('CLI: gate --results fails below the required level; --min-level changes th
   const bad = run(root, ['gate', '--results', 'junit.xml', '--min-level', 'E9']);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /E0, E1, E2, E3, E4/);
-  const lax = run(await project('## #7 Pay\n- [ ] A\n- [ ] B\n', JUNIT), ['gate', '--results', 'junit.xml', '--min-level=E1']);
+  const lax = run(await project('## #7 Shapes\n- [ ] A\n- [ ] B\n', JUNIT), ['gate', '--results', 'junit.xml', '--min-level=E1']);
   assert.equal(lax.status, 0, lax.stderr);
 });
 
 test('CLI: ingest writes levels; --proof-matches-base with gate --results lets E3 evidence reach E4', async () => {
-  const root = await project('## #7 Pay\n- [ ] {E4} A\n', '<testsuite><testcase name="works [okproof:7.1]"/></testsuite>');
-  const proof = parseProof('## #7 Pay\n- [ ] {E4} A\n');
+  const root = await project('## #7 Shapes\n- [ ] {E4} A\n', '<testsuite><testcase name="works [okproof:7.1]"/></testsuite>');
+  const proof = parseProof('## #7 Shapes\n- [ ] {E4} A\n');
   await writeFile(join(root, '.okproof', 'diff-7.json'), JSON.stringify({ criteriaHash: criteriaHash(proof), results: [{ criterionId: '7.1', verdict: 'proven-by-change' }] }));
   const noBase = run(root, ['gate', '--results', 'junit.xml']);
   assert.equal(noBase.status, 1);
@@ -415,23 +415,23 @@ test('CLI: ingest writes levels; --proof-matches-base with gate --results lets E
 });
 
 test('CLI: OKPROOF_MIN_LEVEL sets the default level', async () => {
-  const root = await project('## #7 Pay\n- [ ] A\n', '<testsuite><testcase name="works [okproof:7.1]"/></testsuite>');
+  const root = await project('## #7 Shapes\n- [ ] A\n', '<testsuite><testcase name="works [okproof:7.1]"/></testsuite>');
   const r = spawnSync(process.execPath, [cli, 'gate', '--results', 'junit.xml'], { cwd: root, encoding: 'utf8', env: cleanEnv({ OKPROOF_MIN_LEVEL: 'E3', GITHUB_ACTIONS: '' }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /requires E3/);
 });
 
 test('okproof check shows an explicit required level', async () => {
-  const root = await project('## #7 Pay\n- [ ] A\n- [ ] {#b E3} B\n', JUNIT);
+  const root = await project('## #7 Shapes\n- [ ] A\n- [ ] {#b E3} B\n', JUNIT);
   const r = run(root, ['check']);
   assert.match(r.stdout, /\[okproof:7\.1\] A\n/);
   assert.match(r.stdout, /\[okproof:7\.b\] B \(requires E3\)/);
 });
 
 test('sync keeps a criterion\'s required level and {pre} when it rewrites the proof file', async () => {
-  const root = await project('## #7 Pay\n- [ ] {#a E3 pre} Alpha\n- [ ] Beta\n', JUNIT);
+  const root = await project('## #7 Shapes\n- [ ] {#a E3 pre} Alpha\n- [ ] Beta\n', JUNIT);
   const dir = join(root, '.okproof');
-  await syncProofFile({ cwd: root, dir: '.okproof', issue: 7, title: 'Pay', body: '- [ ] Alpha\n- [ ] Beta\n- [ ] {E2} Gamma\n' });
+  await syncProofFile({ cwd: root, dir: '.okproof', issue: 7, title: 'Counter', body: '- [ ] Alpha\n- [ ] Beta\n- [ ] {E2} Gamma\n' });
   const text = await readFile(join(dir, '7.md'), 'utf8');
   assert.match(text, /- \[ \] \{#a E3 pre\} Alpha/);
   assert.match(text, /- \[ \] Beta/);
@@ -446,7 +446,7 @@ test('MCP okproof_status shows each level and the next step to raise it', async 
   const out = await runTool(tools.find((t) => t.name === 'okproof_status')!, {}, { cwd: root });
   const text = out.content[0]!.text;
   assert.match(text, /^Not done: 2 of 3 criteria proven/);
-  assert.match(text, /INSUFFICIENT {2}7\.once "Payments are charged once" \[E2\/E3 ▰▰▱\]/);
+  assert.match(text, /INSUFFICIENT {2}7\.once "Tokens are counted once" \[E2\/E3 ▰▰▱\]/);
   assert.match(text, /MET {2}7\.1 "Default level criterion" \[E2\/E2 ▰▰\]/);
   assert.match(text, /7\.once \(insufficient, E2\/E3 ▰▰▱\).*survive adversarial verification/);
   assert.match(text, /Raise the evidence \(one level at a time\):/);
@@ -457,13 +457,13 @@ test('MCP okproof_status shows each level and the next step to raise it', async 
 test('lint marks a test it calls unrelated, and only for that criterion', async () => {
   const root = await mkdtemp(join(tmpdir(), 'okproof-evidence-lint-'));
   await mkdir(join(root, '.okproof'));
-  await writeFile(join(root, '.okproof', '1.md'), '## #1 Demo\n- [ ] Upload a file\n- [ ] Download a file\n');
+  await writeFile(join(root, '.okproof', '1.md'), '## #1 Demo\n- [ ] Select a blue tile\n- [ ] Rotate a square\n');
   await writeFile(
     join(root, 'a.test.ts'),
-    `test('upload a file [okproof:1.1]', async () => {\n  assert.equal(await upload('a file'), 'a file');\n});\ntest('checks the total [okproof:1.2]', async () => {\n  assert.equal(compute(), 42);\n});\n`,
+    `test('select a blue tile [okproof:1.1]', async () => {\n  assert.equal(await select('blue'), 'blue');\n});\ntest('counts the stars [okproof:1.2]', async () => {\n  assert.equal(compute(), 42);\n});\n`,
   );
   const l = await lintOutcomes(
-    [{ title: 'upload a file [okproof:1.1]', status: 'passed' }, { title: 'checks the total [okproof:1.2]', status: 'passed' }],
+    [{ title: 'select a blue tile [okproof:1.1]', status: 'passed' }, { title: 'counts the stars [okproof:1.2]', status: 'passed' }],
     { dir: root, proofDir: join(root, '.okproof') },
   );
   assert.equal(l.outcomes[0]!.unrelatedTo, undefined);

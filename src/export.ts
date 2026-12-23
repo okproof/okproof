@@ -8,15 +8,25 @@
 //   stats  proof rate per group of ledgers. A group is the folder the ledgers came from, so artifacts kept one folder
 //          per agent, model or team (runs/claude/..., runs/copilot/...) give a rate per agent.
 //
+//   metadata  opt-in JSON summary: only aggregate verdict/evidence counts and numeric CI run IDs.
+//
 // The verdicts are the ones in the ledgers; nothing is re-judged. Ledgers are validated as `okproof report` does.
 import { dirname } from 'node:path';
 import { errorMessage } from './errors.js';
-import type { Ledger, LedgerEntry } from './ledger.js';
+import type { EvidenceLevel } from './evidence.js';
+import { VERDICTS, type Ledger, type LedgerEntry, type Verdict } from './ledger.js';
 import { readRuns, type ReportRun } from './report.js';
 import { safeWriteFile } from './safe-write.js';
 
-export const EXPORT_FORMATS = ['csv', 'xray', 'stats'] as const;
+export const EXPORT_FORMATS = ['csv', 'xray', 'stats', 'metadata'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+const EXPORT_USAGE = 'Usage: okproof export --format csv|xray|stats|metadata [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>...';
+const METADATA_PREVIEW = [
+  'Included: schema and schema version; per ledger, numeric CI runId (if recorded), proven flag, criterion count, and counts by verdict, achieved level and required level (E0-E4 or unrecorded).',
+  'Excluded: issue and criterion IDs, issue titles, criterion text, test names and details, file names and paths, evidence references, commit IDs, timestamps, and all other known or unknown ledger fields.',
+  'Counts and run IDs can still reveal information. Review the summary before sharing. This is not a ledger or a verification of its claims.',
+].join('\n') + '\n';
 
 const runOf = (l: Ledger): { commit: string; at: string } => ({
   commit: l.run?.commit ?? l.run?.sha ?? '',
@@ -97,37 +107,99 @@ export function toStats(runs: ReportRun[], groupOf: (r: ReportRun) => string): G
   return [...groups.values()].map((g) => ({ ...g, rate: g.criteria === 0 ? 0 : Math.round((1000 * g.met) / g.criteria) / 10 })).sort((a, b) => a.group.localeCompare(b.group));
 }
 
-/** `okproof export --format csv|xray|stats [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>...` */
+type LevelCounts = Record<`E${EvidenceLevel}` | 'unrecorded', number>;
+const levelCounts = (): LevelCounts => ({ E0: 0, E1: 0, E2: 0, E3: 0, E4: 0, unrecorded: 0 });
+const levelKey = (level: EvidenceLevel | undefined): keyof LevelCounts => level === undefined ? 'unrecorded' : `E${level}`;
+
+function metadataRunId(run: Ledger['run']): string | undefined {
+  // The current writer gives id the attempt suffix; the legacy alias carries only the numeric run ID.
+  // Ledger validation allows arbitrary strings, so never pass a run object (or unchecked ID) through.
+  if (run?.id !== undefined && /^[0-9]{1,20}(?:\.[0-9]{1,5})?$/.test(run.id)) return run.id;
+  if (run?.run_id !== undefined && /^[0-9]{1,20}$/.test(run.run_id)) return run.run_id;
+  return undefined;
+}
+
+function toMetadata(runs: ReportRun[]) {
+  return {
+    schema: 'okproof/metadata',
+    schemaVersion: 1,
+    ledgers: runs.map(({ ledger }) => {
+      const runId = metadataRunId(ledger.run);
+      const byVerdict = Object.fromEntries(VERDICTS.map((verdict) => [verdict, 0])) as Record<Verdict, number>;
+      const byLevel = levelCounts();
+      const byRequiredLevel = levelCounts();
+      for (const entry of ledger.entries) {
+        byVerdict[entry.verdict]++;
+        byLevel[levelKey(entry.level)]++;
+        byRequiredLevel[levelKey(entry.required)]++;
+      }
+      return {
+        ...(runId === undefined ? {} : { runId }),
+        proven: ledger.proven,
+        criteria: ledger.entries.length,
+        byVerdict,
+        byLevel,
+        byRequiredLevel,
+      };
+    }),
+  };
+}
+
 export async function runExportCommand(args: string[]): Promise<number> {
   let format: ExportFormat | undefined;
   let out: string | undefined;
   let requirementKey: string | undefined;
+  let hasOut = false;
+  let hasRequirementKey = false;
+  let preview = false;
   const inputs: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (a === '--format') {
-      const f = args[++i] ?? '';
+    if (a === '--format' || a.startsWith('--format=')) {
+      const f = a === '--format' ? (args[++i] ?? '') : a.slice('--format='.length);
       if (!(EXPORT_FORMATS as readonly string[]).includes(f)) {
         console.error(`--format must be one of ${EXPORT_FORMATS.join(', ')}.`);
         return 2;
       }
+      if (format && format !== f && (format === 'metadata' || f === 'metadata')) {
+        console.error('The metadata format cannot be combined with another export format.');
+        return 2;
+      }
       format = f as ExportFormat;
-    } else if (a === '--out') out = args[++i];
-    else if (a === '--requirement-key') requirementKey = args[++i];
+    } else if (a === '--out') {
+      hasOut = true;
+      out = args[++i];
+    } else if (a === '--requirement-key') {
+      hasRequirementKey = true;
+      requirementKey = args[++i];
+    } else if (a === '--preview') preview = true;
     else if (a.startsWith('-')) {
       console.error(`Unknown option ${a} for okproof export.`);
       return 2;
     } else inputs.push(a);
   }
+  if (preview) {
+    if (format !== 'metadata' || hasOut || hasRequirementKey || inputs.length !== 0) {
+      console.error('Usage: okproof export --format metadata --preview (no inputs or output file).');
+      return 2;
+    }
+    console.log(METADATA_PREVIEW.trimEnd());
+    return 0;
+  }
+  if (format === 'metadata' && (hasOut && (!out || out.startsWith('--')) || hasRequirementKey)) {
+    console.error('Metadata export takes --out <file>; --requirement-key is for Xray export.');
+    return 2;
+  }
   if (!format || inputs.length === 0) {
-    console.error('Usage: okproof export --format csv|xray|stats [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>...');
+    console.error(EXPORT_USAGE);
     return 2;
   }
   let runs: ReportRun[];
   try {
     runs = await readRuns(inputs);
   } catch (e) {
-    console.error(`okproof export: ${errorMessage(e)}`);
+    // Validation can quote extracted ledger fields and filesystem errors can include source paths.
+    console.error(format === 'metadata' ? 'okproof export: could not read or validate a ledger. No summary was exported.' : `okproof export: ${errorMessage(e)}`);
     return 2;
   }
   if (runs.length === 0) {
@@ -139,8 +211,22 @@ export async function runExportCommand(args: string[]): Promise<number> {
       ? toCsv(runs)
       : format === 'xray'
         ? JSON.stringify(toXray(runs, requirementKey), null, 2) + '\n'
-        : JSON.stringify({ schema: 'okproof/stats', schemaVersion: 1, groups: toStats(runs, (r) => dirname(r.label)) }, null, 2) + '\n';
-  if (out) await safeWriteFile(out, text);
-  else process.stdout.write(text);
+        : format === 'metadata'
+          ? JSON.stringify(toMetadata(runs), null, 2) + '\n'
+          : JSON.stringify({ schema: 'okproof/stats', schemaVersion: 1, groups: toStats(runs, (r) => dirname(r.label)) }, null, 2) + '\n';
+  if (out) {
+    try {
+      await safeWriteFile(out, text);
+    } catch (e) {
+      if (format !== 'metadata') throw e;
+      console.error('okproof export: could not write the metadata summary.');
+      return 2;
+    }
+  } else {
+    // The CLI exits after this command returns, so let piped output drain first.
+    await new Promise<void>((resolve, reject) => {
+      process.stdout.write(text, (error) => error ? reject(error) : resolve());
+    });
+  }
   return 0;
 }

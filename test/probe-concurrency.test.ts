@@ -18,7 +18,7 @@ const PROOF = `## #9 Notes
 - [ ] Admins can export users as CSV
 - [ ] Saved settings persist after a refresh
 - [ ] Everything is keyboard accessible
-- [ ] Submitting the order form creates one order
+- [ ] Submitting the note form creates one note
 - [ ] The page works on a phone
 - [ ] Admins can import users from a file
 `;

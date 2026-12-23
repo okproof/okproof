@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
   "issue": "41",
-  "title": "Show the total before payment",
+  "title": "Show the track count before saving",
   "entries": [
     {
       "id": "41.total",
-      "text": "The order total is visible before payment",
+      "text": "The track count is visible before saving",
       "verdict": "met",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:41.total]",
+          "title": "Playlist behavior [okproof:41.total]",
           "status": "passed",
           "assertions": 2
         }
