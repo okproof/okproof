@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-// 142 is a fictional billing example, not a criterion for this repository.
+// 142 is an illustrative proof, not a criterion for this repository.
 const issues = ['92', '138', '140', '204'];
 const tests = ['lint-langs', 'lint-langs-index', 'proof-page', 'report-keyboard', 'offline-walkthrough', 'cli-help']
   .map((name) => `dist/test/${name}.test.js`);

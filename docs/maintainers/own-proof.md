@@ -28,7 +28,7 @@ startup:
   advisory matrix summaries. Build and reporter diagnostics are kept beside it.
 
 The scanner (#92), accessibility (#138), offline walkthrough (#140), and CLI
-help (#204) are the initial scope. The fictional Pro Billing example (#142) is excluded.
+help (#204) are the initial scope. The illustrative proof (#142) is excluded.
 This is not a repository-wide coverage measurement. Artifacts are local diagnostics, not signed evidence;
 they may contain local paths or failure output, so review them before sharing.
 
