@@ -1,7 +1,7 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -144,6 +144,9 @@ Total: 2 tests in 1 file
 test('the --list output, --reporter=list lines and plain titles are all read', () => {
   assert.equal(listedTitle('  [chromium] › pay.spec.ts:8:5 › refunds › refund works'), 'refunds > refund works');
   assert.equal(listedTitle('  ✓  2 [chromium] › pay.spec.ts:3:5 › card works (1.2s)'), 'card works');
+  assert.equal(listedTitle('  -  3 pay.spec.ts:3:5 › card works'), 'card works');
+  assert.equal(listedTitle('  4 pay.spec.ts:3:5 › card works (12ms)'), 'card works');
+  assert.equal(listedTitle('  [chromium] › pay.spec.ts:8:5 › budget warning (1s)'), 'budget warning (1s)');
   assert.equal(listedTitle('card works'), 'card works');
   assert.equal(listedTitle('Listing tests:'), undefined);
   assert.equal(listedTitle('Total: 2 tests in 1 file'), undefined);
@@ -181,4 +184,24 @@ test('gate --tests-list refuses a missing or empty list', async () => {
   assert.equal(run(root, ['gate', '--results', 'ok.json', '--tests-list', 'nope.txt']).status, 2);
   await writeFile(join(root, 'empty.txt'), 'Listing tests:\nTotal: 0 tests in 0 files\n');
   assert.equal(run(root, ['gate', '--results', 'ok.json', '--tests-list', 'empty.txt']).status, 2);
+});
+
+test('gate --tests-list preserves plain test titles that resemble reporter decoration', async (t) => {
+  const root = await phantomProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const fixtureCriterion = '7.card';
+  const tag = `[okproof:${fixtureCriterion}]`;
+  for (const title of [
+    `opens the dashboard ${tag}`,
+    `okay to use the dashboard ${tag}`,
+    `2 linked dashboards ${tag}`,
+    `budget warning ${tag} (1s)`,
+  ]) {
+    await writeFile(join(root, 'tests.txt'), `${title}\n`);
+    await writeFile(join(root, 'ok.json'), JSON.stringify({
+      results: { tests: [{ name: title, status: 'passed', extra: { assertions: 1 } }] },
+    }));
+    const result = run(root, ['gate', '--results', 'ok.json', '--tests-list', 'tests.txt']);
+    assert.equal(result.status, 0, `${title}: ${result.stdout}${result.stderr}`);
+  }
 });
