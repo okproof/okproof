@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "command": "doctor",
+  "ok": false,
+  "checks": [
+    {
+      "id": "codeowners",
+      "severity": "error",
+      "status": "failed",
+      "category": "configuration",
+      "message": "No CODEOWNERS file. Add .github/CODEOWNERS with \"/.okproof/ @your-team\" so criteria cannot change without review.",
+      "remediation": "Add .github/CODEOWNERS with \"/.okproof/ @your-team\"."
+    },
+    {
+      "id": "gitignore",
+      "severity": "warning",
+      "status": "failed",
+      "category": "configuration",
+      "message": ".gitignore does not ignore .okproof/ledger-*.json, .okproof/ledger-*.md. Committed ledgers can be written by hand; add \".okproof/ledger-*\" to .gitignore.",
+      "remediation": "Add \".okproof/ledger-*\" to .gitignore."
+    },
+    {
+      "id": "workflow",
+      "severity": "error",
+      "status": "failed",
+      "category": "configuration",
+      "message": "No workflow in .github/workflows runs okproof (uses the Action or runs okproof gate).",
+      "remediation": "Configure a workflow to run the okproof Action or okproof gate."
+    },
+    {
+      "id": "github",
+      "severity": "warning",
+      "status": "skipped",
+      "category": "network",
+      "message": "No repository given (--repo owner/name), so branch protection was not checked.",
+      "remediation": "Run without --no-network and supply --repo owner/name or configure a GitHub origin."
+    }
+  ]
+}
