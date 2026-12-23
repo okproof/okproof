@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { judge } from '../../src/weak-signals.js';
+import { sampleCpuWork, scalingBudget } from './cpu-work-sample.js';
 
 assert.equal(process.env.NODE_V8_COVERAGE ?? '', '', 'timing must not inherit V8 coverage');
 assert.equal(process.env.NODE_OPTIONS, undefined, 'timing must not inherit Node instrumentation options');
@@ -22,12 +23,7 @@ assert.ok(elapsed < 1500, `nested dead-code constructs took ${elapsed.toFixed(1)
 // must not: an eightfold stretch should be comfortably below quadratic growth.
 const small = returns(800);
 const large = returns(6400);
-const cpuTime = (code: string): number => {
-  const start = process.cpuUsage();
-  judge(code);
-  const elapsed = process.cpuUsage(start);
-  return elapsed.user + elapsed.system;
-};
+const cpuTime = (code: string): number => sampleCpuWork(() => { judge(code); });
 for (let warm = 0; warm < 3; warm++) {
   judge(small);
   judge(large);
@@ -46,5 +42,5 @@ for (let run = 0; run < 5; run++) {
 const median = (times: number[]) => times.sort((a, b) => a - b)[2]!;
 const smallTime = median(smallTimes);
 const largeTime = median(largeTimes);
-assert.ok(largeTime < 20 * smallTime + 2_000,
-  `8× return input took ${largeTime} µs versus ${smallTime} µs of CPU time (limit: 20× + 2000 µs)`);
+assert.ok(largeTime < scalingBudget(smallTime),
+  `8× return input took ${largeTime.toFixed(1)} µs versus ${smallTime.toFixed(1)} µs of CPU time (limit: 20× + 2000 µs)`);

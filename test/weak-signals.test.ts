@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { analyzeSource, applyLintToOutcomes, lintOutcomes, lintTests } from '../src/lint.js';
 import { judge } from '../src/weak-signals.js';
 import { cleanEnv } from './helpers/clean-env.js';
+import { sampleCpuWork, scalingBudget } from './helpers/cpu-work-sample.js';
 
 const one = (body: string, python = false) => {
   const src = python
@@ -170,6 +171,24 @@ test('a test claiming more than 3 criteria is flagged; advisory unless --strict-
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('CPU scaling measurement distinguishes linear and quadratic work with a coarse clock', () => {
+  const tick = 15_625;
+  const measure = (microsPerCall: number): number => {
+    let cpu = 0;
+    return sampleCpuWork(() => { cpu += microsPerCall; }, () => Math.floor(cpu / tick) * tick);
+  };
+  const small = measure(500); // A single invocation measures zero on this clock.
+  const linear = measure(4_000);
+  const quadratic = measure(32_000);
+  assert.ok(small > 0, 'the scaling denominator must be measured, not zero');
+  assert.ok(linear < scalingBudget(small), 'linear work fits the scaling budget');
+  assert.ok(quadratic >= scalingBudget(small), 'quadratic work exceeds the scaling budget');
+});
+
+test('CPU scaling measurement rejects a clock that never advances', () => {
+  assert.throws(() => sampleCpuWork(() => {}, () => 0), /CPU clock.*did not advance/i);
 });
 
 test('performance: nested dead-code constructs stay linear', () => {
