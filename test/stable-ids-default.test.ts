@@ -13,20 +13,20 @@ test('slugFor makes readable unique slugs with at least one letter', () => {
   assert.equal(slugFor('A user can sign in with a password', taken), 'sign-password-2');
   assert.match(slugFor('404', new Set()), /[a-z]/);
   assert.match(slugFor('!!!', new Set()), /^criterion$/);
-  assert.equal(slugFor('Zahlung wird einmal abgebucht', new Set()), 'zahlung-wird-einmal-abgebucht');
+  assert.equal(slugFor('Farbe wird einmal angezeigt', new Set()), 'farbe-wird-einmal-angezeigt');
 });
 
 test('sync writes a stable id for new criteria with stableIds, and positional ids without', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'okp-sid-'));
   try {
-    const body = '- [ ] A member can upgrade to Pro\n- [ ] A member can cancel\n';
-    const r = await syncProofFile({ dir, issue: 7, title: 'Plans', body, cwd: dir, stableIds: true });
-    assert.deepEqual(r.added.map((a) => a.id), ['7.member-upgrade-pro', '7.member-cancel']);
+    const body = '- [ ] A member can select blue\n- [ ] A member can reset\n';
+    const r = await syncProofFile({ dir, issue: 7, title: 'Palette', body, cwd: dir, stableIds: true });
+    assert.deepEqual(r.added.map((a) => a.id), ['7.member-select-blue', '7.member-reset']);
     const p = parseProof(await readFile(join(dir, '7.md'), 'utf8'));
     assert.ok(p.criteria.every((c) => c.stableId !== undefined));
 
     const dir2 = join(dir, 'pos');
-    const r2 = await syncProofFile({ dir: dir2, issue: 7, title: 'Plans', body, cwd: dir });
+    const r2 = await syncProofFile({ dir: dir2, issue: 7, title: 'Palette', body, cwd: dir });
     assert.deepEqual(r2.added.map((a) => a.id), ['7.1', '7.2']);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -36,20 +36,20 @@ test('sync writes a stable id for new criteria with stableIds, and positional id
 test('sync keeps positional ids a file already has and gives only new criteria a slug', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'okp-sid-keep-'));
   try {
-    await writeFile(join(dir, '7.md'), '## #7 Plans\n- [ ] A member can upgrade to Pro\n');
-    const r = await syncProofFile({ dir, issue: 7, title: 'Plans', body: '- [ ] A member can upgrade to Pro\n- [ ] Invoices are emailed\n', cwd: dir, stableIds: true });
+    await writeFile(join(dir, '7.md'), '## #7 Palette\n- [ ] A member can select blue\n');
+    const r = await syncProofFile({ dir, issue: 7, title: 'Palette', body: '- [ ] A member can select blue\n- [ ] Shapes are sorted\n', cwd: dir, stableIds: true });
     assert.deepEqual(r.unchanged.map((u) => u.id), ['7.1']);
-    assert.deepEqual(r.added.map((a) => a.id), ['7.invoices-emailed']);
+    assert.deepEqual(r.added.map((a) => a.id), ['7.shapes-sorted']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
 test('addStableIds keeps existing ids, levels and fenced examples', () => {
-  const src = '## #9 T\n- [ ] {#login} A user can sign in\n- [ ] {E3} Payments are charged once\n```\n- [ ] not a criterion\n```\n- [ ] Passwords reset\n';
+  const src = '## #9 T\n- [ ] {#login} A user can sign in\n- [ ] {E3} Tokens are counted once\n```\n- [ ] not a criterion\n```\n- [ ] Passwords reset\n';
   const { text, rewrites } = addStableIds(src);
   assert.deepEqual(rewrites, [
-    { from: '9.2', to: '9.payments-charged-once' },
+    { from: '9.2', to: '9.tokens-counted-once' },
     { from: '9.3', to: '9.passwords-reset' },
   ]);
   const p = parseProof(text);

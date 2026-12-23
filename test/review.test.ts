@@ -22,16 +22,16 @@ async function pr() {
   git(root, 'config', 'commit.gpgsign', 'false');
   await mkdir(join(root, '.okproof'));
   await mkdir(join(root, 'tests'));
-  await writeFile(join(root, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund} refund works\n');
-  await writeFile(join(root, 'tests', 'old.test.js'), "test('old [okproof:7.refund]', () => { expect(refund()).toBe(1); });\n");
+  await writeFile(join(root, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip} skip advances to the next track\n');
+  await writeFile(join(root, 'tests', 'old.test.js'), "test('old [okproof:7.skip]', () => { expect(skipTrack()).toBe(1); });\n");
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'base');
   git(root, 'checkout', '-q', '-b', 'pr');
-  await writeFile(join(root, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works by card\n- [ ] {#refund} refund works\n');
-  await writeFile(join(root, 'tests', 'pay.test.js'), "test('card [okproof:7.card]', () => { expect(pay()).toBe(true); });\n");
+  await writeFile(join(root, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track from its beginning\n- [ ] {#skip} skip advances to the next track\n');
+  await writeFile(join(root, 'tests', 'playlist.test.js'), "test('play [okproof:7.play]', () => { expect(play()).toBe(true); });\n");
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'change');
-  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="pay" name="card [okproof:7.card]" file="tests/pay.test.js"/><testcase classname="old" name="old [okproof:7.refund]" file="tests/old.test.js"/></testsuite>');
+  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="playlist" name="play [okproof:7.play]" file="tests/playlist.test.js"/><testcase classname="old" name="old [okproof:7.skip]" file="tests/old.test.js"/></testsuite>');
   return root;
 }
 
@@ -41,14 +41,14 @@ test('okproof review: one row per criterion with change, result and claiming tes
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const doc = JSON.parse(r.stdout);
   assert.equal(doc.rows.length, 2);
-  const card = doc.rows.find((x: any) => x.id === '7.card');
-  assert.match(card.change, /REWORDED/);
-  assert.equal(card.was, 'card payment works');
-  assert.equal(card.tests[0].file, 'tests/pay.test.js');
-  assert.equal(card.tests[0].changed, true);
-  const refund = doc.rows.find((x: any) => x.id === '7.refund');
-  assert.equal(refund.change, undefined);
-  assert.equal(refund.tests[0].changed, false);
+  const playRow = doc.rows.find((x: any) => x.id === '7.play');
+  assert.match(playRow.change, /REWORDED/);
+  assert.equal(playRow.was, 'play starts the selected track');
+  assert.equal(playRow.tests[0].file, 'tests/playlist.test.js');
+  assert.equal(playRow.tests[0].changed, true);
+  const skipRow = doc.rows.find((x: any) => x.id === '7.skip');
+  assert.equal(skipRow.change, undefined);
+  assert.equal(skipRow.tests[0].changed, false);
 });
 
 test('okproof review: markdown has the table, the old text of a reworded criterion and the changed marker', async () => {
@@ -56,7 +56,7 @@ test('okproof review: markdown has the table, the old text of a reworded criteri
   const out = run(root, ['review', '--results', 'junit.xml', '--base', 'main']).stdout;
   assert.match(out, /### okproof · reviewer table/);
   assert.match(out, /\| Criterion \| Change \| Result \| Level \| Claiming tests \| Flags \|/);
-  assert.match(out, /_was:_ card payment works/);
+  assert.match(out, /_was:_ play starts the selected track/);
   assert.match(out, /changed in this PR/);
   assert.match(out, /unchanged/);
 });
@@ -69,7 +69,7 @@ test('okproof review without --base says the columns are blank; without --result
 
 test('okproof review shows the warning that Playwright-style JUnit hides retries', async () => {
   const root = await pr();
-  await writeFile(join(root, 'pw.xml'), '<testsuite name="a"><testcase classname="pay" name="card [okproof:7.card]" file="tests/pay.test.js"><system-out>[[ATTACHMENT|trace.zip]]</system-out></testcase></testsuite>');
+  await writeFile(join(root, 'pw.xml'), '<testsuite name="a"><testcase classname="playlist" name="play [okproof:7.play]" file="tests/playlist.test.js"><system-out>[[ATTACHMENT|trace.zip]]</system-out></testcase></testsuite>');
   const out = run(root, ['review', '--results', 'pw.xml', '--base', 'main']).stdout;
   assert.match(out, /Playwright's JUnit output/);
   const j = JSON.parse(run(root, ['review', '--results', 'pw.xml', '--base', 'main', '--json']).stdout);
@@ -80,7 +80,7 @@ test('okproof review judges levels with the gate policy: --min-level E4 does not
   const root = await pr();
   const lenient = JSON.parse(run(root, ['review', '--results', 'junit.xml', '--base', 'main', '--json']).stdout);
   const strict = JSON.parse(run(root, ['review', '--results', 'junit.xml', '--base', 'main', '--min-level', 'E4', '--json']).stdout);
-  const pick = (d: any) => d.rows.find((x: any) => x.id === '7.card');
+  const pick = (d: any) => d.rows.find((x: any) => x.id === '7.play');
   assert.equal(pick(lenient).required, 2);
   assert.equal(pick(strict).required, 4);
   assert.notEqual(pick(strict).verdict, 'met', 'gate --min-level E4 would not call this met either');

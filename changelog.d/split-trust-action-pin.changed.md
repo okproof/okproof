@@ -1,0 +1,1 @@
+- Pin the manual split-trust workflow example to an immutable okproof release and clarify how to keep the pull request checkout separate from the trusted Action.

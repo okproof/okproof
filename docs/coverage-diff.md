@@ -11,7 +11,7 @@ npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info
 
 ```text
 okproof coverage-diff: 1 of 2 changed executable lines ran (50.0%, minimum 100%).
-  src/pay.js: not run: 3
+  src/playlist.js: not run: 3
 Changed code that no test ran is not proven by any criterion. Add a tagged test that exercises it, or remove the change.
 ```
 

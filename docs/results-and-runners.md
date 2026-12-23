@@ -25,7 +25,7 @@ A criterion whose claiming tests pass only after a retry has its own verdict, **
 To keep a known flaky test from blocking merges while it is fixed, list it in `<proof folder>/quarantine.json`:
 
 ```json
-[{ "test": "checkout totals [okproof:142.2]", "owner": "payments-team", "expires": "2026-12-31" }]
+[{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 ```
 
 - `test` is the exact title the runner reports. `owner` and `expires` (an ISO date or datetime) are both required.

@@ -7,10 +7,10 @@ Part of the okproof reference; the [README](../README.md) has the short version 
 `.okproof/142.md`:
 
 ```md
-## #142 Pro upgrade
-- [ ] A member can upgrade the workspace to Pro from Billing
-- [ ] Invoice preview shows a prorated amount before confirming
-- [ ] A viewer (non-admin) cannot see the upgrade button
+## #142 Workspace theme settings
+- [ ] {#change-theme} A member can change the workspace theme from Settings
+- [ ] {#preview-theme} The theme preview shows the selected colors before saving
+- [ ] {#viewer-no-edit} A viewer (non-admin) cannot see the edit button
 ```
 
 Run `npx okproof check` to print the tag for each criterion.
@@ -23,17 +23,19 @@ brackets to make plain list items, or move them under the first heading. `###` h
 ## 2. Claim criteria in test names
 
 ```ts
-test('member upgrades to Pro [okproof:142.1] [okproof:142.2]', async ({ page }) => {
+test('member changes the workspace theme [okproof:142.change-theme]', async ({ page }) => {
   // ...
 });
 ```
 
-**Use stable ids for anything that will live longer than one pull request.** Ids are
-positional by default (`142.3` is the third line), so deleting or inserting a line above a
-criterion re-points every tag below it at a different requirement, and the tests keep
-passing. Give each criterion a stable id with a `{#id}` prefix, for example
-`- [ ] {#sign-in} A user can sign in`, and tag tests `[okproof:142.sign-in]`. A stable id
-does not move when lines are added, removed or reordered. See [docs/stable-ids.md](stable-ids.md).
+**Prefer stable IDs.** When writing a proof file by hand, give each criterion a
+`{#slug}` prefix as in the example above. A line without a prefix uses a
+positional ID such as `142.3`, which can change if a line above it is added or
+removed. `okproof sync` assigns stable IDs to new criteria by default and
+preserves stable IDs on retained criteria. A retained positional criterion can
+be renumbered when an earlier item is removed. Review the renumbering warning,
+update the affected test tags, and use `okproof check` to confirm the exact tags.
+See [stable criterion IDs](stable-ids.md) and [stable ID defaults](stable-ids-default.md).
 
 ## 3. Build the ledger
 
@@ -123,7 +125,7 @@ API (the okproof check is required, code-owner review is required). A token
 never a failure. It exits 1 when a check fails. `--no-network` skips GitHub.
 
 A proof file can also demand verification. Put `{verify}` at the end of its
-heading (`## #142 Pro upgrade {verify}`), or pass `--require-verify` to the gate:
+heading (`## #142 Workspace theme settings {verify}`), or pass `--require-verify` to the gate:
 then `verify-<issue>.json` must exist. Independently, a saved repro under
 `.okproof/repro/<issue>.*.json` with no `verify-<issue>.json` fails the gate, so
 deleting the verifier file cannot hide a refutation.
