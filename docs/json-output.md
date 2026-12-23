@@ -19,6 +19,10 @@
 `{ schemaVersion, command: "lint", ok, weak, asserting, overclaims, unrelated, dangling, suiteTagged, untested, filesScanned, notes }`
 
 Findings carry `file`, `line`, `ids` (or `id`), `title`. `untested` is `[{ id, text }]`.
+If a valid explicit `--tests` selector matches no test files, `filesScanned` is
+0 and `notes` explains why. That note does not fail the scan. Exit code: 0 if
+lint passes, 1 for lint findings that fail the scan, 2 for invalid options or
+unreadable inputs (message on stderr, no document).
 
 ## explain
 

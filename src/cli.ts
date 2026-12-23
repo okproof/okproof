@@ -62,7 +62,7 @@ import { runMatrixCommand } from './matrix-cli.js';
 import { tableCriteriaBody } from './issue-table.js';
 import { SPEC_FORMATS, specCriteria, specCriteriaBody } from './specs/index.js';
 import { norm as specNorm } from './specs/common.js';
-import { lintTests } from './lint.js';
+import { runLintCommand } from './lint-cli.js';
 import { runInit, RUNNERS, type Runner } from './init.js';
 import { runManualCommand } from './manual-cli.js';
 import { runDiffCommand, runRevertCommand, runRedFirstCommand } from './techcli.js';
@@ -104,7 +104,7 @@ if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
   process.exit(0);
 }
-const JSON_COMMANDS = new Set(['check', 'gate', 'lint', 'explain', 'suggest', 'matrix']);
+const JSON_COMMANDS = new Set(['check', 'gate', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;
 let tests: string | undefined;
@@ -119,9 +119,11 @@ let jsonFlag = false;
 let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
-const args: string[] = [];
+const standaloneLint = argv[0] === 'lint';
+const args: string[] = standaloneLint ? ['lint'] : [];
+let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
-for (let i = 0; i < argv.length; i++) {
+for (let i = 0; !standaloneLint && i < argv.length; i++) {
   // For ingest only: gate parses its own --require-issues.
   if (argv[0] === 'ingest' && argv[i] === '--require-issues') requireIssuesFlag = argv[++i];
   else if (argv[0] === 'ingest' && argv[i].startsWith('--require-issues=')) requireIssuesFlag = argv[i].slice('--require-issues='.length);
@@ -160,7 +162,10 @@ for (let i = 0; i < argv.length; i++) {
   else if (argv[i].startsWith('--tests=')) tests = argv[i].slice('--tests='.length);
   else if (argv[i] === '--format') format = argv[++i];
   else if (argv[i].startsWith('--format=')) format = argv[i].slice('--format='.length);
-  else args.push(argv[i]);
+  else {
+    if (args.length === 0) commandArg = i;
+    args.push(argv[i]);
+  }
 }
 // The GitHub Action sets these once (scripts/action-options.mjs); a command-line flag wins.
 if (process.env.OKPROOF_STRICT_RELEVANCE === '1') strictRelevance = true;
@@ -698,14 +703,7 @@ async function main(): Promise<number> {
   if (cmd === 'gate') {
     return runGate(args.slice(1), { format, strictAssertions, lint: lintRequest(), minLevel: minLevel(), proofMatchesBase, tagScope: tagScope(), allowQuarantined, json: jsonFlag, checks: checksFlag });
   }
-  if (cmd === 'lint') {
-    const result = await lintTests({ dir: args[1] ?? '.', tests, strictRelevance, maxClaims, tagScope: tagScope() });
-    if (jsonFlag) {
-      const { lines: _lines, ...rest } = result;
-      console.log(JSON.stringify({ schemaVersion: 1, command: 'lint', ...rest }));
-    } else for (const line of result.lines) console.log(line);
-    return result.ok ? 0 : 1;
-  }
+  if (cmd === 'lint') return runLintCommand(argv.filter((_, i) => i !== commandArg));
   if (cmd === 'explain') return runExplain(args.slice(1), { format, strictAssertions, lint: lintRequest(), tagScope: tagScope(), allowQuarantined, minLevel: minLevel(), json: jsonFlag });
   if (cmd === 'suggest') {
     const r = takeValues(args.slice(1), 'results');
