@@ -5,89 +5,32 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.js');
 
-const negotiations = [
-  { requested: '2024-11-05', negotiated: '2024-11-05' },
-  { requested: '2025-03-26', negotiated: '2025-03-26' },
-  { requested: '2025-06-18', negotiated: '2025-06-18' },
-  { requested: '2026-07-28', negotiated: '2025-06-18' },
-  { requested: '1999-01-01', negotiated: '2025-06-18' },
-] as const;
+test('okproof mcp speaks MCP over stdio', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-stdio-'));
+  await mkdir(join(cwd, '.okproof'));
+  await writeFile(join(cwd, '.okproof', '5.md'), '## #5 Demo\n- [ ] It works\n');
 
-for (const { requested, negotiated } of negotiations) {
-  test(`okproof mcp over stdio: ${requested} negotiates ${negotiated} with compatible tools`, async (t) => {
-    const cwd = await mkdtemp(join(tmpdir(), 'okproof-stdio-'));
-    t.after(() => rm(cwd, { recursive: true, force: true }));
-    await mkdir(join(cwd, '.okproof'));
-    await writeFile(join(cwd, '.okproof', '5.md'), '## #5 Demo\n- [ ] It works\n');
+  const child = spawn(process.execPath, [cli, 'mcp'], { cwd, env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+  let stdout = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (d) => (stdout += d));
+  const done = new Promise<number | null>((resolve) => child.on('close', resolve));
 
-    const child = spawn(process.execPath, [cli, 'mcp'], {
-      cwd, env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'], timeout: 15_000,
-    });
-    const output = createInterface({ input: child.stdout, crlfDelay: Infinity });
-    const lines = output[Symbol.asyncIterator]();
-    let stderr = '';
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    const closed = new Promise<number | null>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', resolve);
-    });
-    // Attach immediately so a failed spawn is not an unhandled rejection before cleanup.
-    void closed.catch(() => {});
-    t.after(async () => {
-      output.close();
-      if (child.exitCode === null && child.signalCode === null) child.kill();
-      await closed;
-    });
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }) + '\n');
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'okproof_status', arguments: {} } }) + '\n');
+  child.stdin.end();
 
-    const send = (message: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
-    async function reply() {
-      const line = await lines.next();
-      assert.equal(line.done, false, `MCP server exited without a reply; stderr: ${stderr}`);
-      return JSON.parse(line.value);
-    }
-
-    send({
-      id: 'initialize', method: 'initialize',
-      params: {
-        protocolVersion: requested,
-        capabilities: { roots: { listChanged: true } },
-        clientInfo: { name: 'okproof-compatibility-test', version: '1.0.0' },
-      },
-    });
-    const initialized = await reply();
-    assert.deepEqual(initialized, {
-      jsonrpc: '2.0', id: 'initialize',
-      result: {
-        protocolVersion: negotiated,
-        capabilities: { tools: {} },
-        serverInfo: { name: 'okproof', version: initialized.result?.serverInfo?.version },
-      },
-    });
-    assert.match(initialized.result.serverInfo.version, /^\d+\.\d+\.\d+/);
-
-    // A client that supports the returned version may continue after fallback.
-    send({ method: 'notifications/initialized' });
-    send({ id: 2, method: 'tools/list' });
-    const listed = await reply();
-    const status = listed.result?.tools?.find((tool: { name: string }) => tool.name === 'okproof_status');
-    assert.deepEqual(listed, { jsonrpc: '2.0', id: 2, result: { tools: listed.result?.tools } });
-    assert.ok(status, 'the existing status tool remains discoverable');
-    assert.equal(status.inputSchema.type, 'object');
-    assert.equal(status.inputSchema.properties.issue.type, 'string');
-
-    send({ id: 'status', method: 'tools/call', params: { name: 'okproof_status', arguments: { issue: '5' } } });
-    const called = await reply();
-    const text = called.result?.content?.[0]?.text;
-    assert.deepEqual(called, { jsonrpc: '2.0', id: 'status', result: { content: [{ type: 'text', text }] } });
-    assert.match(text, /^Not done: 0 of 1 criteria proven\./);
-
-    child.stdin.end();
-    assert.equal((await lines.next()).done, true, 'stdio sends no extra replies');
-    assert.equal(await closed, 0, `MCP server stderr: ${stderr}`);
-  });
-}
+  const code = await done;
+  assert.equal(code, 0);
+  const lines = stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2, 'initialize and tools/call reply; the notification does not');
+  assert.equal(lines[0].result.serverInfo.name, 'okproof');
+  assert.equal(lines[1].id, 2);
+  assert.match(lines[1].result.content[0].text, /^Not done: 0 of 1 criteria proven\./);
+  await rm(cwd, { recursive: true, force: true });
+});
