@@ -28,10 +28,13 @@ To keep a known flaky test from blocking merges while it is fixed, list it in `<
 [{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 ```
 
-- `test` is the exact title the runner reports. `owner` and `expires` (an ISO date or datetime) are both required.
+- `test` is the exact title the runner reports. `owner` and `expires` are both required.
+- `expires` accepts a valid calendar date (`YYYY-MM-DD`), active through 23:59:59.999 UTC that day, or an ISO datetime
+  with an explicit time zone, such as `2028-02-29T18:30Z` or `2028-03-01T00:00+05:30`. Offsets without a colon are
+  accepted as well. A datetime without a time zone is invalid; the runner's local clock settings never set the zone.
 - Quarantine applies only with `--allow-quarantined` (Action input `allow-quarantined`), on both `ingest` and `gate --results`, so the comment and the gate always agree.
 - Only flaky tests can be quarantined. A quarantined test is set aside: it never counts as evidence, so a criterion still needs another clean, asserting passing test. It stays listed in the ledger and the comment with its owner and expiry.
-- Entries that are past their date, or whose date does not parse, are ignored and reported.
+- Past expiry times and invalid dates are ignored and reported separately.
 - **Protect this file with CODEOWNERS**, like the proof files. It decides what the gate may ignore; if a pull request can edit it, the pull request can quarantine its own flaky failures.
 
 A skipped test is still "not met". If a test is legitimately skipped on one platform, tag a different test for that criterion rather than expecting the skip to count.
