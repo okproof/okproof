@@ -14,13 +14,16 @@ second account controlled by the same person is not independent review.
   contributor's review, including an approving review, is advisory and does
   not satisfy the maintainer approval requirement. Automated reviews are
   advisory too.
-- A pull request needs approval from an eligible maintainer code owner who
-  did not author the pull request. Maintainers must recheck the current commits
-  when the PR changes and resolve review conversations before merging.
+- The normal merge path requires one eligible maintainer code-owner
+  approval. A PR author cannot approve their own PR. Approval must cover the
+  latest reviewable push and come from someone other than the person who
+  pushed it. New pushes dismiss stale approvals. Recheck the PR diff and its
+  base before merging, and resolve review conversations.
 - Regular reviews do not grant repository write access, CODEOWNERS membership
   or release rights. If the project appoints a maintainer, record the decision
   and their scope before changing permissions or CODEOWNERS. Give only the
-  access that role needs.
+  access that role needs. When a maintainer steps down, reconcile CODEOWNERS
+  with their repository and release access and remove rights they no longer need.
 
 [CODEOWNERS](../.github/CODEOWNERS) records which maintainers review the
 repository and its sensitive paths. It does not by itself enforce review;
@@ -28,31 +31,39 @@ that enforcement is configured in the branch ruleset.
 
 ## Protecting `main`
 
-Changes go through pull requests. Keep required maintainer approval,
-resolution of review conversations, and protection against force pushes and
-deletion in place. Do not use administrator access to bypass review or
-required checks. Before merging, confirm eligible approval and passing required
-checks for the current revision, not an earlier commit.
+Changes to `main` go through pull requests. Direct pushes, force pushes and
+deletion are not part of the merge process. The live GitHub ruleset enforces
+an up-to-date branch and required status checks. Before merging, check
+the current PR head rather than a previous commit.
 
-The live GitHub ruleset is the source of truth for which checks GitHub
-enforces. The [CI check inventory](../CONTRIBUTING.md#ci-checks) lists the work
-the repository runs, and [the ruleset script](../scripts/apply-rulesets.ps1)
-provides configuration defaults. Neither is a live settings readout. Keep
-reliable checks required and verify the live ruleset after changing a job
-name or repository setting.
+The [CI check inventory](../CONTRIBUTING.md#ci-checks) describes what runs;
+the live GitHub ruleset determines what blocks a merge. The
+[ruleset script](../scripts/apply-rulesets.ps1) is a setup template, not a
+snapshot. Its defaults include macOS, omit Ubuntu Node 24, and do not require
+approval of the latest reviewable push. Do not apply those defaults to the
+live ruleset without reconciling the differences.
 
 ### Temporary hosted-runner exception
 
-Keep macOS verification running. If the hosted macOS job cannot start because
-of a confirmed runner availability problem, a maintainer may authorize a
-temporary exception for that check alone. A test failure, timeout after tests
-start, or unexplained cancellation does not qualify.
+Keep macOS verification running. During a confirmed GitHub-hosted macOS
+runner outage, the repository owner may temporarily waive that status
+requirement. Record the affected check and run, the reason, and when the
+exception will be reassessed. The exception covers a job that cannot start;
+a failing macOS test, a timeout after tests start, or a cancellation with no
+verified cause does not qualify. Reassess the exception once runners can
+execute the tests. Verify a fresh macOS run before making the check required
+through a reviewed ruleset update.
 
-Record the affected check and run, the reason, and when the exception ends or
-will be reassessed. All remaining checks and eligible maintainer approval must
-still be in place for the exact revision. Do not broaden bypass permissions.
-Restore the macOS requirement once the runner is available and verify a fresh
-macOS run.
+Normal maintainer approval still applies during a runner outage. If an
+eligible reviewer is unavailable, the repository owner may explicitly
+authorize an exceptional merge on the exact PR head within that same
+time-limited outage exception. That existing administrator route is
+**pull-request only**. Record the authorization and reason on the PR. The
+branch must be up to date, conversations resolved, and every other
+required check successful on that head. Do not use the route to bypass a
+failed check, unresolved review feedback, or a genuine macOS test failure.
+An exceptional merge is not an approval or an independent review, and
+it does not permit self-approval, a direct push, or broader bypass rights.
 
 ## Decisions
 
