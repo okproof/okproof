@@ -63,8 +63,13 @@ A warning, skipped check or unavailable check does not by itself make `ok` false
 
 Check IDs are stable within schema v1 and can repeat (for example, for different
 workflows): `codeowners`, `gitignore`, `workflow`, `workflow-checks`, `workflow-labeled`,
-`base`, `shallow-guards`, `fetch-depth`, `github`, `required-check`, and `codeowner-review`.
-Consumers should tolerate new diagnostic IDs and additional fields.
+`base`, `shallow-guards`, `fetch-depth`, `github`, `required-check`, `codeowner-review`,
+and `browser-path`. Consumers should tolerate new diagnostic IDs and additional fields.
+
+`browser-path` appears only when `OKPROOF_CHROME` is set. It is advisory:
+`failed` means the configured path could not be used as a local executable
+candidate, and `skipped` means doctor did not verify a launch. Doctor does
+not run the configured program.
 
 ## SARIF (gate --sarif)
 

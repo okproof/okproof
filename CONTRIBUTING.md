@@ -28,8 +28,16 @@ request.
 ## Development setup
 
 Requirements: Node 20 or later for the core, **Node 22 or later** for the browser
-driver, the verifier and the probes. A local Chrome, Chromium or Edge is needed
-only for the browser tests (they skip themselves when none is found).
+driver, the verifier and the probes. Browser tests need a local Chrome, Chromium,
+or Edge; they skip when no browser candidate is found. A discovered launcher is
+not proof that the browser can start.
+
+If a browser test reports that the launcher exited early, check the browser
+installation and its runtime dependencies. If needed, set `OKPROOF_CHROME`
+to the absolute path of a trusted installed browser. After building the
+checkout, run `node dist/src/cli.js doctor --no-network`. Doctor checks the
+configured path without starting the program. A candidate can still fail to
+launch; this diagnostic does not skip tests or replace required CI checks.
 
 Replace `YOUR-USERNAME` with your GitHub username after forking the repository.
 

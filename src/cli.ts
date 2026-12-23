@@ -590,6 +590,7 @@ async function runDoctorCmd(): Promise<number> {
     repo: f.get('no-network') === true ? undefined : repo,
     token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
     apiUrl: process.env.GITHUB_API_URL,
+    browserPath: process.env.OKPROOF_CHROME,
   });
   if (f.get('json') === true) console.log(JSON.stringify(doctorJson(result), null, 2));
   else for (const l of result.lines) console.log(l);
