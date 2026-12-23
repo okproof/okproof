@@ -4,7 +4,8 @@
 //
 // Reads README.md, WHY.md, CHANGELOG.md and docs/*.md from --root (default: the
 // current directory), copies the hand-written files in <root>/site, converts the
-// markdown to HTML pages and writes sitemap.xml. Output goes to --out
+// markdown to HTML pages, publishes the root agent-readable indexes and writes
+// sitemap.xml. Output goes to --out
 // (default <root>/_site). The markdown converter handles only the subset the
 // docs use and never passes raw HTML through: every character of the source is
 // escaped.
@@ -556,6 +557,12 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
         writeFileSync(join(out, f), text);
       } else copyFileSync(from, join(out, f));
     }
+  }
+
+  // Publish the two public indexes verbatim, not arbitrary files from the repository root.
+  for (const name of ['llms.txt', 'llms-full.txt']) {
+    const from = join(root, name);
+    if (existsSync(from) && lstatSync(from).isFile()) copyFileSync(from, join(out, name));
   }
 
   const pages = [];
