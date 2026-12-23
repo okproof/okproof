@@ -129,6 +129,45 @@ test('an oversized legacy manual history is diagnosed without selecting or rewri
   }
 });
 
+test('a stale oversized history is ignored when a gate accepts manual evidence', async () => {
+  const { dir, proof } = await setup();
+  try {
+    await writeHistory(dir, proof, HISTORY_CAPACITY + 1);
+    const current = PROOF.replace('looks right when printed', 'has the correct page breaks');
+    await writeFile(join(dir, '9.md'), current);
+    const changed = parseProof(current);
+    const checked = await read(dir, changed);
+    assert.equal(checked.present, true);
+    assert.equal(checked.evidence.size, 0);
+    assert.deepEqual(checked.problems, []);
+    assert.match(checked.notes.join('\n'), /criteriaHash does not match/);
+
+    const outcomes: TestOutcome[] = ['look', 'api'].map((id) => ({ title: `passed [okproof:9.${id}]`, status: 'passed', assertions: 2 }));
+    const gate = await evaluateGate(dir, { ledgers: [buildLedger(changed, outcomes)], acceptManual: true });
+    assert.equal(gate.ok, true, gate.problems.join('\n'));
+    assert.match(gate.notes.join('\n'), /criteriaHash does not match/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('adding fresh manual evidence replaces a stale oversized history', async () => {
+  const { dir, proof } = await setup();
+  try {
+    const path = await writeHistory(dir, proof, HISTORY_CAPACITY + 1);
+    const changed = parseProof(PROOF.replace('looks right when printed', 'has the correct page breaks'));
+    const added = await addManualRecord(base(dir, changed));
+    const doc = JSON.parse(await readFile(path, 'utf8')) as ManualFile;
+    assert.equal(doc.criteriaHash, criteriaHash(changed));
+    assert.deepEqual(doc.records, [added]);
+    const checked = await read(dir, changed);
+    assert.deepEqual(checked.problems, []);
+    assert.equal(checked.evidence.get('9.look')?.tester, added.tester);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('an unsigned record is read as E1 evidence bound to the criterion, tester and date', async () => {
   const { dir, proof } = await setup();
   try {

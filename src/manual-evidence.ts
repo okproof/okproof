@@ -214,12 +214,12 @@ export async function readManualEvidence(dir: string, proof: ProofFile, options:
     out.problems.push(`#${proof.issue}: ${name} is not a manual evidence file for this issue (expected schemaVersion 1, issue "${proof.issue}" and a records list).`);
     return out;
   }
-  if (doc.records.length > MAX_MANUAL_RECORDS) {
-    out.problems.push(oversizedHistory(name, doc.records.length));
-    return out;
-  }
   if (doc.criteriaHash !== hash) {
     out.notes.push(`${name} ignored: its criteriaHash does not match the proof file, so the criteria changed since the testing. Test again and re-record (okproof manual add).`);
+    return out;
+  }
+  if (doc.records.length > MAX_MANUAL_RECORDS) {
+    out.problems.push(oversizedHistory(name, doc.records.length));
     return out;
   }
   const ids = new Set(proof.criteria.map((c) => c.id));
@@ -322,12 +322,12 @@ export async function addManualRecord(o: AddOptions): Promise<ManualRecord> {
     /* new file */
   }
   let file: ManualFile = { schemaVersion: 1, issue: o.proof.issue, criteriaHash: hash, records: [] };
-  if (existing && Array.isArray(existing.records)) {
+  // Records for other criteria text are void; keep the file for the current criteria only.
+  if (existing?.criteriaHash === hash && Array.isArray(existing.records)) {
     if (existing.records.length > MAX_MANUAL_RECORDS) {
       throw new Error(oversizedHistory(name, existing.records.length));
     }
-    // Records for other criteria text are void; keep the file for the current criteria only.
-    if (existing.criteriaHash === hash) file = existing;
+    file = existing;
   }
   const otherRecords = file.records.filter((r) => !(r.criterion === record.criterion && r.tester === record.tester && r.date === record.date));
   if (otherRecords.length >= MAX_MANUAL_RECORDS) {

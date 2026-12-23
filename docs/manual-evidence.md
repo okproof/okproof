@@ -33,14 +33,17 @@ npx okproof gate --results junit.xml --accept-manual
 
 ## History limit
 
-Each issue's manual evidence file can hold up to 1,000 records. At the limit, `manual add` can
-replace a record with the same criterion, tester and date, but it cannot append a new record.
-A rejected append leaves the file unchanged.
+Each issue's manual evidence file can hold up to 1,000 records for the current criteria. At the
+limit, `manual add` can replace a record with the same criterion, tester and date, but it cannot
+append a new record. A rejected append leaves the file unchanged.
 
-If an existing file has more than 1,000 records, `manual check` and gates that accept manual
-evidence report a validation error rather than use a partial history. To make room or recover an
-oversized history, archive older records separately and remove them from the active file before
-retrying. Do not edit the contents of records you keep.
+If the history for the current criteria has more than 1,000 records, `manual check` and gates that
+accept manual evidence report a validation error rather than use a partial history. To make room or
+recover an oversized history, archive older records separately and remove them from the active file
+before retrying. Do not edit the contents of records you keep.
+
+A file tied to earlier criteria is ignored regardless of record count. After retesting updated
+criteria, `manual add` starts a new history for them.
 
 ## Renewal reminders
 
