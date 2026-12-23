@@ -1,7 +1,7 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -144,9 +144,19 @@ Total: 2 tests in 1 file
 test('the --list output, --reporter=list lines and plain titles are all read', () => {
   assert.equal(listedTitle('  [chromium] › playlist.spec.ts:8:5 › skip controls › skip advances to the next track'), 'skip controls > skip advances to the next track');
   assert.equal(listedTitle('  ✓  2 [chromium] › playlist.spec.ts:3:5 › play starts the selected track (1.2s)'), 'play starts the selected track');
+  assert.equal(listedTitle('  -  3 playlist.spec.ts:3:5 › play starts the selected track'), 'play starts the selected track');
+  assert.equal(listedTitle('  4 playlist.spec.ts:3:5 › play starts the selected track (12ms)'), 'play starts the selected track');
+  assert.equal(listedTitle('  [chromium] › playlist.spec.ts:8:5 › time label (1s)'), 'time label (1s)');
   assert.equal(listedTitle('play starts the selected track'), 'play starts the selected track');
   assert.equal(listedTitle('Listing tests:'), undefined);
-  assert.equal(listedTitle('Total: 2 tests in 1 file'), undefined);
+  for (const summary of [
+    'Total: 1 test',
+    'Total: 2 tests in 1 file',
+    'Total: 0 tests in 0 files',
+    'Running 2 tests',
+    'Running 1 test using 1 worker',
+    'Running 2 tests using 2 workers, shard 1 of 2, shuffle seed 42',
+  ]) assert.equal(listedTitle(summary), undefined, summary);
   const list = parseTestsList(LIST);
   assert.equal(list.count, 2);
   assert.ok(isListed('skip controls › skip advances to the next track [okproof:7.skip]', list));
@@ -181,4 +191,26 @@ test('gate --tests-list refuses a missing or empty list', async () => {
   assert.equal(run(root, ['gate', '--results', 'ok.json', '--tests-list', 'nope.txt']).status, 2);
   await writeFile(join(root, 'empty.txt'), 'Listing tests:\nTotal: 0 tests in 0 files\n');
   assert.equal(run(root, ['gate', '--results', 'ok.json', '--tests-list', 'empty.txt']).status, 2);
+});
+
+test('gate --tests-list preserves plain test titles that resemble reporter decoration', async (t) => {
+  const root = await phantomProject();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const fixtureCriterion = '7.play';
+  const tag = `[okproof:${fixtureCriterion}]`;
+  for (const title of [
+    `opens the dashboard ${tag}`,
+    `okay to use the dashboard ${tag}`,
+    `2 linked dashboards ${tag}`,
+    `time label ${tag} (1s)`,
+    `Running 2 tests shows a summary ${tag}`,
+    `Total: 1 test is displayed ${tag}`,
+  ]) {
+    await writeFile(join(root, 'tests.txt'), `${title}\n`);
+    await writeFile(join(root, 'ok.json'), JSON.stringify({
+      results: { tests: [{ name: title, status: 'passed', extra: { assertions: 1 } }] },
+    }));
+    const result = run(root, ['gate', '--results', 'ok.json', '--tests-list', 'tests.txt']);
+    assert.equal(result.status, 0, `${title}: ${result.stdout}${result.stderr}`);
+  }
 });

@@ -6,7 +6,7 @@
 // whatever is committed. This file also holds the checks that stop a proof file
 // from being renamed or swapped for a different issue's.
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
 import { buildLedger, parseLedgerText, type Ledger, type TestOutcome } from './ledger.js';
 import { proofDirs } from './args.js';
@@ -43,6 +43,8 @@ async function proofNames(dir: string): Promise<string[]> {
 /** Everything `ledgersFromResults` and `okproof ingest` share about how outcomes become evidence. */
 export interface FromResultsOptions {
   format?: string;
+  /** Working directory for relative proof folders, results, and the test source scan. */
+  cwd?: string;
   strictAssertions?: boolean;
   lint?: LintRequest;
   report?: (line: string) => void;
@@ -72,9 +74,10 @@ export interface FromResultsOptions {
  * list, or globs), in memory. Nothing is read from, or written to, a committed ledger.
  */
 export async function ledgersFromResults(dir: string, results: string | string[], opts: FromResultsOptions = {}): Promise<Ledger[]> {
-  const loaded = opts.loaded ?? (await loadResults(opts.literal ? (Array.isArray(results) ? results : [results]) : splitResultsSpec(Array.isArray(results) ? results : [results]), { format: opts.format, literal: opts.literal }));
+  const proofDir = opts.cwd === undefined ? dir : resolve(opts.cwd, dir);
+  const loaded = opts.loaded ?? (await loadResults(opts.literal ? (Array.isArray(results) ? results : [results]) : splitResultsSpec(Array.isArray(results) ? results : [results]), { format: opts.format, cwd: opts.cwd, literal: opts.literal }));
   for (const w of loaded.warnings ?? []) opts.report?.(w);
-  const prepared = await prepareOutcomes(loaded.outcomes, { dir, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: opts.report });
+  const prepared = await prepareOutcomes(loaded.outcomes, { dir: proofDir, cwd: opts.cwd, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: opts.report });
   if (prepared.lint) opts.onLint?.(prepared.lint);
   if (!prepared.lintOk) throw new Error('okproof lint: a tagged test is possibly unrelated to its criterion, or claims too many criteria (--strict-relevance).');
   const outcomes = prepared.outcomes;
@@ -86,8 +89,8 @@ export async function ledgersFromResults(dir: string, results: string | string[]
   // Callers without a reporter (matrix, review, MCP) must still see it: stderr, never stdout (the MCP protocol channel).
   if (incomplete) (opts.report ?? ((m: string) => void process.stderr.write(`${m}\n`)))(incomplete);
   const ledgers: Ledger[] = [];
-  for (const name of await proofNames(dir)) {
-    const read = await readProofFileSafe(join(dir, name));
+  for (const name of await proofNames(proofDir)) {
+    const read = await readProofFileSafe(join(proofDir, name));
     if ('skipped' in read) continue; // a symlink or oversize proof file: evaluateGate reports it
     const source = read.text;
     let proof;
@@ -97,7 +100,7 @@ export async function ledgersFromResults(dir: string, results: string | string[]
       continue; // evaluateGate reports the unparseable file
     }
     // Adversarial evidence (verify-, diff-, revert-*.json) counts only when this job produced it; say why a file was not used.
-    const adv = await readAdversarialDetailed(dir, proof, { acceptManual: opts.acceptManual });
+    const adv = await readAdversarialDetailed(proofDir, proof, { acceptManual: opts.acceptManual });
     for (const note of adv.ignored) opts.report?.(`okproof: ${note}`);
     // Built here from a results file read in this job, so this is the one place E4 can be attested.
     const built = buildLedger(proof, outcomes, {
@@ -111,7 +114,7 @@ export async function ledgersFromResults(dir: string, results: string | string[]
     });
     let ledger: Ledger = { ...built, results_sha256, proof_sha256: sha256Hex(source), results: loaded.files, run };
     // A confirmed verifier refutation can only make a criterion fail, never pass.
-    const verified = await readVerifyFile(dir, ledger.issue);
+    const verified = await readVerifyFile(proofDir, ledger.issue);
     if (verified) ledger = applyVerifyFile(ledger, verified);
     ledgers.push(ledger);
   }
