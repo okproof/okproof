@@ -200,6 +200,25 @@ ${init.stdout}${init.stderr}`);
       const consumerCli = (...args) => run('npm', ['run', '--silent', 'okproof', '--', ...args], { cwd, env: clean });
       requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Basket totals', '--body-file', 'issue.md', '--positional-ids'));
 
+      if (name === 'node-junit') {
+        // No package type, loaders, explicit test files, or other tests in this fixture.
+        const draftDir = join(cwd, 'draft');
+        mkdirSync(draftDir);
+        writeFileSync(join(draftDir, 'issue.md'), '## Acceptance criteria\n- [ ] {#retain-basket} Retains the basket\n');
+        const installedCli = join(cwd, 'node_modules', 'okproof', installed.bin.okproof);
+        requireExit('draft native Node test', run(process.execPath, [
+          installedCli, 'draft', '--issue', '2', '--issue-body', 'issue.md', '--runner', 'node',
+        ], { cwd: draftDir, env }));
+        const output = requireExit('native discovery runs the intentionally red stub', run(
+          process.execPath, ['--test', '--test-reporter=tap'], { cwd: draftDir, env },
+        ), 1);
+        assert.match(output, /^not ok 1 - Retains the basket \[okproof:2\.retain-basket\]\r?$/m);
+        assert.match(output, /not written yet: replace this stub with a test that proves the criterion/);
+        assert.match(output, /^# tests 1\r?$/m);
+        assert.ok(existsSync(join(draftDir, 'tests', 'okproof-2.test.mjs')));
+        ok('installed CLI drafts a tagged red stub that Node discovers without a loader');
+      }
+
       for (const partial of [false, true]) {
         const runnerEnv = partial ? { ...env, OKPROOF_SMOKE_PARTIAL: '1' } : env;
         const output = requireExit('run fixture tests', run(cmd, [...args, file], { cwd, env: runnerEnv }));

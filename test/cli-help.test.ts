@@ -27,3 +27,12 @@ test('--help alone still prints every command', () => {
   assert.match(r.stdout, /okproof gate /);
   assert.match(r.stdout, /okproof mcp /);
 });
+
+test('draft help identifies the default extension for each runner and the override flag', () => {
+  const r = run('draft', '--help');
+  assert.equal(r.status, 0, r.stderr);
+  for (const path of ['tests/okproof-<issue>.test.mjs', 'tests/okproof-<issue>.test.ts', 'tests/test_okproof_<issue>.py']) {
+    assert.ok(r.stdout.includes(path), r.stdout);
+  }
+  assert.match(r.stdout, /--tests-out/);
+});

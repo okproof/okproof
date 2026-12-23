@@ -87,7 +87,10 @@ function commandUsage(usage: string, command: string): string | undefined {
   const lines = usage.split('\n').filter((l) => l.startsWith(`  okproof ${command} `) || l === `  okproof ${command}`);
   if (lines.length === 0) return undefined;
   const notes = usage.slice(usage.indexOf('\n\n') + 2).trim();
-  return `Usage:\n${lines.join('\n')}${notes ? `\n\n${notes}` : ''}`;
+  const defaults = command === 'draft'
+    ? '\n\nDefault stub paths: tests/okproof-<issue>.test.mjs (node), tests/test_okproof_<issue>.py (pytest), tests/okproof-<issue>.test.ts (vitest, jest, playwright). Use --tests-out to override.'
+    : '';
+  return `Usage:\n${lines.join('\n')}${defaults}${notes ? `\n\n${notes}` : ''}`;
 }
 
 const helpFor = argv[0] === 'help' ? argv[1] : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;

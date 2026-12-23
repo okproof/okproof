@@ -98,7 +98,7 @@ export interface DraftOptions {
   /** The proof folder. */
   dir: string;
   runner?: DraftRunner;
-  /** Where the stubs go. Default tests/okproof-<issue>.test.ts (or tests/test_okproof_<issue>.py for pytest). */
+  /** Where the stubs go. Defaults to .test.mjs for Node, test_okproof_<issue>.py for pytest, or .test.ts. */
   testsOut?: string;
   /** Print what would be written; write nothing. */
   dryRun?: boolean;
@@ -119,7 +119,10 @@ export async function draft(o: DraftOptions): Promise<DraftResult> {
   const proofPath = join(o.dir, `${o.issue}.md`);
   const result: DraftResult = { proofPath, proof, written: [] };
   if (o.runner) {
-    result.testsPath = o.testsOut ?? (o.runner === 'pytest' ? join('tests', `test_okproof_${o.issue}.py`) : join('tests', `okproof-${o.issue}.test.ts`));
+    const filename = o.runner === 'pytest'
+      ? `test_okproof_${o.issue}.py`
+      : `okproof-${o.issue}.test.${o.runner === 'node' ? 'mjs' : 'ts'}`;
+    result.testsPath = o.testsOut ?? join('tests', filename);
     result.tests = testStubs(o.runner, criteria);
   }
   if (o.dryRun) return result;
