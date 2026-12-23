@@ -94,6 +94,21 @@ interface ReviewPaths {
   changed?: Set<string>;
 }
 
+/**
+ * The JS resolver can keep an 8.3 spelling on Windows even when Git reports
+ * a long path. Resolve the configured directories through the OS first.
+ */
+function physicalPath(dir: string): string {
+  if (process.platform === 'win32') {
+    try {
+      return realpathSync.native(dir);
+    } catch {
+      // Some Windows filesystems do not support the native resolution.
+    }
+  }
+  return realpathSync(dir);
+}
+
 /** Verify the root spelling implied by the caller's cwd, not arbitrary runner paths. */
 function checkoutAlias(root: string, cwd: string, inputCwd: string): string | undefined {
   if (cwd === inputCwd) return undefined;
@@ -101,7 +116,7 @@ function checkoutAlias(root: string, cwd: string, inputCwd: string): string | un
   const alias = resolve(inputCwd, ...suffix.split(sep).filter(Boolean).map(() => '..'));
   if (relative(root, alias) === '') return undefined;
   try {
-    return relative(root, realpathSync(alias)) === '' ? alias : undefined;
+    return relative(root, physicalPath(alias)) === '' ? alias : undefined;
   } catch {
     return undefined;
   }
@@ -156,8 +171,8 @@ function sourceLocation(title: string, claims: SourceClaim[], file: string | und
 
 export async function buildReview(opts: ReviewOptions): Promise<Review> {
   const inputCwd = resolve(opts.cwd ?? process.cwd());
-  const root = realpathSync(repoRoot(inputCwd));
-  const cwd = realpathSync(inputCwd);
+  const root = physicalPath(repoRoot(inputCwd));
+  const cwd = physicalPath(inputCwd);
   const baseSha = opts.base === undefined ? undefined : resolveCriteriaBase(root, opts.base);
   const paths: ReviewPaths = {
     root,

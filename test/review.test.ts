@@ -1,7 +1,7 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -218,4 +218,19 @@ test('review identifies an absolute runner path through a checkout alias above a
   assert.equal(claim.file, 'tests/pay.test.js');
   assert.equal(claim.line, 1);
   assert.equal(claim.changed, true);
+});
+
+test('review uses the same checkout identity for caller and native path spellings', async (t) => {
+  const root = await pr();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const physicalRoot = await realpath(root);
+  const title = 'card [okproof:' + '7.card]';
+  for (const spelling of new Set([root, physicalRoot])) {
+    await writeFile(join(root, 'spellings.json'), results([{ title, filePath: join(spelling, 'tests', 'pay.test.js') }]));
+    const review = await buildReview({ cwd: root, dirs: ['.okproof'], results: ['spellings.json'], base: 'main' });
+    const claim = review.rows.find((row) => row.id === '7.card')!.tests[0]!;
+    assert.deepEqual({ file: claim.file, line: claim.line, changed: claim.changed }, {
+      file: 'tests/pay.test.js', line: 1, changed: true,
+    });
+  }
 });
