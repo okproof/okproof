@@ -1597,16 +1597,18 @@ is fixed or the line says `{E1}`.
 
 Source file: docs/export.md
 
-# Exporting ledgers: traceability, Xray, proof rate
+# Exporting ledgers: traceability, Xray, proof rate, and sharing
 
 `okproof export` turns ledger files (`ledger-<issue>.json`, from a run or from CI artifacts) into formats other tools
-and people read. The verdicts are the ledgers' own; nothing is re-judged. Every ledger is validated first, as
+and people read. The verdicts are the ledgers' own; nothing is re-judged. Export rejects result-evaluation options such
+as `--min-level` and `--expect-commit`; apply those when running the gate. Every ledger is validated first, as
 `okproof report` does, and an invalid one stops the export.
 
 ```sh
 npx okproof export --format csv   --out traceability.csv .okproof
 npx okproof export --format xray  --requirement-key "PROJ-{issue}" --out xray.json .okproof
 npx okproof export --format stats runs/claude runs/copilot
+npx okproof export --format metadata --preview
 ```
 
 ## csv: traceability matrix
@@ -1636,6 +1638,25 @@ requirement; `{issue}` is replaced by the ledger's issue. Import it with Xray's
 
 A group is the folder the ledgers came from. Keep each agent's, model's or team's CI artifacts in a folder of its own
 and the stats compare them: how often their work was proven, and what kept it from being proven.
+
+## metadata: proof summary for sharing
+
+Preview the exact categories of fields included and excluded before reading any ledgers. Then export the summary:
+
+```sh
+npx okproof export --format metadata --preview
+npx okproof export --format metadata --out proof-summary.json .okproof
+```
+
+The JSON envelope has `schema: "okproof/metadata"`, `schemaVersion: 1` and a `ledgers` array, with one summary per input
+ledger. Each summary includes `proven`, the `criteria` count, a breakdown `byVerdict`, and counts `byLevel` and
+`byRequiredLevel` across E0–E4. Missing levels are counted as `unrecorded`. If present and in the expected numeric form,
+`runId` is a string containing the CI run ID and its attempt when available. No issue or criterion identifiers, titles,
+criterion text, test names, file names, paths, evidence references, commit IDs, timestamps or other ledger fields are copied.
+
+Metadata export does not verify source trust or change verdicts. Counts and CI run IDs can still reveal information:
+review the JSON before sharing. The HTML report and original export formats are unchanged and still contain their
+usual details; keep them for reviewers authorized to see those details.
 
 ---
 
