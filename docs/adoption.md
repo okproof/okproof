@@ -24,18 +24,24 @@ Do it in a branch. `init` never overwrites a file and is safe to re-run.
 2. (2 min) In the repo root:
 
    ```bash
-   npx okproof init --issue <number> --title "<issue title>" --agents --workflow --runner <playwright|junit|ctrf|vitest|jest|pytest>
+   npx okproof init --issue 142 --title "Require sign-in" --agents --workflow --runner playwright
    ```
 
-   This creates `.okproof/<number>.md`, `.github/workflows/okproof.yml`, and the agent instructions (`AGENTS.md`, `CLAUDE.md`, the skill, `.mcp.json`).
+   Replace the issue number, title, and runner with your own values. This
+   example creates `.okproof/142.md`, `.github/workflows/okproof.yml`, and the
+   agent instructions (`AGENTS.md`, `CLAUDE.md`, the skill, `.mcp.json`). Review
+   the generated workflow before enabling it.
 3. (3 min) Edit `.okproof/<number>.md`: one `- [ ]` line per criterion. Remove the `{placeholder}` marker. `npx okproof check` prints each criterion's tag.
-4. (4 min) Tag the existing tests that cover each criterion: add `[okproof:<number>.<n>]` to the test title. Leave some criteria untagged on purpose if no test covers them; that is a finding.
-5. (3 min) Run the tests with the JUnit reporter (see "Works with" in the README), then:
+4. (4 min) Copy the exact tags printed by `okproof check` into the titles of the
+   tests that cover the corresponding criteria. A criterion without relevant
+   evidence should remain unproven, not receive a tag on an unrelated test.
+5. (3 min) Run the tests with a [supported reporter](results-and-runners.md).
+   Replace the example test directory and results path with the ones in your project:
 
    ```bash
-   npx okproof lint --tests <test path>
-   npx okproof ingest <results file> --lint
-   npx okproof gate --results <results file>
+   npx okproof lint --tests tests/
+   npx okproof ingest test-results/junit.xml --lint
+   npx okproof gate --results test-results/junit.xml
    ```
 6. (2 min) Read the ledger. Open a draft pull request so the workflow runs once in CI.
 7. Protect the proof files: add `/.okproof/` to CODEOWNERS and run `npx okproof doctor`.
@@ -83,6 +89,14 @@ Keep real names out of the repository until the project agrees. Use a stable pla
 ## What the maintainer promises a pilot
 
 - Replies to setup problems within a few days; fixes for real bugs in the next release.
-- No data leaves the pilot's repository: okproof runs in their CI, calls no model API unless they turn the optional verifier on with their own key, and publishes nothing outside the PR comment.
-- An honest account of limits ([README](../README.md#project)): the weak-test lint is a heuristic, ledgers are not signed, and one person maintains the project.
-- Removal is `git rm -r .okproof .github/workflows/okproof.yml`.
+- The core gate does not call a model API. Review whether your CI workflow posts
+  ledgers in comments or job summaries or uploads artifacts before running it on
+  real data. If you enable the optional model-driven verifier, read the
+  [privacy and data retention guide](privacy.md).
+- Weak-test lint reports heuristics. A plain ledger is not signed; the optional
+  [CI attestation](attestation-policy.md) binds the ledger and commit to the
+  signing workflow. See the [trust model](trust.md) for what that does and does
+  not establish.
+- To remove the pilot, review the setup diff. Remove the dedicated proof files
+  and workflow you added, and remove only okproof's entries from any shared
+  agent configuration.

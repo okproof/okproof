@@ -7,9 +7,11 @@ Without stable ids, `okproof sync` warns when it renumbers (`[okproof:142.3] -> 
 and the gate marks a committed ledger STALE when the text under an id changed; neither
 can see a re-pointing when a gate rebuilds its ledger from this run's tests alone.
 
-By default a criterion's id is its position: the third `- [ ]` line of
-`.okproof/142.md` is `142.3`. Insert or remove a line above it and every later id
-shifts, so tests tagged with the old id silently claim the wrong criterion.
+If a criterion line has no `{#slug}` prefix, its ID is its position: a third
+checklist item in `.okproof/142.md` is `142.3`. Insert or remove a line above
+it and later positional IDs shift. `okproof sync` generates stable IDs for new
+criteria by default; it does not convert existing positional lines. See
+[stable ID defaults](stable-ids-default.md) for migration.
 
 Give a criterion a stable id with a `{#id}` prefix:
 

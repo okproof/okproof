@@ -1,6 +1,9 @@
 # Stable ids by default
 
-New criteria get a stable `{#slug}` id, so inserting or removing a line never re-points a tag.
+`okproof sync` and the MCP criterion-writing tool assign stable `{#slug}` IDs
+to new criteria by default, so inserting or removing a line does not move those
+tags. For a hand-written line without a `{#slug}`, the parser still uses its
+position. Use `okproof check` to print the tag in either case.
 
 - `okproof sync` writes `- [ ] {#member-upgrade-pro} A member can upgrade to Pro` for a criterion it adds.
   Criteria already in a file keep the id they have. `okproof sync --positional-ids` (or OKPROOF_POSITIONAL_IDS=1) restores the old
