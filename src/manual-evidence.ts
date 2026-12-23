@@ -12,6 +12,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitMatches, resolveExpectation } from './build-identity.js';
+import { isIsoCalendarDay as validDay } from './iso-date.js';
 import { readJsonFileSafe, type ProofFile } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
 import { criteriaHash } from './verify/ledger.js';
@@ -57,7 +58,6 @@ export interface ManualEvidence {
 }
 
 const TESTER = /^[A-Za-z0-9._@+-]{1,64}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_SHA = /^[0-9a-f]{7,64}$/;
 const MAX_NOTES = 500;
 const DAY_MS = 86_400_000;
@@ -69,8 +69,6 @@ export function manualExpiryWarningDays(value = process.env.OKPROOF_MANUAL_WARN_
   const days = Number(value);
   return days <= 3650 ? days : DEFAULT_WARN_DAYS;
 }
-
-const validDay = (s: string): boolean => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
 /** The digest a record commits to: every field but the digest and the signature, plus the proof file's criteria hash. */
 export function recordDigest(r: Omit<ManualRecord, 'sha256' | 'signature'>, hash: string): string {

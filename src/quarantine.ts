@@ -12,6 +12,7 @@
 // This file decides what the gate may ignore. Protect it with CODEOWNERS the same
 // way you protect the proof files, or a pull request can quarantine its own failures.
 import { errorMessage } from './errors.js';
+import { isIsoCalendarDay } from './iso-date.js';
 import { join } from 'node:path';
 import type { TestOutcome } from './ledger.js';
 import { readProofFileSafe } from './proof.js';
@@ -32,10 +33,14 @@ export interface QuarantineState {
 export const QUARANTINE_FILE = 'quarantine.json';
 const MAX_ENTRIES = 1000;
 
-/** Epoch ms of an ISO date (YYYY-MM-DD means the end of that day, UTC) or datetime; undefined when it does not parse. */
+const ISO_ZONED_TIME = /^[Tt]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})$/;
+
+/** Epoch ms of a calendar day at UTC end-of-day or an ISO datetime with an explicit offset. */
 export function parseExpiry(text: string): number | undefined {
-  const dateOnly = text.length === 10 && text[4] === '-' && text[7] === '-';
-  const ms = Date.parse(dateOnly ? `${text}T23:59:59.999Z` : text);
+  if (!isIsoCalendarDay(text.slice(0, 10))) return undefined;
+  const time = text.slice(10);
+  if (time !== '' && !ISO_ZONED_TIME.test(time)) return undefined;
+  const ms = Date.parse(time === '' ? `${text}T23:59:59.999Z` : text);
   return Number.isNaN(ms) ? undefined : ms;
 }
 
@@ -99,7 +104,9 @@ export function quarantineLines(state: QuarantineState, honoured: QuarantineEntr
     ...honoured.map((e) => `okproof: quarantined flaky test (non-blocking, owner ${e.owner}, expires ${e.expires}): ${e.test}`),
     // An entry that matches no flaky test does nothing: a title that changed, or a test that is not flaky (only a flaky test is ever set aside).
     ...(applied ? state.active.filter((e) => !honoured.includes(e)).map((e) => `okproof: quarantine entry matched no flaky test in these results, so it does nothing (owner ${e.owner}, expires ${e.expires}): ${e.test}. The entry's test must equal the flaky test's title exactly.`) : []),
-    ...state.expired.map((e) => `okproof: quarantine entry expired, ignored (owner ${e.owner}, expires ${e.expires}): ${e.test}`),
+    ...state.expired.map((e) => parseExpiry(e.expires) === undefined
+      ? `okproof: invalid expiry in ${QUARANTINE_FILE} for test ${JSON.stringify(e.test)}; entry ignored. Use a valid YYYY-MM-DD date or an ISO datetime with an explicit time zone (Z or ±HH:MM).`
+      : `okproof: quarantine entry expired, ignored (owner ${e.owner}, expires ${e.expires}): ${e.test}`),
     ...state.problems.map((p) => `okproof: ${p}`),
   ];
 }
