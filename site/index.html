@@ -66,7 +66,7 @@ npx okproof check</code></pre>
 <h2 id="how-it-works">How it works</h2>
 <div class="grid">
 <div class="card"><h3>1. Write a proof file</h3><p>Acceptance criteria live in <code>.okproof/&lt;issue&gt;.md</code> as a checklist, one line per criterion.</p></div>
-<div class="card"><h3>2. Claim by tag</h3><p>Tests name the criterion they cover, for example <code>member can upgrade [okproof:142.1]</code>.</p></div>
+<div class="card"><h3>2. Claim by tag</h3><p>Tests name the criterion they cover, for example <code>member changes the theme [okproof:142.1]</code>.</p></div>
 <div class="card"><h3>3. Build the ledger</h3><p>okproof reads your JUnit XML or CTRF JSON and marks each criterion met, failed, unproven or untested.</p></div>
 <div class="card"><h3>4. Gate the merge</h3><p>The GitHub Action posts the ledger on the pull request and fails the check until every criterion is met.</p></div>
 </div>

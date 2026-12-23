@@ -33,20 +33,20 @@ function makeFixture(dir, counts) {
     writeFileSync(join(dir, name), content);
   }
   const id = (i) => '133.' + (i % counts.criteria + 1);
-  const name = (i) => 'renders order ' + i;
+  const name = (i) => 'renders frame ' + i;
   const tag = (i) => ' [okproof:' + id(i) + ']';
   const proof = '## #133 Report rendering\n' + Array.from({ length: counts.criteria },
-    (_, i) => '- [ ] Render the order list for scenario ' + (i + 1)).join('\n') + '\n';
+    (_, i) => '- [ ] Render the frame grid for scenario ' + (i + 1)).join('\n') + '\n';
   write('proof', '.okproof/133.md', proof);
-  write('junit', 'junit.xml', '<testsuite name="orders" tests="' + counts.outcomes + '">' +
-    Array.from({ length: counts.outcomes }, (_, i) => '<testcase classname="orders" name="' +
+  write('junit', 'junit.xml', '<testsuite name="frames" tests="' + counts.outcomes + '">' +
+    Array.from({ length: counts.outcomes }, (_, i) => '<testcase classname="frames" name="' +
       name(i) + tag(i) + '" assertions="2" time="0.01">' +
-      (i % 23 === 0 ? '<failure message="unexpected order"/>' : i % 17 === 0 ? '<skipped/>' : '') +
+      (i % 23 === 0 ? '<failure message="unexpected frame"/>' : i % 17 === 0 ? '<skipped/>' : '') +
       '</testcase>').join('\n') + '</testsuite>\n');
   write('ctrf', 'ctrf.json', JSON.stringify({ results: { tool: { name: 'synthetic' }, tests:
     Array.from({ length: counts.outcomes }, (_, i) => ({
       name: name(i) + tag(i), status: i % 23 === 0 ? 'failed' : i % 17 === 0 ? 'skipped' : 'passed',
-      duration: 10, retries: i % 13 === 0 ? 1 : 0, filePath: 'test/orders.test.ts', extra: { assertions: 2 },
+      duration: 10, retries: i % 13 === 0 ? 1 : 0, filePath: 'test/frames.test.ts', extra: { assertions: 2 },
     })) } }) + '\n');
   const mapping = {};
   for (let i = 0; i < counts.mappingEntries; i++) (mapping[id(i)] ??= []).push(name(i));
@@ -56,10 +56,10 @@ function makeFixture(dir, counts) {
     const source = Array.from({ length: perFile }, (_, offset) => {
       const i = file * perFile + offset;
       return file % 2 === 0
-        ? 'test("' + name(i) + tag(i) + '", () => {\n  assert.equal(renderOrder().id, expectedOrder.id);\n});'
-        : 'def test_renders_order_' + i + '():  #' + tag(i) + '\n    assert render_order().id == expected_order.id';
+        ? 'test("' + name(i) + tag(i) + '", () => {\n  assert.equal(renderFrame().id, expectedFrame.id);\n});'
+        : 'def test_renders_frame_' + i + '():  #' + tag(i) + '\n    assert render_frame().id == expected_frame.id';
     }).join('\n\n');
-    write('lint', 'test/orders-' + file + (file % 2 === 0 ? '.test.ts' : '_test.py'), source + '\n');
+    write('lint', 'test/frames-' + file + (file % 2 === 0 ? '.test.ts' : '_test.py'), source + '\n');
   }
   return { counts, bytes, sha256: digest.digest('hex') };
 }
@@ -96,7 +96,7 @@ async function measure(checkout, dir, profile, workload, samples) {
     }
     case 'mapping': {
       const { readMapping, applyMapping } = await load('mapping');
-      const outcomes = Array.from({ length: counts.outcomes }, (_, i) => ({ title: 'renders order ' + i, status: 'passed' }));
+      const outcomes = Array.from({ length: counts.outcomes }, (_, i) => ({ title: 'renders frame ' + i, status: 'passed' }));
       run = async () => applyMapping(outcomes, await readMapping(dir)).outcomes.filter((test) => test.title.includes('[okproof:133.')).length;
       expected = counts.mappingEntries;
       break;

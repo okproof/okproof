@@ -20,9 +20,9 @@ a criterion needs.
 criterion line, separated by spaces:
 
 ```
-- [ ] {E3} Payments are charged once
-- [ ] {#pay E3} Payments are charged once         (stable id "pay" and a required level)
-- [ ] {#pay E3 pre} Existing payments still work  (all three)
+- [ ] {E3} The counter advances once
+- [ ] {#counter E3} The counter advances once         (stable id "counter" and a required level)
+- [ ] {#counter E3 pre} Existing shortcuts still work  (all three)
 ```
 
 | Token | Meaning |

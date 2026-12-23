@@ -5,7 +5,7 @@ write one test stub per criterion, already tagged.
 
 ```sh
 gh issue view 142 --json body --jq .body > issue.md   # or save the issue text any other way
-npx okproof draft --issue 142 --title "Pro upgrade" --issue-body issue.md --runner vitest
+npx okproof draft --issue 142 --title "Workspace theme settings" --issue-body issue.md --runner vitest
 ```
 
 ```text

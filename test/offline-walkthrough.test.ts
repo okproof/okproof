@@ -26,7 +26,10 @@ test('the offline artifact reproduces from the proof and real test results [okpr
   const ledger = JSON.parse(source(html, 'ledger-output'));
   assert.equal(ledger.proof_sha256, fingerprint(proof));
   assert.equal(ledger.results_sha256, fingerprint(results));
-  assert.deepEqual(JSON.parse(results).results.tests.map((t: { status: string }) => t.status), ['passed', 'failed']);
+  assert.deepEqual(JSON.parse(results).results.tests.map((t: { name: string; status: string }) => [t.name, t.status]), [
+    ['[okproof:42.frames] multiplies sample rate by duration', 'passed'],
+    ['[okproof:42.no-padding] uses zero padding for an aligned clip', 'failed'],
+  ]);
 });
 
 test('the walkthrough identifies met, failed, and untested evidence and the blocked gate [okproof:140.2]', () => {

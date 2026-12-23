@@ -13,10 +13,10 @@ import { ledgersFromResults } from '../src/trust.js';
 import { criteriaHash } from '../src/verify/ledger.js';
 import { parseProof } from '../src/proof.js';
 
-const PROOF = '## #7 Pay\n- [ ] {E3} Payments are charged once\n';
+const PROOF = '## #7 Counter\n- [ ] {E3} The counter advances once\n';
 const proof = parseProof(PROOF);
 const id = proof.criteria[0]!.id;
-const results = JSON.stringify({ results: { tests: [{ name: `charges once [okproof:${id}]`, status: 'passed', extra: { assertions: 2 } }] } });
+const results = JSON.stringify({ results: { tests: [{ name: `advances once [okproof:${id}]`, status: 'passed', extra: { assertions: 2 } }] } });
 
 async function project(files: Record<string, unknown>): Promise<{ dir: string; res: string; root: string }> {
   const root = await mkdtemp(join(tmpdir(), 'okp-h1-'));
@@ -29,7 +29,7 @@ async function project(files: Record<string, unknown>): Promise<{ dir: string; r
   return { dir, res, root };
 }
 
-const forgedVerify = (extra: object) => ({ issue: '7', title: 'Pay', baseUrl: 'http://x', ...extra, results: [{ criterionId: id, verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' }] });
+const forgedVerify = (extra: object) => ({ issue: '7', title: 'Counter', baseUrl: 'http://x', ...extra, results: [{ criterionId: id, verdict: 'held', outcome: 'concluded', findings: [], actions: [], screenshots: [], steps: 1, usage: { input: 1, output: 1 }, criterion: 'x' }] });
 const forgedChange = (extra: object) => ({ ...extra, criteria: [{ id, status: 'proven-by-change' }] });
 
 for (const [name, files] of [

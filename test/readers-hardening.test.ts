@@ -189,18 +189,18 @@ test('review works when a tracked file is literally named HEAD', async () => {
   git('config', 'commit.gpgsign', 'false');
   await mkdir(join(root, '.okproof'));
   await mkdir(join(root, 'tests'));
-  await writeFile(join(root, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n');
+  await writeFile(join(root, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
   await writeFile(join(root, 'HEAD'), 'not a ref\n');
   git('add', '-A');
   git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'pr');
-  await writeFile(join(root, 'tests', 'pay.test.js'), "test('card [okproof:7.card]', () => { expect(pay()).toBe(true); });\n");
+  await writeFile(join(root, 'tests', 'playlist.test.js'), "test('play [okproof:7.play]', () => { expect(play()).toBe(true); });\n");
   git('add', '-A');
   git('commit', '-qm', 'change');
-  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="pay" name="card [okproof:7.card]" file="tests/pay.test.js"/></testsuite>');
+  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="playlist" name="play [okproof:7.play]" file="tests/playlist.test.js"/></testsuite>');
   const r = spawnSync(process.execPath, [cli, 'review', '--results', 'junit.xml', '--base', 'main', '--json'], { cwd: root, encoding: 'utf8', env: cleanEnv({ OKPROOF_NO_COMMENT: '1' }) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const row = JSON.parse(r.stdout).rows.find((x: { id: string }) => x.id === '7.card');
+  const row = JSON.parse(r.stdout).rows.find((x: { id: string }) => x.id === '7.play');
   assert.equal(row.tests[0].changed, true);
 });
 
