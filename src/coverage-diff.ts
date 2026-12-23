@@ -25,7 +25,7 @@ interface BranchOutcome {
 }
 
 type BranchLayouts = Map<string, Map<string, string>>;
-type BranchProblem = 'invalid' | 'incompatible';
+type BranchProblem = 'missing' | 'invalid' | 'incompatible';
 
 interface BranchRecord {
   outcomes: Map<string, BranchOutcome>;
@@ -56,10 +56,13 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
     if (source === undefined || record === undefined) return;
     const coverage: BranchData = branches.get(source) ?? { outcomes: new Map(), layouts: new Map() };
     const outcomes = record.outcomes;
-    if (!complete || record.invalid || (record.layouts.size === 0 && record.found !== 0) ||
+    const missing = record.layouts.size === 0 && record.found === undefined && record.hits === undefined;
+    if (!complete || record.invalid || (!missing && record.layouts.size === 0 && record.found !== 0) ||
         (record.found !== undefined && record.found !== outcomes.size) ||
         (record.hits !== undefined && record.hits !== [...outcomes.values()].filter((outcome) => outcome.hit).length)) {
       coverage.problem = 'invalid';
+    } else if (missing) {
+      coverage.problem ??= 'missing';
     } else if (coverage.problem === undefined) {
       if (!mergeLayouts(coverage.layouts, record.layouts)) coverage.problem = 'incompatible';
       else for (const [key, outcome] of outcomes) mergeOutcome(coverage.outcomes, key, outcome);
@@ -74,6 +77,10 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
       source = toPosix(isAbsolute(sf) ? relative(root, sf) : sf).replace(/^\.\//, '');
       lineHits = lines.get(source) ?? new Map();
       lines.set(source, lineHits);
+      // An otherwise valid duplicate must not mask a line-only or unfinished source record.
+      if ((branchFiles?.get(source)?.length ?? 0) > 0) {
+        record = { outcomes: new Map(), layouts: new Map(), invalid: false };
+      }
     } else if (raw.startsWith('DA:') && lineHits) {
       const [ln, hits] = raw.slice(3).split(',');
       const n = Number(ln);
@@ -83,9 +90,7 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
       finishRecord(true);
       source = undefined;
       lineHits = undefined;
-    } else if (source !== undefined && (branchFiles?.get(source)?.length ?? 0) > 0 &&
-               (raw.startsWith('BRDA:') || raw.startsWith('BRF:') || raw.startsWith('BRH:'))) {
-      record ??= { outcomes: new Map(), layouts: new Map(), invalid: false };
+    } else if (record && (raw.startsWith('BRDA:') || raw.startsWith('BRF:') || raw.startsWith('BRH:'))) {
       readBranchRecord(record, raw);
     }
   }
@@ -190,7 +195,7 @@ export function compareCoverage(changed: Map<string, number[]>, coverage: LineCo
 }
 
 function compareBranches(changedLines: Map<string, number[]>, data: Map<string, BranchData>, min: number | undefined) {
-  const unavailable: Array<{ file: string; reason: 'missing' | BranchProblem }> = [];
+  const unavailable: Array<{ file: string; reason: BranchProblem }> = [];
   const files: Array<{ file: string; outcomes: Array<Omit<BranchOutcome, 'hit'>> }> = [];
   let changed = 0;
   let covered = 0;

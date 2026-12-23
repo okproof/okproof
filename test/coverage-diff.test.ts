@@ -200,3 +200,36 @@ test('conflicting LCOV layouts cannot turn distinct untaken outcomes into a pass
     });
   }
 });
+test('a complete repeated LCOV record cannot replace missing branch data', async (t) => {
+  const { run } = await branchFixture(t);
+  const lineOnly = 'SF:src/shape.js\nDA:2,1\nend_of_record\n';
+  for (const recorded of [
+    'SF:src/shape.js\nDA:2,1\nBRF:0\nBRH:0\nend_of_record\n',
+    'SF:src/shape.js\nDA:2,1\nBRDA:2,0,0,1\nBRF:1\nBRH:1\nend_of_record\n',
+  ]) {
+    for (const trace of [lineOnly + recorded, recorded + lineOnly]) {
+      const result = await run(trace, '--min-branches', '100', '--json');
+      expectExit(result, 1);
+      const { percent, branches } = JSON.parse(result.stdout);
+      assert.equal(percent, 100);
+      assert.equal(branches.status, 'unavailable');
+      assert.equal(branches.ok, false);
+      assert.deepEqual(branches.unavailable, [{ file: 'src/shape.js', reason: 'missing' }]);
+    }
+  }
+});
+
+test('an unfinished repeated LCOV record makes branch coverage unavailable', async (t) => {
+  const { run } = await branchFixture(t);
+  const unfinished = 'SF:src/shape.js\nDA:2,1\n';
+  const recorded = 'SF:src/shape.js\nDA:2,1\nBRDA:2,0,0,1\nBRF:1\nBRH:1\nend_of_record\n';
+  for (const trace of [recorded + unfinished, unfinished + recorded]) {
+    const result = await run(trace, '--min-branches', '100', '--json');
+    expectExit(result, 1);
+    const { percent, branches } = JSON.parse(result.stdout);
+    assert.equal(percent, 100);
+    assert.equal(branches.status, 'unavailable');
+    assert.equal(branches.ok, false);
+    assert.deepEqual(branches.unavailable, [{ file: 'src/shape.js', reason: 'invalid' }]);
+  }
+});
