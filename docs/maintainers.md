@@ -54,3 +54,5 @@ If the maintainer stops being able to maintain the project, the licence
 with a provenance attestation, so a fork's builds are distinguishable from
 official ones. The project would like a second maintainer with release rights;
 that is the other reason independent reviewers are wanted. The plan, and what is still missing, is in [succession.md](succession.md).
+
+For automated review setup and finding triage, see the [pull request review guide](maintainers/pr-review.md).
