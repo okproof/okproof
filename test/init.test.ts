@@ -57,7 +57,8 @@ test('--workflow writes pinned, least-privilege YAML for every runner', async ()
     assert.match(yml, /pull-requests: write/);
     assert.match(yml, /actions\/checkout@[0-9a-f]{40}/);
     assert.match(yml, /actions\/setup-node@[0-9a-f]{40}/);
-    assert.match(yml, /results: (junit\.xml|ctrf-report\.json)/);
+    if (runner === 'playwright') assert.match(yml, /results: \$\{\{ runner\.temp \}\}\/okproof-results\.json/);
+    else assert.match(yml, /results: (junit\.xml|ctrf-report\.json)/);
   }
 });
 
@@ -67,7 +68,13 @@ test('--workflow runner commands', async () => {
     await runInit({ cwd, workflow: true, runner });
     return read(cwd, '.github/workflows/okproof.yml');
   };
-  assert.match(await get('playwright'), /playwright test --reporter=junit/);
+  const playwright = await get('playwright');
+  assert.match(playwright, /^ {10}npx playwright test$/m);
+  assert.doesNotMatch(playwright, /--reporter=|PLAYWRIGHT_JUNIT_OUTPUT_NAME/);
+  assert.match(playwright, /OKPROOF_PLAYWRIGHT_RESULTS_FILE: \$\{\{ runner\.temp \}\}\/okproof-results\.json/);
+  assert.match(playwright, /rm -f -- "\$OKPROOF_PLAYWRIGHT_RESULTS_FILE"/);
+  assert.match(playwright, /test -s "\$OKPROOF_PLAYWRIGHT_RESULTS_FILE"/);
+  assert.match(playwright, /okproof\/playwright/);
   assert.match(await get('vitest'), /vitest run --reporter=junit --outputFile=junit\.xml/);
   assert.match(await get('jest'), /jest-junit/);
   assert.match(await get('pytest'), /pytest --junitxml=junit\.xml/);
@@ -148,6 +155,8 @@ test('CLI: okproof init --agents --workflow --runner playwright --yes', async ()
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /created {2}\.github\/workflows\/okproof\.yml/);
   assert.match(r.stdout, /Next steps/);
+  assert.match(r.stdout, /OKPROOF_PLAYWRIGHT_RESULTS_FILE=okproof-results\.json/);
+  assert.match(r.stdout, /gate --results okproof-results\.json --strict-assertions/);
   const check = spawnSync(process.execPath, [cli, 'check'], { cwd, encoding: 'utf8', env: cleanEnv() });
   assert.equal(check.status, 0, check.stderr);
   const bad = spawnSync(process.execPath, [cli, 'init', '--runner', 'nope'], { cwd, encoding: 'utf8', env: cleanEnv() });
