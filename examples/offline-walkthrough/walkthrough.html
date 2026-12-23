@@ -23,7 +23,7 @@ summary { cursor: pointer; }
 <body>
 <main>
 <h1>An acceptance-gated pull request</h1>
-<p>A fictional checkout PR claims issue #42 is done. This offline walkthrough runs two real assertions against a deliberately incomplete fixture, then lets okproof decide what the results actually prove.</p>
+<p>A fictional audio clip rendering PR claims issue #42 is done. This offline walkthrough runs two real assertions against a deliberately incomplete fixture, then lets okproof decide what the results actually prove.</p>
 <nav aria-label="On this page"><a href="#review">Review the evidence</a> · <a href="#inputs">Inspect inputs and outputs</a> · <a href="#reproduce">Reproduce</a></nav>
 <section id="review">
 <h2>Review: not proven</h2>
@@ -32,23 +32,23 @@ summary { cursor: pointer; }
 <caption>Acceptance criteria and their matching test evidence</caption>
 <thead><tr><th scope="col">Criterion</th><th scope="col">Verdict</th><th scope="col">Evidence</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>42.subtotal</code><br>The subtotal is the unit price multiplied by quantity.</th><td>met</td><td><ul><li>[okproof:42.subtotal] multiplies unit price by quantity: passed</li></ul></td></tr>
-<tr><th scope="row"><code>42.free-shipping</code><br>Orders of at least 1,000 cents get free shipping.</th><td>failed</td><td><ul><li>[okproof:42.free-shipping] waives shipping at 1,000 cents: failed (Expected 0 cents; received 200 cents.)</li></ul></td></tr>
-<tr><th scope="row"><code>42.zero-quantity</code><br>Checkout rejects zero quantity.</th><td>untested</td><td><ul><li>No result claims this criterion.</li></ul></td></tr>
+<tr><th scope="row"><code>42.frames</code><br>The frame count is the sample rate multiplied by duration.</th><td>met</td><td><ul><li>[okproof:42.frames] multiplies sample rate by duration: passed</li></ul></td></tr>
+<tr><th scope="row"><code>42.no-padding</code><br>An aligned clip gets no padding.</th><td>failed</td><td><ul><li>[okproof:42.no-padding] uses zero padding for an aligned clip: failed (Expected 0 frames; received 200 frames.)</li></ul></td></tr>
+<tr><th scope="row"><code>42.zero-duration</code><br>Rendering rejects a zero-duration clip.</th><td>untested</td><td><ul><li>No result claims this criterion.</li></ul></td></tr>
 </tbody>
 </table>
 </div>
 <p>Gate exit code: <strong>1</strong>. As a required CI check, this result would block the merge.</p>
-<ul><li>#42 criterion 42.free-shipping is failed: Orders of at least 1,000 cents get free shipping.</li><li>#42 criterion 42.zero-quantity is untested: Checkout rejects zero quantity.</li></ul>
+<ul><li>#42 criterion 42.no-padding is failed: An aligned clip gets no padding.</li><li>#42 criterion 42.zero-duration is untested: Rendering rejects a zero-duration clip.</li></ul>
 </section>
 <section id="inputs">
 <h2>Inputs and outputs from the same fixture</h2>
 <p>Open the raw inputs and verdict below. The ledger omits run identity for deterministic reproduction; input digests and verdicts are unchanged.</p>
-<details><summary>Proof file (.okproof/42.md)</summary><pre><code id="proof-input">## #42 Checkout totals
+<details><summary>Proof file (.okproof/42.md)</summary><pre><code id="proof-input">## #42 Audio clip rendering
 
-- [ ] {#subtotal} The subtotal is the unit price multiplied by quantity.
-- [ ] {#free-shipping} Orders of at least 1,000 cents get free shipping.
-- [ ] {#zero-quantity} Checkout rejects zero quantity.
+- [ ] {#frames} The frame count is the sample rate multiplied by duration.
+- [ ] {#no-padding} An aligned clip gets no padding.
+- [ ] {#zero-duration} Rendering rejects a zero-duration clip.
 </code></pre></details>
 <details><summary>Test results (CTRF JSON)</summary><pre><code id="test-results">{
   &quot;results&quot;: {
@@ -57,16 +57,16 @@ summary { cursor: pointer; }
     },
     &quot;tests&quot;: [
       {
-        &quot;name&quot;: &quot;[okproof:42.subtotal] multiplies unit price by quantity&quot;,
+        &quot;name&quot;: &quot;[okproof:42.frames] multiplies sample rate by duration&quot;,
         &quot;status&quot;: &quot;passed&quot;,
         &quot;extra&quot;: {
           &quot;assertions&quot;: 1
         }
       },
       {
-        &quot;name&quot;: &quot;[okproof:42.free-shipping] waives shipping at 1,000 cents&quot;,
+        &quot;name&quot;: &quot;[okproof:42.no-padding] uses zero padding for an aligned clip&quot;,
         &quot;status&quot;: &quot;failed&quot;,
-        &quot;message&quot;: &quot;Expected 0 cents; received 200 cents.&quot;,
+        &quot;message&quot;: &quot;Expected 0 frames; received 200 frames.&quot;,
         &quot;extra&quot;: {
           &quot;assertions&quot;: 1
         }
@@ -78,15 +78,15 @@ summary { cursor: pointer; }
 <details><summary>Ledger from okproof ingest (JSON)</summary><pre><code id="ledger-output">{
   &quot;schemaVersion&quot;: 1,
   &quot;issue&quot;: &quot;42&quot;,
-  &quot;title&quot;: &quot;Checkout totals&quot;,
+  &quot;title&quot;: &quot;Audio clip rendering&quot;,
   &quot;entries&quot;: [
     {
-      &quot;id&quot;: &quot;42.subtotal&quot;,
-      &quot;text&quot;: &quot;The subtotal is the unit price multiplied by quantity.&quot;,
+      &quot;id&quot;: &quot;42.frames&quot;,
+      &quot;text&quot;: &quot;The frame count is the sample rate multiplied by duration.&quot;,
       &quot;verdict&quot;: &quot;met&quot;,
       &quot;tests&quot;: [
         {
-          &quot;title&quot;: &quot;[okproof:42.subtotal] multiplies unit price by quantity&quot;,
+          &quot;title&quot;: &quot;[okproof:42.frames] multiplies sample rate by duration&quot;,
           &quot;status&quot;: &quot;passed&quot;,
           &quot;evidence&quot;: &quot;passed&quot;,
           &quot;assertions&quot;: 1
@@ -95,17 +95,17 @@ summary { cursor: pointer; }
       &quot;level&quot;: 2,
       &quot;required&quot;: 2,
       &quot;gaps&quot;: [
-        &quot;survive adversarial verification: run okproof verify until it holds for 42.subtotal, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
+        &quot;survive adversarial verification: run okproof verify until it holds for 42.frames, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
         &quot;the .okproof/ folder differs from the base branch; E4 needs it unchanged in the pull request, so land the proof and verifier files first&quot;
       ]
     },
     {
-      &quot;id&quot;: &quot;42.free-shipping&quot;,
-      &quot;text&quot;: &quot;Orders of at least 1,000 cents get free shipping.&quot;,
+      &quot;id&quot;: &quot;42.no-padding&quot;,
+      &quot;text&quot;: &quot;An aligned clip gets no padding.&quot;,
       &quot;verdict&quot;: &quot;failed&quot;,
       &quot;tests&quot;: [
         {
-          &quot;title&quot;: &quot;[okproof:42.free-shipping] waives shipping at 1,000 cents&quot;,
+          &quot;title&quot;: &quot;[okproof:42.no-padding] uses zero padding for an aligned clip&quot;,
           &quot;status&quot;: &quot;failed&quot;,
           &quot;evidence&quot;: &quot;failed&quot;,
           &quot;assertions&quot;: 1
@@ -114,34 +114,34 @@ summary { cursor: pointer; }
       &quot;level&quot;: 0,
       &quot;required&quot;: 2,
       &quot;gaps&quot;: [
-        &quot;make a tagged test pass (\&quot;[okproof:42.free-shipping] waives shipping at 1,000 cents: failed\&quot;); a failing test contradicts the criterion&quot;,
-        &quot;every tagged test must pass cleanly, not fail, flake or skip: \&quot;[okproof:42.free-shipping] waives shipping at 1,000 cents\&quot;&quot;,
-        &quot;survive adversarial verification: run okproof verify until it holds for 42.free-shipping, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
+        &quot;make a tagged test pass (\&quot;[okproof:42.no-padding] uses zero padding for an aligned clip: failed\&quot;); a failing test contradicts the criterion&quot;,
+        &quot;every tagged test must pass cleanly, not fail, flake or skip: \&quot;[okproof:42.no-padding] uses zero padding for an aligned clip\&quot;&quot;,
+        &quot;survive adversarial verification: run okproof verify until it holds for 42.no-padding, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
         &quot;the .okproof/ folder differs from the base branch; E4 needs it unchanged in the pull request, so land the proof and verifier files first&quot;
       ]
     },
     {
-      &quot;id&quot;: &quot;42.zero-quantity&quot;,
-      &quot;text&quot;: &quot;Checkout rejects zero quantity.&quot;,
+      &quot;id&quot;: &quot;42.zero-duration&quot;,
+      &quot;text&quot;: &quot;Rendering rejects a zero-duration clip.&quot;,
       &quot;verdict&quot;: &quot;untested&quot;,
       &quot;tests&quot;: [],
       &quot;level&quot;: 0,
       &quot;required&quot;: 2,
       &quot;gaps&quot;: [
-        &quot;add a test whose title carries [okproof:42.zero-quantity] and make it pass&quot;,
-        &quot;add a passing tagged test [okproof:42.zero-quantity] with a real assertion&quot;,
-        &quot;survive adversarial verification: run okproof verify until it holds for 42.zero-quantity, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
+        &quot;add a test whose title carries [okproof:42.zero-duration] and make it pass&quot;,
+        &quot;add a passing tagged test [okproof:42.zero-duration] with a real assertion&quot;,
+        &quot;survive adversarial verification: run okproof verify until it holds for 42.zero-duration, or add .okproof/diff-42.json or revert-42.json marking it proven-by-change or covered&quot;,
         &quot;the .okproof/ folder differs from the base branch; E4 needs it unchanged in the pull request, so land the proof and verifier files first&quot;
       ]
     }
   ],
   &quot;proven&quot;: false,
-  &quot;results_sha256&quot;: &quot;b34b4a6beb787c0039b323020619d412e8b12da73e67c21adfabb9e05ee91988&quot;,
-  &quot;proof_sha256&quot;: &quot;85cf62d6f3c53a50a1e2becc62354b1cfaad89c123df276b91b84cd58b8e2b83&quot;,
+  &quot;results_sha256&quot;: &quot;4dcf846c480c398041f6a970d10a6d9c84c9b889e7bf361135125cd6980eea27&quot;,
+  &quot;proof_sha256&quot;: &quot;a5fa597d39d15620ecd190267d1671224dca254686a233ad7b561261c105bfbd&quot;,
   &quot;results&quot;: [
     {
       &quot;path&quot;: &quot;results.json&quot;,
-      &quot;sha256&quot;: &quot;b34b4a6beb787c0039b323020619d412e8b12da73e67c21adfabb9e05ee91988&quot;
+      &quot;sha256&quot;: &quot;4dcf846c480c398041f6a970d10a6d9c84c9b889e7bf361135125cd6980eea27&quot;
     }
   ]
 }
@@ -151,8 +151,8 @@ summary { cursor: pointer; }
   &quot;command&quot;: &quot;gate&quot;,
   &quot;ok&quot;: false,
   &quot;problems&quot;: [
-    &quot;#42 criterion 42.free-shipping is failed: Orders of at least 1,000 cents get free shipping.&quot;,
-    &quot;#42 criterion 42.zero-quantity is untested: Checkout rejects zero quantity.&quot;
+    &quot;#42 criterion 42.no-padding is failed: An aligned clip gets no padding.&quot;,
+    &quot;#42 criterion 42.zero-duration is untested: Rendering rejects a zero-duration clip.&quot;
   ],
   &quot;notes&quot;: [
     &quot;warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base &lt;ref&gt; to the gate (the Action does this on pull requests); okproof doctor checks the setup.&quot;
@@ -163,8 +163,8 @@ summary { cursor: pointer; }
       &quot;dir&quot;: &quot;.okproof&quot;,
       &quot;ok&quot;: false,
       &quot;problems&quot;: [
-        &quot;#42 criterion 42.free-shipping is failed: Orders of at least 1,000 cents get free shipping.&quot;,
-        &quot;#42 criterion 42.zero-quantity is untested: Checkout rejects zero quantity.&quot;
+        &quot;#42 criterion 42.no-padding is failed: An aligned clip gets no padding.&quot;,
+        &quot;#42 criterion 42.zero-duration is untested: Rendering rejects a zero-duration clip.&quot;
       ],
       &quot;notes&quot;: [
         &quot;warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base &lt;ref&gt; to the gate (the Action does this on pull requests); okproof doctor checks the setup.&quot;
@@ -172,28 +172,28 @@ summary { cursor: pointer; }
       &quot;ledgers&quot;: [
         {
           &quot;issue&quot;: &quot;42&quot;,
-          &quot;title&quot;: &quot;Checkout totals&quot;,
+          &quot;title&quot;: &quot;Audio clip rendering&quot;,
           &quot;proven&quot;: false,
           &quot;criteria&quot;: [
             {
-              &quot;id&quot;: &quot;42.subtotal&quot;,
-              &quot;text&quot;: &quot;The subtotal is the unit price multiplied by quantity.&quot;,
+              &quot;id&quot;: &quot;42.frames&quot;,
+              &quot;text&quot;: &quot;The frame count is the sample rate multiplied by duration.&quot;,
               &quot;verdict&quot;: &quot;met&quot;,
               &quot;level&quot;: 2,
               &quot;required&quot;: 2,
               &quot;tests&quot;: 1
             },
             {
-              &quot;id&quot;: &quot;42.free-shipping&quot;,
-              &quot;text&quot;: &quot;Orders of at least 1,000 cents get free shipping.&quot;,
+              &quot;id&quot;: &quot;42.no-padding&quot;,
+              &quot;text&quot;: &quot;An aligned clip gets no padding.&quot;,
               &quot;verdict&quot;: &quot;failed&quot;,
               &quot;level&quot;: 0,
               &quot;required&quot;: 2,
               &quot;tests&quot;: 1
             },
             {
-              &quot;id&quot;: &quot;42.zero-quantity&quot;,
-              &quot;text&quot;: &quot;Checkout rejects zero quantity.&quot;,
+              &quot;id&quot;: &quot;42.zero-duration&quot;,
+              &quot;text&quot;: &quot;Rendering rejects a zero-duration clip.&quot;,
               &quot;verdict&quot;: &quot;untested&quot;,
               &quot;level&quot;: 0,
               &quot;required&quot;: 2,

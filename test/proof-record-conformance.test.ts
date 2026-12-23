@@ -67,7 +67,7 @@ test('report renders a valid unproven record and refuses an inconsistent record'
   const accepted = report('valid-mixed-verdicts.json');
   assert.ifError(accepted.error);
   assert.equal(accepted.status, 0, accepted.stderr);
-  assert.match(await readFile(output, 'utf8'), /Sample checkout rollout/);
+  assert.match(await readFile(output, 'utf8'), /Sample playlist update/);
 
   const rejected = report('invalid-proven-true.json');
   assert.ifError(rejected.error);
@@ -82,8 +82,8 @@ test('the wrong-build fixture matches the ledger producer', async () => {
   const build = checkBuild({ commits: ['2'.repeat(40)] }, { commit: '1'.repeat(40), source: 'results' });
   assert.ok(build && !build.ok);
   const ledger = buildLedger(
-    parseProof('## #44 Sample mismatched build\n- [ ] {#receipt E2} Generate a receipt after payment\n'),
-    [{ title: 'Checkout behavior [okproof:44.receipt]', status: 'passed', assertions: 1 }],
+    parseProof('## #44 Sample mismatched build\n- [ ] {#preview E2} Show a preview after selecting a track\n'),
+    [{ title: 'Playlist behavior [okproof:44.preview]', status: 'passed', assertions: 1 }],
     { run: { build } },
   );
   // Compare the recorded evidence and verdict, not optional explanatory gaps.

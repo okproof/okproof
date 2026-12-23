@@ -205,7 +205,7 @@ never written for. With `--base`, `okproof gate` notes every test in a changed t
 gained a criterion tag, per criterion id, for example:
 
 ```
-okproof: tests/pay.test.js:4 test 'refund works' existed at the base and gained [okproof:7.refund] with no other change; check it was written to prove that criterion
+okproof: tests/playlist.test.js:4 test 'skip advances to the next track' existed at the base and gained [okproof:7.skip] with no other change; check it was written to prove that criterion
 ```
 
 `okproof review --base <ref>` lists the same tests under "Existing tests that gained a criterion tag" (and as

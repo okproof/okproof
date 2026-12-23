@@ -12,7 +12,7 @@ async function project() {
   await mkdir(join(cwd, '.okproof'));
   await writeFile(
     join(cwd, '.okproof', '142.md'),
-    '## #142 Pro upgrade\n\n- [ ] Member can upgrade\n- [ ] Invoice shows proration\n- [ ] Viewer cannot see button\n- [ ] Downgrade works\n',
+    '## #142 Color palette\n\n- [ ] Blue can be selected\n- [ ] The preview shows blue\n- [ ] Green starts hidden\n- [ ] Palette resets\n',
   );
   return cwd;
 }
@@ -26,12 +26,12 @@ async function call(cwd: string, name: string, args: Record<string, unknown> = {
 async function writeLedger(cwd: string, verdicts: ('met' | 'failed' | 'untested')[]) {
   const entries = verdicts.map((verdict, i) => ({
     id: `142.${i + 1}`,
-    text: ['Member can upgrade', 'Invoice shows proration', 'Viewer cannot see button', 'Downgrade works'][i],
+    text: ['Blue can be selected', 'The preview shows blue', 'Green starts hidden', 'Palette resets'][i],
     verdict,
     tests: verdict === 'untested' ? [] : [{ title: `t [okproof:142.${i + 1}]`, status: verdict === 'met' ? 'passed' : 'failed', evidence: `trace${i + 1}.zip` }],
   }));
   const path = join(cwd, '.okproof', 'ledger-142.json');
-  await writeFile(path, JSON.stringify({ issue: '142', title: 'Pro upgrade', entries, proven: verdicts.every((v) => v === 'met') }));
+  await writeFile(path, JSON.stringify({ issue: '142', title: 'Color palette', entries, proven: verdicts.every((v) => v === 'met') }));
   return path;
 }
 
@@ -39,9 +39,9 @@ test('okproof_criteria lists criteria with tags', async () => {
   const cwd = await project();
   const r = await call(cwd, 'okproof_criteria');
   assert.equal(r.isError, false);
-  assert.match(r.text, /#142 "Pro upgrade"/);
-  assert.match(r.text, /\[okproof:142\.1\] "Member can upgrade"/);
-  assert.match(r.text, /\[okproof:142\.4\] "Downgrade works"/);
+  assert.match(r.text, /#142 "Color palette"/);
+  assert.match(r.text, /\[okproof:142\.1\] "Blue can be selected"/);
+  assert.match(r.text, /\[okproof:142\.4\] "Palette resets"/);
   await rm(cwd, { recursive: true, force: true });
 });
 
@@ -135,8 +135,8 @@ test('okproof_add_criterion creates the file, then appends', async () => {
 test('okproof_ingest_junit writes a ledger', async () => {
   const cwd = await project();
   const xml = `<testsuite>
-<testcase name="upgrade [okproof:142.1]" time="1.2"/>
-<testcase name="proration [okproof:142.2]"><failure message="x"/></testcase>
+<testcase name="select blue [okproof:142.1]" time="1.2"/>
+<testcase name="preview [okproof:142.2]"><failure message="x"/></testcase>
 </testsuite>`;
   await writeFile(join(cwd, 'junit.xml'), xml);
   const r = await call(cwd, 'okproof_ingest_junit', { file: 'junit.xml' });

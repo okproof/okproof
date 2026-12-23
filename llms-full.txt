@@ -169,7 +169,7 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
 2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
-   `test('member can upgrade [okproof:142.1]', ...)`.
+   `test('member changes the theme [okproof:142.1]', ...)`.
 3. Run the tests, then `npx okproof@0.5.0 ingest <results>` (JUnit XML or CTRF JSON) and
    `npx okproof@0.5.0 gate` (or call the MCP tool `okproof_status`). Keep working until it says proven.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.
@@ -888,7 +888,7 @@ Source: `src/lint.ts` (`analyzeSource`, `discoverTestFiles`, `applyLintToOutcome
 
 | Kind | Example | Reported as |
 | --- | --- | --- |
-| No assertion at all | `const cart = 1;` | `no assertion in test body` |
+| No assertion at all | `const count = 1;` | `no assertion in test body` |
 | `expect.assertions(0)` | `expect.assertions(0);` | `no assertion that can fail (expect.assertions(0))` |
 | Only in dead code | `if (false) { expect(...) }`, or code after `return` or `throw` | `... (only in dead code)` |
 | Only in a function the test never calls | `function check() { expect(...) }` never mentioned again | `... (only in a function the test never calls)` |
@@ -1235,7 +1235,7 @@ npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info
 
 ```text
 okproof coverage-diff: 1 of 2 changed executable lines ran (50.0%, minimum 100%).
-  src/pay.js: not run: 3
+  src/playlist.js: not run: 3
 Changed code that no test ran is not proven by any criterion. Add a tagged test that exercises it, or remove the change.
 ```
 
@@ -1264,11 +1264,11 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 
 ## Rules of thumb
 
-1. **One observable outcome per criterion.** "Users can sign up and are emailed a receipt" is two criteria. A compound criterion lets one test prove half of it and call it met. Split on "and", "then" and "also".
-2. **Say who sees what.** Name the actor and the observable result: "A free user sees the upgrade prompt on /billing". Avoid passive phrases with no actor ("is handled").
+1. **One observable outcome per criterion.** "A user can save a theme and see it after reloading" is two criteria. A compound criterion lets one test prove half of it and call it met. Split on "and", "then" and "also".
+2. **Say who sees what.** Name the actor and the observable result: "A member sees the theme control on /settings". Avoid passive phrases with no actor ("is handled").
 3. **Make it checkable by a test.** "The page is fast" and "the UI is intuitive" cannot be proven by a passing test. Give a number or a state ("the list renders 100 rows in under 2 seconds on the CI runner"), or move the point out of the acceptance list and review it by hand.
 4. **Include the failure case when it matters.** "Rejects a password under 8 characters" is a criterion; "validates the password" is not.
-5. **No implementation words.** "Calls `stripe.charge`" tests the code, not the behaviour. State what the user or caller can observe.
+5. **No implementation words.** "Calls `themeStore.save`" tests the code, not the behaviour. State what the user or caller can observe.
 6. **Stable wording.** The wording is hashed. Changing it after tests exist is a criteria change that the guard reports; add a criterion rather than editing a proven one.
 7. **Do not tick boxes by hand.** A hand-ticked `[x]` is ignored; only tests prove a criterion.
 
@@ -1292,11 +1292,11 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 ## A short template
 
 ```md
-## #142 Pro upgrade
+## #142 Workspace theme settings
 
-- [ ] A free user who clicks Upgrade on /billing reaches the checkout page
-- [ ] A payment that is declined shows the card error and keeps the user on checkout
-- [ ] After a successful payment the account shows the Pro badge on the next page load
+- [ ] A member who opens Settings sees the theme selector
+- [ ] If saving fails, the member still sees the previous theme
+- [ ] After saving a theme, a member sees it on the next page load
 ```
 
 Each line has an actor, an action and an observable result, and is one test.
@@ -1437,7 +1437,7 @@ write one test stub per criterion, already tagged.
 
 ```sh
 gh issue view 142 --json body --jq .body > issue.md   # or save the issue text any other way
-npx okproof draft --issue 142 --title "Pro upgrade" --issue-body issue.md --runner vitest
+npx okproof draft --issue 142 --title "Workspace theme settings" --issue-body issue.md --runner vitest
 ```
 
 ```text
@@ -1449,7 +1449,7 @@ okproof draft: wrote tests/okproof-142.test.ts
   heading when the issue has one). An issue without checkboxes can still be drafted: plain bullets under an
   "Acceptance criteria" heading are used, up to the next heading or paragraph. The words are the issue's own; nothing is
   generated.
-- **Ids.** Each criterion gets a stable id (`{#member-upgrade-pro}`), as `okproof sync` writes them
+- **Ids.** Each criterion gets a stable id (`{#member-select-theme}`), as `okproof sync` writes them
   ([stable-ids-default.md](stable-ids-default.md)), so a test tag survives reordering. An id the issue already gives is kept.
 - **Stubs.** `--runner vitest|jest|playwright|node|pytest` writes one test per criterion that **fails** until it is
   replaced by a real test, so a stub never meets a criterion, and the first run is red, as
@@ -1600,9 +1600,9 @@ a criterion needs.
 criterion line, separated by spaces:
 
 ```
-- [ ] {E3} Payments are charged once
-- [ ] {#pay E3} Payments are charged once         (stable id "pay" and a required level)
-- [ ] {#pay E3 pre} Existing payments still work  (all three)
+- [ ] {E3} The counter advances once
+- [ ] {#counter E3} The counter advances once         (stable id "counter" and a required level)
+- [ ] {#counter E3 pre} Existing shortcuts still work  (all three)
 ```
 
 | Token | Meaning |
@@ -1614,7 +1614,7 @@ criterion line, separated by spaces:
 The tokens may come in any order, each at most once (one id, one level). A block
 with no recognised token, such as `{JSON} responses are valid`, is ordinary text.
 Once a block has a recognised token, an unknown or malformed one (`{E5}`, `{e3}`,
-`{#pay urgent}`) is an error, so a typo never silently weakens a criterion.
+`{#counter urgent}`) is an error, so a typo never silently weakens a criterion.
 
 **Default level.** A criterion that names no level needs **E2**. Change it with
 `--min-level E3` (on `ingest`, `gate`, or the Action's `min-level` input) or
@@ -1631,8 +1631,8 @@ little evidence has the verdict `INSUFFICIENT EVIDENCE`, and the gate says exact
 what is missing:
 
 ```
-#142 criterion 142.pay has E2 evidence but requires E3: survive adversarial
-verification: run okproof verify until it holds for 142.pay, or add
+#142 criterion 142.counter has E2 evidence but requires E3: survive adversarial
+verification: run okproof verify until it holds for 142.counter, or add
 .okproof/diff-142.json or revert-142.json marking it proven-by-change or covered.
 ```
 
@@ -2285,7 +2285,7 @@ Source file: docs/manual-evidence.md
 
 # Manual tester evidence
 
-Some criteria cannot be automated ("the printed invoice looks right"). A named person tests them and leaves a record
+Some criteria cannot be automated ("the chart’s colors remain distinguishable by eye"). A named person tests them and leaves a record
 that okproof can bind to the criterion, the criteria text, the commit and the person.
 
 ```sh
@@ -2490,11 +2490,11 @@ Source file: docs/non-english.md
 `okproof lint` (and `suggest`) compares a criterion's key words with a tagged test.
 Since this change:
 
-- Words are split on Unicode letters, so `Zahlungsbestätigung`, `über` or `cliente` are one word each and
+- Words are split on Unicode letters, so `Zeichnungsbestätigung`, `über` or `cliente` are one word each and
   curly quotes or dashes separate words.
 - The criterion's language is guessed from function words (German, Spanish, French, else English). For those
-  three, stop words are dropped, suffixes are stripped (`Zahlungen` matches `Zahlung`), and a compound matches
-  its parts (`Zahlungsbestätigung` contains `Zahlung`). English matching is unchanged.
+  three, stop words are dropped, suffixes are stripped (`Zeichnungen` matches `Zeichnung`), and a compound matches
+  its parts (`Zeichnungsbestätigung` contains `Zeichnung`). English matching is unchanged.
 - The test's own title now counts as test text, not only its body, so a test titled with the criterion's words
   is not "possibly unrelated" because its body only calls helpers.
 - `okproof brief-check` recognises rule words in German (muss, darf nicht, nie, immer, soll), Spanish
@@ -2511,8 +2511,8 @@ Source file: docs/other-ways-to-attach.md
 
 A `[okproof:<id>]` tag in the test title is the default. Three more ways, for tests whose titles you cannot edit:
 
-- **Playwright annotation.** With the okproof reporter, `test('pays', { annotation: { type: 'okproof', description: '7.card' } }, ...)`
-  (or `test.info().annotations.push(...)`) claims criterion `7.card`. Several ids may be comma or space separated.
+- **Playwright annotation.** With the okproof reporter, `test('plays', { annotation: { type: 'okproof', description: '7.play' } }, ...)`
+  (or `test.info().annotations.push(...)`) claims criterion `7.play`. Several ids may be comma or space separated.
   Lint does not see annotations in source, only the reporter does, so run the gate with the reporter's results.
 - **Mapping file.** `.okproof/mapping.json` maps a criterion to tests by their exact reported title:
 
@@ -2677,10 +2677,10 @@ Part of the okproof reference; the [README](../README.md) has the short version 
 `.okproof/142.md`:
 
 ```md
-## #142 Pro upgrade
-- [ ] {#upgrade-to-pro} A member can upgrade the workspace to Pro from Billing
-- [ ] {#prorated-preview} Invoice preview shows a prorated amount before confirming
-- [ ] {#viewer-no-upgrade} A viewer (non-admin) cannot see the upgrade button
+## #142 Workspace theme settings
+- [ ] {#change-theme} A member can change the workspace theme from Settings
+- [ ] {#preview-theme} The theme preview shows the selected colors before saving
+- [ ] {#viewer-no-edit} A viewer (non-admin) cannot see the edit button
 ```
 
 Run `npx okproof check` to print the tag for each criterion.
@@ -2693,7 +2693,7 @@ brackets to make plain list items, or move them under the first heading. `###` h
 ## 2. Claim criteria in test names
 
 ```ts
-test('member upgrades to Pro [okproof:142.upgrade-to-pro]', async ({ page }) => {
+test('member changes the workspace theme [okproof:142.change-theme]', async ({ page }) => {
   // ...
 });
 ```
@@ -2795,7 +2795,7 @@ API (the okproof check is required, code-owner review is required). A token
 never a failure. It exits 1 when a check fails. `--no-network` skips GitHub.
 
 A proof file can also demand verification. Put `{verify}` at the end of its
-heading (`## #142 Pro upgrade {verify}`), or pass `--require-verify` to the gate:
+heading (`## #142 Workspace theme settings {verify}`), or pass `--require-verify` to the gate:
 then `verify-<issue>.json` must exist. Independently, a saved repro under
 `.okproof/repro/<issue>.*.json` with no `verify-<issue>.json` fails the gate, so
 deleting the verifier file cannot hide a refutation.
@@ -3126,7 +3126,7 @@ A criterion whose claiming tests pass only after a retry has its own verdict, **
 To keep a known flaky test from blocking merges while it is fixed, list it in `<proof folder>/quarantine.json`:
 
 ```json
-[{ "test": "checkout totals [okproof:142.2]", "owner": "payments-team", "expires": "2026-12-31" }]
+[{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 ```
 
 - `test` is the exact title the runner reports. `owner` and `expires` (an ISO date or datetime) are both required.
@@ -3228,7 +3228,7 @@ Source file: docs/review-findings.md
 
 `okproof verify-findings <file>` (and the MCP tool `okproof_verify_findings`) checks a list of review findings against the code. It uses no model and spends no tokens. It answers one question per finding: is this real?
 
-A finding is something a reviewer, human or machine, claims about a place in the code: "`src/cart.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
+A finding is something a reviewer, human or machine, claims about a place in the code: "`src/playlist.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
 
 Ingesting findings from a GitHub review or comment is out of scope. Convert them to this format first.
 
@@ -3245,12 +3245,12 @@ Either JSON (a list, or an object with a `findings` list) or markdown. The JSON 
       "id": "F1",
       "title": "Loop skips the last item",
       "claim": "The loop stops one item early, so the total is too low.",
-      "file": "src/cart.ts",
+      "file": "src/playlist.ts",
       "line": 42,
       "quote": "for (let i = 0; i < items.length - 1; i++)",
       "severity": "high",
       "rev": "3f2c9ab",
-      "repro": { "command": "npm test -- cart" }
+      "repro": { "command": "npm test -- playlist" }
     }
   ]
 }
@@ -3274,11 +3274,11 @@ One `## id: title` section per finding, then `- key: value` lines. A quote may b
 ```markdown
 ## F1: Loop skips the last item
 - claim: The loop stops one item early, so the total is too low.
-- file: src/cart.ts
+- file: src/playlist.ts
 - line: 42
 - quote: `for (let i = 0; i < items.length - 1; i++)`
 - severity: high
-- test: npm test -- cart
+- test: npm test -- playlist
 ```
 
 ## Verdicts
@@ -3390,7 +3390,7 @@ The GitHub issue is the source of truth. Instead of copying its checkboxes by ha
 
 ```sh
 npx okproof sync --issue 142            # needs GITHUB_REPOSITORY (or --repo owner/name) and GITHUB_TOKEN/GH_TOKEN
-npx okproof sync --issue 142 --body-file issue.md [--title "Pro upgrade"]   # offline
+npx okproof sync --issue 142 --body-file issue.md [--title "Workspace theme settings"]   # offline
 npx okproof sync --issue 142 --check    # CI: change nothing, exit 1 on drift
 ```
 
@@ -3721,7 +3721,7 @@ to new criteria by default, so inserting or removing a line does not move those
 tags. For a hand-written line without a `{#slug}`, the parser still uses its
 position. Use `okproof check` to print the tag in either case.
 
-- `okproof sync` writes `- [ ] {#member-upgrade-pro} A member can upgrade to Pro` for a criterion it adds.
+- `okproof sync` writes `- [ ] {#member-select-theme} A member can select a theme` for a criterion it adds.
   Retained criteria that already have a stable ID keep it. Retained positional
   criteria can be renumbered when an earlier item is removed; review the warning
   and update the affected test tags. `okproof sync --positional-ids` (or
@@ -4007,7 +4007,7 @@ never written for. With `--base`, `okproof gate` notes every test in a changed t
 gained a criterion tag, per criterion id, for example:
 
 ```
-okproof: tests/pay.test.js:4 test 'refund works' existed at the base and gained [okproof:7.refund] with no other change; check it was written to prove that criterion
+okproof: tests/playlist.test.js:4 test 'skip advances to the next track' existed at the base and gained [okproof:7.skip] with no other change; check it was written to prove that criterion
 ```
 
 `okproof review --base <ref>` lists the same tests under "Existing tests that gained a criterion tag" (and as

@@ -1,6 +1,6 @@
 # Manual tester evidence
 
-Some criteria cannot be automated ("the printed invoice looks right"). A named person tests them and leaves a record
+Some criteria cannot be automated ("the chart’s colors remain distinguishable by eye"). A named person tests them and leaves a record
 that okproof can bind to the criterion, the criteria text, the commit and the person.
 
 ```sh

@@ -12,16 +12,16 @@ const cli = join(here, '..', '..', 'dist', 'src', 'cli.js');
 const output = join(here, 'walkthrough.html');
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
 
-// This toy checkout intentionally charges shipping on all orders. There is
-// deliberately no tagged check for 42.zero-quantity.
-function checkout(unitCents, quantity) {
-  return { subtotalCents: unitCents * quantity, shippingCents: 200 };
+// This toy renderer intentionally adds padding even to aligned clips. There is
+// deliberately no tagged check for 42.zero-duration.
+function renderClip(sampleRate, duration) {
+  return { frames: sampleRate * duration, paddingFrames: 200 };
 }
 
 function runFixture() {
   const cases = [
-    { name: '[okproof:42.subtotal] multiplies unit price by quantity', actual: checkout(350, 2).subtotalCents, expected: 700 },
-    { name: '[okproof:42.free-shipping] waives shipping at 1,000 cents', actual: checkout(500, 2).shippingCents, expected: 0 },
+    { name: '[okproof:42.frames] multiplies sample rate by duration', actual: renderClip(48_000, 2).frames, expected: 96_000 },
+    { name: '[okproof:42.no-padding] uses zero padding for an aligned clip', actual: renderClip(48_000, 2).paddingFrames, expected: 0 },
   ];
   const tests = cases.map(({ name, actual, expected }) => {
     // Every recorded outcome is the result of this assertion, not an assigned
@@ -31,7 +31,7 @@ function runFixture() {
       return { name, status: 'passed', extra: { assertions: 1 } };
     } catch (error) {
       if (!(error instanceof assert.AssertionError)) throw error;
-      return { name, status: 'failed', message: `Expected ${error.expected} cents; received ${error.actual} cents.`, extra: { assertions: 1 } };
+      return { name, status: 'failed', message: `Expected ${error.expected} frames; received ${error.actual} frames.`, extra: { assertions: 1 } };
     }
   });
   return { results: { summary: { tests: tests.length }, tests } };
@@ -110,7 +110,7 @@ summary { cursor: pointer; }
 <body>
 <main>
 <h1>An acceptance-gated pull request</h1>
-<p>A fictional checkout PR claims issue #42 is done. This offline walkthrough runs two real assertions against a deliberately incomplete fixture, then lets okproof decide what the results actually prove.</p>
+<p>A fictional audio clip rendering PR claims issue #42 is done. This offline walkthrough runs two real assertions against a deliberately incomplete fixture, then lets okproof decide what the results actually prove.</p>
 <nav aria-label="On this page"><a href="#review">Review the evidence</a> · <a href="#inputs">Inspect inputs and outputs</a> · <a href="#reproduce">Reproduce</a></nav>
 <section id="review">
 <h2>Review: ${ledger.proven ? 'proven' : 'not proven'}</h2>

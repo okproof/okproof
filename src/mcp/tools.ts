@@ -212,7 +212,7 @@ const okproof_criteria: ToolDefinition = {
   annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     'List the acceptance criteria in the repo\'s proof files (.okproof/<issue>.md) with the exact tag to put in a test title ' +
-    'so the test claims that criterion, e.g. "upgrade works [okproof:142.1]". Call this first to learn what you must prove.',
+    'so the test claims that criterion, e.g. "theme setting is saved [okproof:142.1]". Call this first to learn what you must prove.',
   inputSchema: {
     type: 'object',
     properties: {
