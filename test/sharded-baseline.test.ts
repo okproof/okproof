@@ -21,17 +21,32 @@ test('a sharded assessment loads the file baseline once per run', async (t) => {
   const baseline = join(dir, 'baseline.xml');
   await fs.writeFile(baseline, report(3, goodCommit));
 
-  // Count content reads, not the preliminary open used to choose a reader.
+  // Count handles that read the content, not the explicit-position header probe.
+  // A bounded reader may use several sequential reads for a single content load.
   let reads = 0;
   const open = fs.open;
   const spy = t.mock.method(fs, 'open', async (...args: Parameters<typeof open>) => {
     const file = await open(...args);
     if (args[0] === baseline) {
+      let counted = false;
+      const countContent = (): void => {
+        if (!counted) {
+          counted = true;
+          reads++;
+        }
+      };
       const readFile = file.readFile.bind(file);
       file.readFile = ((...options: Parameters<typeof file.readFile>) => {
-        reads++;
+        countContent();
         return readFile(...options);
       }) as typeof file.readFile;
+      const read = file.read.bind(file);
+      file.read = ((...args: unknown[]) => {
+        // The format probe reads at offset zero; the bounded reader consumes
+        // the file using its current position (null), possibly in chunks.
+        if (args[3] === null) countContent();
+        return Reflect.apply(read, file, args);
+      }) as typeof file.read;
     }
     return file;
   });
