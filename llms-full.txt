@@ -1295,7 +1295,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 ## #142 Workspace theme settings
 
 - [ ] A member who opens Settings sees the theme selector
-- [ ] If saving fails, the visible theme stays unchanged
+- [ ] If saving fails, the member still sees the previous theme
 - [ ] After saving a theme, a member sees it on the next page load
 ```
 
@@ -1449,7 +1449,7 @@ okproof draft: wrote tests/okproof-142.test.ts
   heading when the issue has one). An issue without checkboxes can still be drafted: plain bullets under an
   "Acceptance criteria" heading are used, up to the next heading or paragraph. The words are the issue's own; nothing is
   generated.
-- **Ids.** Each criterion gets a stable id (`{#member-upgrade-pro}`), as `okproof sync` writes them
+- **Ids.** Each criterion gets a stable id (`{#member-select-theme}`), as `okproof sync` writes them
   ([stable-ids-default.md](stable-ids-default.md)), so a test tag survives reordering. An id the issue already gives is kept.
 - **Stubs.** `--runner vitest|jest|playwright|node|pytest` writes one test per criterion that **fails** until it is
   replaced by a real test, so a stub never meets a criterion, and the first run is red, as
@@ -1614,7 +1614,7 @@ criterion line, separated by spaces:
 The tokens may come in any order, each at most once (one id, one level). A block
 with no recognised token, such as `{JSON} responses are valid`, is ordinary text.
 Once a block has a recognised token, an unknown or malformed one (`{E5}`, `{e3}`,
-`{#pay urgent}`) is an error, so a typo never silently weakens a criterion.
+`{#counter urgent}`) is an error, so a typo never silently weakens a criterion.
 
 **Default level.** A criterion that names no level needs **E2**. Change it with
 `--min-level E3` (on `ingest`, `gate`, or the Action's `min-level` input) or
@@ -1631,8 +1631,8 @@ little evidence has the verdict `INSUFFICIENT EVIDENCE`, and the gate says exact
 what is missing:
 
 ```
-#142 criterion 142.pay has E2 evidence but requires E3: survive adversarial
-verification: run okproof verify until it holds for 142.pay, or add
+#142 criterion 142.counter has E2 evidence but requires E3: survive adversarial
+verification: run okproof verify until it holds for 142.counter, or add
 .okproof/diff-142.json or revert-142.json marking it proven-by-change or covered.
 ```
 

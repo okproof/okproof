@@ -17,7 +17,7 @@ okproof draft: wrote tests/okproof-142.test.ts
   heading when the issue has one). An issue without checkboxes can still be drafted: plain bullets under an
   "Acceptance criteria" heading are used, up to the next heading or paragraph. The words are the issue's own; nothing is
   generated.
-- **Ids.** Each criterion gets a stable id (`{#member-upgrade-pro}`), as `okproof sync` writes them
+- **Ids.** Each criterion gets a stable id (`{#member-select-theme}`), as `okproof sync` writes them
   ([stable-ids-default.md](stable-ids-default.md)), so a test tag survives reordering. An id the issue already gives is kept.
 - **Stubs.** `--runner vitest|jest|playwright|node|pytest` writes one test per criterion that **fails** until it is
   replaced by a real test, so a stub never meets a criterion, and the first run is red, as

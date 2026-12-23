@@ -35,7 +35,7 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 ## #142 Workspace theme settings
 
 - [ ] A member who opens Settings sees the theme selector
-- [ ] If saving fails, the visible theme stays unchanged
+- [ ] If saving fails, the member still sees the previous theme
 - [ ] After saving a theme, a member sees it on the next page load
 ```
 
