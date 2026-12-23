@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "issue": "45",
+  "title": "Sample replay evidence",
+  "entries": [
+    {
+      "id": "45.currency",
+      "text": "Keep the payment currency after retry",
+      "verdict": "met",
+      "tests": [
+        {
+          "title": "Checkout behavior [okproof:45.currency]",
+          "status": "passed",
+          "assertions": 2
+        }
+      ],
+      "level": 3,
+      "required": 3
+    }
+  ],
+  "proven": true
+}
