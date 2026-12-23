@@ -57,9 +57,12 @@ The gate job never runs the pull request's code:
 - `actions/checkout` fetches the validated head commit with `persist-credentials: false`.
   It is data for okproof (proof files, test sources for lint and the tamper guard).
   No `npm`, `npx` or script from it is run.
-- The pinned okproof action runs with `runtime: published`, so okproof is the
-  signature-checked package of the pinned release and never the pull request's tree.
-  `runtime: source` is refused on `workflow_run` events anyway.
+- Use the external okproof Action at the full commit SHA of a release you trust.
+  Its bootstrap scripts run from that Action ref before `runtime: published` installs
+  and checks the npm package. Published mode does not turn an untrusted Action ref
+  into a trusted one. Never use `uses: ./` from the pull request checkout, even with
+  `runtime: published`. Keep that checkout free of persisted credentials and use it
+  only as data.
 - A last step publishes the check run named `okproof` on the pull request head commit
   with the gate outcome. The ledger itself is in the job summary of the gate run.
 
@@ -110,7 +113,9 @@ Create the two files above by hand, or copy the output of `okproof init --workfl
 has `contents: read` and no secrets; the gate workflow is triggered by `workflow_run`,
 downloads the artifact as data, validates the identity against the API, checks out the
 head commit with `persist-credentials: false` without running anything from it, and
-uses `okproof/okproof@<full commit sha>` with `runtime: published`.
+uses `okproof/okproof@<full commit sha>` with `runtime: published`. If generated
+output uses a movable tag, replace it with a verified release commit before enabling
+the gate.
 
 ## Which commit the results belong to
 

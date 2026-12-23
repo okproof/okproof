@@ -4,6 +4,7 @@
 // or the clock. The command only writes a file for review; it never stages or commits it, and never overwrites one.
 import { basename, dirname, join } from 'node:path';
 import { mkdir, readFile } from 'node:fs/promises';
+import { HARDEN_USAGE } from './cli-usage.js';
 import { safeWriteFile } from './safe-write.js';
 import { MAX_PROOF_BYTES, readFileCapped } from './proof.js';
 import { parseRepro } from './verify/schema.js';
@@ -100,7 +101,7 @@ export function replayConfirmsFix(replaysText: string, reproFile: string, criter
   return undefined;
 }
 
-const USAGE = 'Usage: okproof harden <repro.json> [--out <test file>] [--runner playwright|node-test] [--replays <replay-results.json> | --replay [--url <baseUrl>] [--chrome <path>]]';
+const USAGE = `Usage: ${HARDEN_USAGE}`;
 
 export interface HardenDeps {
   /** Replaces the Chrome driver of `--replay`; tests pass a scripted one. */

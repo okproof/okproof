@@ -54,35 +54,35 @@ test('a wide claim is a note, not a failure, when no limit is set', async () => 
 // ------------------------------------------------------------------ tags moved onto older tests
 
 test('retaggedInFile: an old test that only gained a tag is listed and marked only-retagged', () => {
-  const base = "test('refund works', () => {\n  expect(refund()).toBe(true);\n});\n";
-  const head = "test('refund works [okproof:7.refund]', () => {\n  expect(refund()).toBe(true);\n});\n";
-  const r = retaggedInFile('tests/pay.test.js', base, head);
+  const base = "test('skip advances to the next track', () => {\n  expect(skip()).toBe(true);\n});\n";
+  const head = "test('skip advances to the next track [okproof:7.skip]', () => {\n  expect(skip()).toBe(true);\n});\n";
+  const r = retaggedInFile('tests/playlist.test.js', base, head);
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0]!.gained, ['7.refund']);
+  assert.deepEqual(r[0]!.gained, ['7.skip']);
   assert.equal(r[0]!.onlyRetagged, true);
 });
 
 test('retaggedInFile: an old test whose body changed too is listed but not only-retagged; a new test is not listed', () => {
-  const base = "test('refund works', () => {\n  expect(refund()).toBe(true);\n});\n";
-  const head = "test('refund works [okproof:7.refund]', () => {\n  expect(refund(5)).toBe(5);\n});\ntest('brand new [okproof:7.new]', () => {\n  expect(1).toBe(1);\n});\n";
-  const r = retaggedInFile('tests/pay.test.js', base, head);
+  const base = "test('skip advances to the next track', () => {\n  expect(skip()).toBe(true);\n});\n";
+  const head = "test('skip advances to the next track [okproof:7.skip]', () => {\n  expect(skip(5)).toBe(5);\n});\ntest('brand new [okproof:7.new]', () => {\n  expect(1).toBe(1);\n});\n";
+  const r = retaggedInFile('tests/playlist.test.js', base, head);
   assert.equal(r.length, 1);
   assert.equal(r[0]!.onlyRetagged, false);
 });
 
 test('retaggedInFile: a test keeping its tag, or an old tagged test gaining a second id, is judged per id', () => {
-  const base = "test('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\n";
+  const base = "test('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\n";
   assert.deepEqual(retaggedInFile('t.test.js', base, base), []);
-  const head = "test('card works [okproof:7.card] [okproof:7.refund]', () => {\n  expect(pay()).toBe(true);\n});\n";
-  assert.deepEqual(retaggedInFile('t.test.js', base, head)[0]!.gained, ['7.refund']);
+  const head = "test('play starts the selected track [okproof:7.play] [okproof:7.skip]', () => {\n  expect(play()).toBe(true);\n});\n";
+  assert.deepEqual(retaggedInFile('t.test.js', base, head)[0]!.gained, ['7.skip']);
 });
 
 test('retaggedInFile: a Python test function that gained a marker is listed', () => {
-  const base = 'def test_refund():\n    assert refund() is True\n';
-  const head = '@pytest.mark.okproof("7.refund")\ndef test_refund():\n    assert refund() is True\n';
-  const r = retaggedInFile('tests/test_pay.py', base, head);
+  const base = 'def test_skip():\n    assert skip() is True\n';
+  const head = '@pytest.mark.okproof("7.skip")\ndef test_skip():\n    assert skip() is True\n';
+  const r = retaggedInFile('tests/test_playlist.py', base, head);
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0]!.gained, ['7.refund']);
+  assert.deepEqual(r[0]!.gained, ['7.skip']);
 });
 
 function git(cwd: string, ...args: string[]): void {
@@ -99,16 +99,16 @@ async function retagRepo() {
   git(root, 'config', 'user.email', 't@example.com');
   git(root, 'config', 'user.name', 't');
   git(root, 'config', 'commit.gpgsign', 'false');
-  await put(root, '.okproof/7.md', '## #7 Pay\n- [ ] {#card} card payment works\n');
-  await put(root, 'tests/pay.test.js', "test('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\ntest('refund works', () => {\n  expect(refund()).toBe(true);\n});\n");
+  await put(root, '.okproof/7.md', '## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
+  await put(root, 'tests/playlist.test.js', "test('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\ntest('skip advances to the next track', () => {\n  expect(skip()).toBe(true);\n});\n");
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'base');
   git(root, 'checkout', '-q', '-b', 'pr');
-  await put(root, '.okproof/7.md', '## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund} refund works\n');
-  await put(root, 'tests/pay.test.js', "test('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\ntest('refund works [okproof:7.refund]', () => {\n  expect(refund()).toBe(true);\n});\n");
-  await put(root, 'r.json', JSON.stringify({ results: { tests: [{ name: 'card works [okproof:7.card]', status: 'passed', extra: { assertions: 1 } }, { name: 'refund works [okproof:7.refund]', status: 'passed', extra: { assertions: 1 } }] } }));
+  await put(root, '.okproof/7.md', '## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip} skip advances to the next track\n');
+  await put(root, 'tests/playlist.test.js', "test('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\ntest('skip advances to the next track [okproof:7.skip]', () => {\n  expect(skip()).toBe(true);\n});\n");
+  await put(root, 'r.json', JSON.stringify({ results: { tests: [{ name: 'play starts the selected track [okproof:7.play]', status: 'passed', extra: { assertions: 1 } }, { name: 'skip advances to the next track [okproof:7.skip]', status: 'passed', extra: { assertions: 1 } }] } }));
   git(root, 'add', '-A');
-  git(root, 'commit', '-qm', 'claim refund');
+  git(root, 'commit', '-qm', 'claim skip');
   return root;
 }
 
@@ -116,7 +116,7 @@ test('gate --base lists the retagged test as a note and passes; the policy flag 
   const root = await retagRepo();
   const plain = run(root, ['gate', '--results', 'r.json', '--base', 'main']);
   assert.equal(plain.status, 0, plain.stdout + plain.stderr);
-  assert.match(plain.stdout, /refund works' existed at the base and gained \[okproof:7\.refund\]/);
+  assert.match(plain.stdout, /skip advances to the next track' existed at the base and gained \[okproof:7\.skip\]/);
   const strict = run(root, ['gate', '--results', 'r.json', '--base', 'main', '--require-new-tests-for-new-claims']);
   assert.equal(strict.status, 1, strict.stdout + strict.stderr);
   assert.match(strict.stderr, /claimed only by retagging/);
@@ -128,40 +128,40 @@ test('review --base lists the test that gained a tag', async () => {
   const r = run(root, ['review', '--results', 'r.json', '--base', 'main']);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Existing tests that gained a criterion tag/);
-  assert.match(r.stdout, /`7\.refund`: refund works \(tests\/pay\.test\.js:4, only the tag changed\)/);
+  assert.match(r.stdout, /`7\.skip`: skip advances to the next track \(tests\/playlist\.test\.js:4, only the tag changed\)/);
   const j = JSON.parse(run(root, ['review', '--results', 'r.json', '--base', 'main', '--json']).stdout);
-  assert.deepEqual(j.retagged[0].gained, ['7.refund']);
+  assert.deepEqual(j.retagged[0].gained, ['7.skip']);
 });
 
 // ------------------------------------------------------------------ phantom results
 
 const LIST = `Listing tests:
-  [chromium] › pay.spec.ts:3:5 › card works [okproof:7.card]
-  [chromium] › pay.spec.ts:8:5 › refunds › refund works [okproof:7.refund]
+  [chromium] › playlist.spec.ts:3:5 › play starts the selected track [okproof:7.play]
+  [chromium] › playlist.spec.ts:8:5 › skip controls › skip advances to the next track [okproof:7.skip]
 Total: 2 tests in 1 file
 `;
 
 test('the --list output, --reporter=list lines and plain titles are all read', () => {
-  assert.equal(listedTitle('  [chromium] › pay.spec.ts:8:5 › refunds › refund works'), 'refunds > refund works');
-  assert.equal(listedTitle('  ✓  2 [chromium] › pay.spec.ts:3:5 › card works (1.2s)'), 'card works');
-  assert.equal(listedTitle('card works'), 'card works');
+  assert.equal(listedTitle('  [chromium] › playlist.spec.ts:8:5 › skip controls › skip advances to the next track'), 'skip controls > skip advances to the next track');
+  assert.equal(listedTitle('  ✓  2 [chromium] › playlist.spec.ts:3:5 › play starts the selected track (1.2s)'), 'play starts the selected track');
+  assert.equal(listedTitle('play starts the selected track'), 'play starts the selected track');
   assert.equal(listedTitle('Listing tests:'), undefined);
   assert.equal(listedTitle('Total: 2 tests in 1 file'), undefined);
   const list = parseTestsList(LIST);
   assert.equal(list.count, 2);
-  assert.ok(isListed('refunds › refund works [okproof:7.refund]', list));
-  assert.ok(isListed('refunds > refund works [okproof:7.refund]', list));
-  assert.ok(!isListed('made up [okproof:7.card]', list));
-  assert.deepEqual(phantomResults([{ title: 'made up [okproof:7.card]', status: 'passed' }, { title: 'untagged helper', status: 'passed' }], list).map((o) => o.title), ['made up [okproof:7.card]']);
+  assert.ok(isListed('skip controls › skip advances to the next track [okproof:7.skip]', list));
+  assert.ok(isListed('skip controls > skip advances to the next track [okproof:7.skip]', list));
+  assert.ok(!isListed('made up [okproof:7.play]', list));
+  assert.deepEqual(phantomResults([{ title: 'made up [okproof:7.play]', status: 'passed' }, { title: 'untagged helper', status: 'passed' }], list).map((o) => o.title), ['made up [okproof:7.play]']);
 });
 
 async function phantomProject() {
   const root = await mkdtemp(join(tmpdir(), 'okproof-phantom-'));
   await mkdir(join(root, '.okproof'));
-  await writeFile(join(root, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n');
+  await writeFile(join(root, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
   await writeFile(join(root, 'tests.txt'), LIST);
-  await writeFile(join(root, 'r.json'), JSON.stringify({ results: { tests: [{ name: 'card works but invented [okproof:7.card]', status: 'passed', extra: { assertions: 1 } }] } }));
-  await writeFile(join(root, 'ok.json'), JSON.stringify({ results: { tests: [{ name: 'card works [okproof:7.card]', status: 'passed', extra: { assertions: 1 } }] } }));
+  await writeFile(join(root, 'r.json'), JSON.stringify({ results: { tests: [{ name: 'play starts the selected track but invented [okproof:7.play]', status: 'passed', extra: { assertions: 1 } }] } }));
+  await writeFile(join(root, 'ok.json'), JSON.stringify({ results: { tests: [{ name: 'play starts the selected track [okproof:7.play]', status: 'passed', extra: { assertions: 1 } }] } }));
   return root;
 }
 
@@ -169,7 +169,7 @@ test('gate --tests-list fails a tagged result that is not in the list, and passe
   const root = await phantomProject();
   const bad = run(root, ['gate', '--results', 'r.json', '--tests-list', 'tests.txt']);
   assert.equal(bad.status, 1, bad.stdout + bad.stderr);
-  assert.match(bad.stderr, /phantom result: 'card works but invented/);
+  assert.match(bad.stderr, /phantom result: 'play starts the selected track but invented/);
   assert.equal(run(root, ['gate', '--results', 'r.json']).status, 0);
   assert.equal(run(root, ['gate', '--results', 'r.json'], { OKPROOF_TESTS_LIST: 'tests.txt' }).status, 1);
   const good = run(root, ['gate', '--results', 'ok.json', '--tests-list=tests.txt']);
