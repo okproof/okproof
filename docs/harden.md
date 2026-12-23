@@ -3,6 +3,8 @@
 When the verifier finds a bug and a fix makes its replay pass, `okproof harden` turns the saved repro
 (`.okproof/repro/<criterion>.json`) into a Playwright test tagged to the criterion, so the proof survives without the verifier.
 
+Use `okproof harden --help` or `okproof help harden` to see the options without running the command.
+
 ```sh
 npx okproof verify --replay-only --json replays.json        # the bug no longer reproduces
 npx okproof harden .okproof/repro/142.1.json --replays replays.json

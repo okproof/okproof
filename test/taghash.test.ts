@@ -18,16 +18,16 @@ const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
 test('hash is the first 4 hex of sha256 of the normalised text, and the VS Code extension agrees', () => {
   // The 4-digit form is the older tag length, still read and still computed on request.
-  const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 4);
-  assert.equal(criterionTextHash('  A  Member can\n upgrade ', 4), want);
-  assert.equal(vscodeHash('  A  Member can\n upgrade ', 4), want);
+  const want = createHash('sha256').update('a member can select blue').digest('hex').slice(0, 4);
+  assert.equal(criterionTextHash('  A  Member can\n select blue ', 4), want);
+  assert.equal(vscodeHash('  A  Member can\n select blue ', 4), want);
 });
 
 test('new tags carry the first 8 hex of the same hash, in the CLI core and the VS Code extension', () => {
-  const want = createHash('sha256').update('a member can upgrade').digest('hex').slice(0, 8);
-  assert.equal(criterionTextHash('  A  Member can\n upgrade '), want);
-  assert.equal(vscodeHash('  A  Member can\n upgrade '), want);
-  assert.equal(formatTag('142.3', 'A member can upgrade'), `[okproof:142.3#${want}]`);
+  const want = createHash('sha256').update('a member can select blue').digest('hex').slice(0, 8);
+  assert.equal(criterionTextHash('  A  Member can\n select blue '), want);
+  assert.equal(vscodeHash('  A  Member can\n select blue '), want);
+  assert.equal(formatTag('142.3', 'A member can select blue'), `[okproof:142.3#${want}]`);
 });
 
 test('tags with and without a hash both claim the criterion', () => {
@@ -42,7 +42,7 @@ test('tags with and without a hash both claim the criterion', () => {
 test('gate reports a hashed tag whose criterion text changed; unhashed and matching tags are fine', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'okproof-th-'));
   try {
-    const text = 'A member can upgrade to Pro';
+    const text = 'A member can select blue to Pro';
     const fresh = '## #5 T\n- [ ] ' + text + '\n';
     await writeFile(join(dir, '5.md'), fresh);
     const pass = (title: string) => [{ title, status: 'passed', assertions: 1 }];
@@ -68,11 +68,11 @@ test('lint reports a stale hashed tag in source, and the tag still counts as not
   try {
     await mkdir(join(dir, '.okproof'));
     await mkdir(join(dir, 'tests'));
-    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] A member can upgrade to Pro\n');
-    const good = formatTag('5.1', 'A member can upgrade to Pro');
-    await writeFile(join(dir, 'tests', 'a.spec.ts'), `test('member can upgrade to Pro ${good}', () => { expect(upgrade()).toBe('pro'); });\n`);
+    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] A member can select blue to Pro\n');
+    const good = formatTag('5.1', 'A member can select blue to Pro');
+    await writeFile(join(dir, 'tests', 'a.spec.ts'), `test('member can select blue ${good}', () => { expect(selectedColor()).toBe('blue'); });\n`);
     assert.equal((await lintTests({ dir })).ok, true);
-    await writeFile(join(dir, 'tests', 'a.spec.ts'), `test('member can upgrade to Pro [okproof:5.1#0000]', () => { expect(upgrade()).toBe('pro'); });\n`);
+    await writeFile(join(dir, 'tests', 'a.spec.ts'), `test('member can select blue [okproof:5.1#0000]', () => { expect(selectedColor()).toBe('blue'); });\n`);
     const r = await lintTests({ dir });
     assert.equal(r.ok, false);
     assert.equal(r.staleTags.length, 1);
@@ -87,12 +87,12 @@ test('okproof tag-hash prints the hash and the tag; unknown id exits 1', async (
   const dir = await mkdtemp(join(tmpdir(), 'okproof-th-cli-'));
   try {
     await mkdir(join(dir, '.okproof'));
-    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] {#pay} Payments are charged once\n');
+    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] {#count} Tokens are counted once\n');
     const run = (...a: string[]) => spawnSync(process.execPath, [cli, 'tag-hash', ...a], { cwd: dir, encoding: 'utf8', env: cleanEnv() });
-    const ok = run('5.pay');
+    const ok = run('5.count');
     assert.equal(ok.status, 0, ok.stderr);
-    const h = criterionTextHash('Payments are charged once');
-    assert.equal(ok.stdout.trim(), `${h}  [okproof:5.pay#${h}]`);
+    const h = criterionTextHash('Tokens are counted once');
+    assert.equal(ok.stdout.trim(), `${h}  [okproof:5.count#${h}]`);
     assert.equal(run('5.nope').status, 1);
     assert.equal(run().status, 2);
   } finally {
@@ -101,7 +101,7 @@ test('okproof tag-hash prints the hash and the tag; unknown id exits 1', async (
 });
 
 test('4-digit tags are still read; both lengths match and mismatch', () => {
-  const text = 'A member can upgrade to Pro';
+  const text = 'A member can select blue to Pro';
   const proof = parseProof(`## #5 T\n- [ ] ${text}\n`);
   const pass = (title: string) => buildLedger(proof, [{ title, status: 'passed', assertions: 1 }]);
   const h8 = criterionTextHash(text);
