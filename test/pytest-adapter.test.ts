@@ -29,12 +29,12 @@ pytestmark = pytest.mark.okproof('7.shared')
 def test_total(count, expected):
     assert count * 150 == expected
 `;
-const options = ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-p', 'okproof_pytest', '--strict-markers', 'test_basket.py'];
+const options = ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-p', 'okproof_pytest', '--strict-markers', 'test_tokens.py'];
 
 test('opt-in pytest adapter records exact testcase markers across simultaneous shards', { skip: !installed }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-pytest-adapter-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  await writeFile(join(cwd, 'test_basket.py'), suite);
+  await writeFile(join(cwd, 'test_tokens.py'), suite);
 
   const commit = 'a'.repeat(40);
   const format = '-o';
@@ -66,12 +66,12 @@ test('opt-in pytest adapter records exact testcase markers across simultaneous s
 test('adapter is opt-in and does not upgrade unknown, explicit zero, or failed evidence', { skip: !installed }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-pytest-adapter-policy-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  await writeFile(join(cwd, 'test_basket.py'), suite + `
+  await writeFile(join(cwd, 'test_tokens.py'), suite + `
 @pytest.mark.okproof('7.failed')
 def test_failed():
     assert False
 `);
-  await run('python', ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-k', 'small', '--junitxml=off.xml', 'test_basket.py'], { cwd, env, timeout: 30_000 });
+  await run('python', ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-k', 'small', '--junitxml=off.xml', 'test_tokens.py'], { cwd, env, timeout: 30_000 });
   const [off] = parseJUnit(await readFile(join(cwd, 'off.xml'), 'utf8'));
   assert.ok(off);
   assert.deepEqual(claimedCriteria(off.title), []);
@@ -79,7 +79,7 @@ def test_failed():
   const xml = await readFile(join(cwd, 'on.xml'), 'utf8');
   const outcomes = parseJUnit(xml);
   assert.ok(outcomes.every((item) => item.assertions === undefined));
-  const raw = '## #7 Basket totals\n- [ ] {#small E2} Small basket total\n- [ ] {#failed E2} Failed test claim\n';
+  const raw = '## #7 Token checks\n- [ ] {#small E2} Short token sequence\n- [ ] {#failed E2} Failed test claim\n';
   await writeFile(join(cwd, '7.md'), raw);
   const zeroControl = outcomes.map((item) => item.title.includes('[okproof:7.small]') ? { ...item, assertions: 0 } : item);
   for (const input of [outcomes, zeroControl]) {
@@ -92,7 +92,7 @@ def test_failed():
 test('adapter rejects invalid markers and invalid or credential-bearing metadata', { skip: !installed }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-pytest-adapter-invalid-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  await writeFile(join(cwd, 'test_basket.py'), suite);
+  await writeFile(join(cwd, 'test_tokens.py'), suite);
   for (const [args, pattern] of [
     [['--okproof-tested-commit', 'not-a-commit'], /expect.*tested commit/i],
     [['--okproof-tested-origin', 'https://user:secret@test.example'], /origin without credentials/i],
@@ -102,6 +102,6 @@ test('adapter rejects invalid markers and invalid or credential-bearing metadata
     assert.match(result.stderr + result.stdout, pattern);
     assert.doesNotMatch(result.stderr + result.stdout, /user:secret/);
   }
-  await writeFile(join(cwd, 'test_basket.py'), "import pytest\n@pytest.mark.okproof('not-an-id')\ndef test_invalid():\n    pass\n");
+  await writeFile(join(cwd, 'test_tokens.py'), "import pytest\n@pytest.mark.okproof('not-an-id')\ndef test_invalid():\n    pass\n");
   await assert.rejects(run('python', options, { cwd, env, timeout: 30_000 }), { stderr: /markers take one or more literal criterion IDs/i });
 });
