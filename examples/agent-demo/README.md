@@ -9,5 +9,5 @@ npm ci && npm run build
 node examples/agent-demo/run.mjs
 ```
 
-Expected: three problems (`7.sends-email` and `7.rejects-unknown` UNPROVEN with no assertions, `7.expires` failed because
+Expected: three problems (`7.sends-email` and `7.rejects-unknown` UNPROVEN with no assertions, `7.expires` blocked because
 its only test was skipped) and exit code 1. `test/agent-demo.test.ts` runs this on every build.
