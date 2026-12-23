@@ -4,42 +4,55 @@
 
 okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account, which owns the repository.
 
-**A review, approval or merge by a maintainer is not an independent second
-review**, and nothing here should be read as one. The project has no independent reviewer today. Independent reviewers are
-wanted: see [reviewers-wanted.md](reviewers-wanted.md).
+Independent feedback is welcome: see [reviewers-wanted.md](reviewers-wanted.md).
+Maintainer sign-off and independent review are different things. Approval by a
+second account controlled by the same person is not independent review.
 
-## What review exists today
+## Who may approve a merge
 
-| Control | State |
-| --- | --- |
-| Pull request required to change `main` | Yes (ruleset "Protect main") |
-| Required status checks | Yes: test matrix, CodeQL analysis, DCO sign-off, dependency review, Action self-test (see `scripts/apply-rulesets.ps1` for the exact names) |
-| Approving reviews required | 1. GitHub does not let an author approve their own pull request, so a change by one account is approved by the other. |
-| Code-owner review required | Yes. Both maintainer accounts are code owners, so each can approve the other's pull requests. |
-| Stale approvals dismissed on new pushes | Yes |
-| Review conversations must be resolved | Yes |
-| Force push and branch deletion | Blocked |
-| Linear history | Required |
-| `.okproof/`, `.github/`, `action.yml` owned in CODEOWNERS | Yes, by the maintainers ([CODEOWNERS](../.github/CODEOWNERS)) |
+- Anyone can offer review feedback through a pull request. An outside
+  contributor's review, including an approving review, is advisory and does
+  not satisfy the maintainer approval requirement. Automated reviews are
+  advisory too.
+- A pull request needs approval from an eligible maintainer code owner who
+  did not author the pull request. Maintainers must recheck the current commits
+  when the PR changes and resolve review conversations before merging.
+- Regular reviews do not grant repository write access, CODEOWNERS membership
+  or release rights. If the project appoints a maintainer, record the decision
+  and their scope before changing permissions or CODEOWNERS. Give only the
+  access that role needs.
 
-So every change needs passing checks and an approval before it merges. This
-is a record of review by a maintainer, not an independent review. The repository administrator can still
-merge through a pull request without the approval (the ruleset bypass), and
-GitHub does not allow a second administrator on a repository owned by a
-personal account. Outside contributions are reviewed by the maintainer, which is
-a real second pair of eyes on the contribution but not on the maintainer's own code.
+[CODEOWNERS](../.github/CODEOWNERS) records which maintainers review the
+repository and its sensitive paths. It does not by itself enforce review;
+that enforcement is configured in the branch ruleset.
 
-## What changes when a second reviewer exists
+## Protecting `main`
 
-When someone other than the maintainer agrees to review regularly:
+Changes go through pull requests. Keep required maintainer approval,
+resolution of review conversations, and protection against force pushes and
+deletion in place. Do not use administrator access to bypass review or
+required checks. Before merging, confirm eligible approval and passing required
+checks for the current revision, not an earlier commit.
 
-1. Add them to `.github/CODEOWNERS` for `/.okproof/`, `/.github/` and `/action.yml`.
-2. Keep `-RequiredApprovingReviewCount 1 -RequireCodeOwnerReview` on, and add `-NoBypass`
-   once the repository is owned by an organization with two administrators.
-3. Update this page and the OpenSSF Best Practices answers.
+The live GitHub ruleset is the source of truth for which checks GitHub
+enforces. The [CI check inventory](../CONTRIBUTING.md#ci-checks) lists the work
+the repository runs, and [the ruleset script](../scripts/apply-rulesets.ps1)
+provides configuration defaults. Neither is a live settings readout. Keep
+reliable checks required and verify the live ruleset after changing a job
+name or repository setting.
 
-Until then the documents say what is true: one maintainer,
-automated gates, an approval before merge, and independent reviewers wanted.
+### Temporary hosted-runner exception
+
+Keep macOS verification running. If the hosted macOS job cannot start because
+of a confirmed runner availability problem, a maintainer may authorize a
+temporary exception for that check alone. A test failure, timeout after tests
+start, or unexplained cancellation does not qualify.
+
+Record the affected check and run, the reason, and when the exception ends or
+will be reassessed. All remaining checks and eligible maintainer approval must
+still be in place for the exact revision. Do not broaden bypass permissions.
+Restore the macOS requirement once the runner is available and verify a fresh
+macOS run.
 
 ## Decisions
 

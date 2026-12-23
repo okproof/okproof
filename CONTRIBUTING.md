@@ -174,11 +174,10 @@ people are welcome and are what the project is looking for.
 
 ## Reviews and decisions
 
-The maintainer reviews every PR. Expect questions about edge cases and about how
-a heuristic could be evaded: okproof is built for a world where an AI agent may be
-trying to make the gate pass without doing the work. Reviewers who are not the
-maintainer are welcome; an approving review from another contributor is
-appreciated and counts toward the project's code-review practice.
+Maintainers review every PR. Outside reviewers are welcome to share what
+they checked, raise concerns, and suggest improvements. Their feedback does
+not replace the eligible maintainer code-owner approval required to merge.
+See the [maintainer and review policy](docs/maintainers.md#who-may-approve-a-merge).
 
 Want to review? See [docs/reviewers-wanted.md](docs/reviewers-wanted.md) for what helps most and a
 checklist, and [docs/maintainers.md](docs/maintainers.md) for the current review policy.
