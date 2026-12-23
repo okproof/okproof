@@ -12,6 +12,8 @@ import type { LintRequest } from './trust.js';
 export interface PrepareOptions {
   /** The proof folder: its quarantine.json applies, and lint reads its criteria. */
   dir: string;
+  /** Working directory for test discovery and relative test globs. */
+  cwd?: string;
   tagScope?: TagScope;
   lint?: LintRequest;
   /** Honour <dir>/quarantine.json for flaky tests. Default false. */
@@ -38,7 +40,7 @@ export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Pr
   let lint: LintResult | undefined;
   let lintOk = true;
   if (o.lint) {
-    const l = await lintOutcomes(outcomes, { dir: '.', tests: o.lint.tests, proofDir: o.dir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, tagScope: o.tagScope });
+    const l = await lintOutcomes(outcomes, { dir: o.cwd ?? '.', tests: o.lint.tests, proofDir: o.dir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, tagScope: o.tagScope });
     outcomes = l.outcomes;
     lint = l.lint;
     lintOk = l.ok;

@@ -43,6 +43,8 @@ async function proofNames(dir: string): Promise<string[]> {
 /** Everything `ledgersFromResults` and `okproof ingest` share about how outcomes become evidence. */
 export interface FromResultsOptions {
   format?: string;
+  /** Working directory for relative result inputs and the test source scan. */
+  cwd?: string;
   strictAssertions?: boolean;
   lint?: LintRequest;
   report?: (line: string) => void;
@@ -72,9 +74,9 @@ export interface FromResultsOptions {
  * list, or globs), in memory. Nothing is read from, or written to, a committed ledger.
  */
 export async function ledgersFromResults(dir: string, results: string | string[], opts: FromResultsOptions = {}): Promise<Ledger[]> {
-  const loaded = opts.loaded ?? (await loadResults(opts.literal ? (Array.isArray(results) ? results : [results]) : splitResultsSpec(Array.isArray(results) ? results : [results]), { format: opts.format, literal: opts.literal }));
+  const loaded = opts.loaded ?? (await loadResults(opts.literal ? (Array.isArray(results) ? results : [results]) : splitResultsSpec(Array.isArray(results) ? results : [results]), { format: opts.format, cwd: opts.cwd, literal: opts.literal }));
   for (const w of loaded.warnings ?? []) opts.report?.(w);
-  const prepared = await prepareOutcomes(loaded.outcomes, { dir, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: opts.report });
+  const prepared = await prepareOutcomes(loaded.outcomes, { dir, cwd: opts.cwd, tagScope: opts.tagScope, lint: opts.lint, allowQuarantined: opts.allowQuarantined, report: opts.report });
   if (prepared.lint) opts.onLint?.(prepared.lint);
   if (!prepared.lintOk) throw new Error('okproof lint: a tagged test is possibly unrelated to its criterion, or claims too many criteria (--strict-relevance).');
   const outcomes = prepared.outcomes;
