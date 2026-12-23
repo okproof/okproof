@@ -2181,6 +2181,9 @@ Source file: docs/json-output.md
 
 `okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
 
+When piping output to another tool, read stdout through EOF before parsing the JSON, and check the CLI exit code separately.
+A command that reports findings can return exit 1 and still provide a complete JSON document.
+
 ## check
 
 `{ schemaVersion, command: "check", ok, dirs: [{ dir, proofs: [{ issue, title, criteria: [{ id, text, level? }] }] }], drift? }`
@@ -2290,7 +2293,7 @@ that okproof can bind to the criterion, the criteria text, the commit and the pe
 
 ```sh
 npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
-  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+  --build "$(git rev-parse HEAD)" --notes "viewed on screen" --sign-key ~/.ssh/okproof_ed25519
 npx okproof manual check
 npx okproof gate --results junit.xml --accept-manual
 ```
@@ -2315,6 +2318,20 @@ npx okproof gate --results junit.xml --accept-manual
 - `expires` (optional) is the last UTC calendar day on which the record can count. After that day it is ignored.
 - The tester is an id or an email (letters, digits, `. _ @ + -`).
 - The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## History limit
+
+Each issue's manual evidence file can hold up to 1,000 records for the current criteria. At the
+limit, `manual add` can replace a record with the same criterion, tester and date, but it cannot
+append a new record. A rejected append leaves the file unchanged.
+
+If the history for the current criteria has more than 1,000 records, `manual check` and gates that
+accept manual evidence report a validation error rather than use a partial history. To make room or
+recover an oversized history, archive older records separately and remove them from the active file
+before retrying. Do not edit the contents of records you keep.
+
+A file tied to earlier criteria is ignored regardless of record count. After retesting updated
+criteria, `manual add` starts a new history for them.
 
 ## Renewal reminders
 
@@ -3129,10 +3146,13 @@ To keep a known flaky test from blocking merges while it is fixed, list it in `<
 [{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 ```
 
-- `test` is the exact title the runner reports. `owner` and `expires` (an ISO date or datetime) are both required.
+- `test` is the exact title the runner reports. `owner` and `expires` are both required.
+- `expires` accepts a valid calendar date (`YYYY-MM-DD`), active through 23:59:59.999 UTC that day, or an ISO datetime
+  with an explicit time zone, such as `2028-02-29T18:30Z` or `2028-03-01T00:00+05:30`. Offsets without a colon are
+  accepted as well. A datetime without a time zone is invalid; the runner's local clock settings never set the zone.
 - Quarantine applies only with `--allow-quarantined` (Action input `allow-quarantined`), on both `ingest` and `gate --results`, so the comment and the gate always agree.
 - Only flaky tests can be quarantined. A quarantined test is set aside: it never counts as evidence, so a criterion still needs another clean, asserting passing test. It stays listed in the ledger and the comment with its owner and expiry.
-- Entries that are past their date, or whose date does not parse, are ignored and reported.
+- Past expiry times and invalid dates are ignored and reported separately.
 - **Protect this file with CODEOWNERS**, like the proof files. It decides what the gate may ignore; if a pull request can edit it, the pull request can quarantine its own flaky failures.
 
 A skipped test is still "not met". If a test is legitimately skipped on one platform, tag a different test for that criterion rather than expecting the skip to count.
@@ -3217,6 +3237,12 @@ a run with a lot of `system-out` no longer has to be split:
   check. The brackets of the whole file are checked; the contents of the parts that are not read are not.
 - TRX, TAP, Cucumber JSON and Jest JSON are converted from a whole document, so above 50 MB they are still refused
   with the "larger than the 50 MB limit" message. Split them or drop noisy output.
+
+Across one run, all result files together can contain up to 2 GiB, including streamed files.
+Files read whole also count toward a separate 200 MiB buffered total. Both totals use the
+input bytes, including non-ASCII text and any UTF-8 byte-order mark. A single streamed
+JUnit or CTRF file can still use the full 2 GiB. If a run exceeds a limit, split it into
+separate runs or omit noisy output such as `system-out` from its reports.
 
 The digest recorded in the ledger is the SHA-256 of the file's bytes in both cases.
 

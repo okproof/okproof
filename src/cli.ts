@@ -37,6 +37,7 @@ import { errorMessage } from './errors.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Writable } from 'node:stream';
 import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
 import { FILE_SOURCES, githubSource } from './issue-sources.js';
 import { syncProofFile, describeSync, issueCriteria } from './sync.js';
@@ -96,16 +97,16 @@ const helpTarget = argv[1] === '--help' || argv[1] === '-h' ? 'help' : argv[1];
 const helpFor = argv[0] === 'help' ? helpTarget : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
 if (argv[0] === '--help' || argv[0] === '-h' || (argv[0] === 'help' && helpFor === undefined)) {
   console.log(HELP_USAGE);
-  process.exit(0);
+  await exitAfterOutput(0);
 }
 if (helpFor !== undefined && !helpFor.startsWith('-')) {
   const one = commandUsage(HELP_USAGE, helpFor);
   console.log(one ?? `Unknown command "${helpFor}".\n\n${HELP_USAGE}`);
-  process.exit(one === undefined ? 2 : 0);
+  await exitAfterOutput(one === undefined ? 2 : 0);
 }
 if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
-  process.exit(0);
+  await exitAfterOutput(0);
 }
 const JSON_COMMANDS = new Set(['check', 'gate', 'lint', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
@@ -136,7 +137,7 @@ for (let i = 0; !exportOwnsArgs && i < argv.length; i++) {
     const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
     if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
       console.error(`--max-claims needs a positive whole number. ${USAGE}`);
-      process.exit(2);
+      await exitAfterOutput(2);
     }
     maxClaims = Number(raw);
   }
@@ -757,10 +758,44 @@ async function main(): Promise<number> {
   return 2;
 }
 
+function flushPendingOutput(stream: Writable): Promise<Error | undefined> {
+  if (stream.errored) return Promise.resolve(stream.errored);
+  if (stream.destroyed || stream.writableEnded) return Promise.resolve(new Error('Output stream closed before flushing'));
+  if (stream.writableLength === 0) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    // A zero-length write adds no bytes. Its callback is ordered behind
+    // queued writes, including a large document on an asynchronous pipe.
+    const onError = (error: Error): void => resolve(error);
+    stream.once('error', onError);
+    stream.write('', (error) => {
+      // The error event follows an errored write callback; keep its listener.
+      if (error) onError(error);
+      else {
+        stream.off('error', onError);
+        resolve(stream.errored ?? (stream.destroyed ? new Error('Output stream closed before flushing') : undefined));
+      }
+    });
+  });
+}
+
+async function exitAfterOutput(code: number): Promise<never> {
+  const [stdoutError, stderrError] = await Promise.all([
+    flushPendingOutput(process.stdout),
+    flushPendingOutput(process.stderr),
+  ]);
+  const outputError = stdoutError ?? stderrError;
+  if (outputError && !stderrError && !process.stderr.destroyed) {
+    console.error(`okproof: could not finish writing command output: ${errorMessage(outputError)}`);
+    await flushPendingOutput(process.stderr);
+  }
+  // Keep the CLI's explicit shutdown and the command's nonzero result.
+  process.exit(outputError && code === 0 ? 2 : code);
+}
+
 main().then(
-  (code) => process.exit(code),
+  exitAfterOutput,
   (err: Error) => {
     console.error(err.message);
-    process.exit(2);
+    return exitAfterOutput(2);
   },
 );
