@@ -712,12 +712,15 @@ function segmentMatch(p: string, s: string): boolean {
  */
 export function globMatch(glob: string, path: string): boolean {
   if (glob.length > MAX_GLOB_CHARS) throw new Error(`--tests pattern is longer than ${MAX_GLOB_CHARS} characters`);
-  const ps = glob.split('/');
-  const ss = path.split('/');
+  return matchGlobSegments(glob.split('/'), path.split('/'));
+}
+
+/** With descendants enabled, ask whether at least one more path segment could complete the match. */
+function matchGlobSegments(ps: string[], ss: string[], descendants = false): boolean {
   // row[j]: pattern segments consumed so far match the first j path segments
   let row = new Array<boolean>(ss.length + 1).fill(false);
   row[0] = true;
-  for (const p of ps) {
+  for (const [i, p] of ps.entries()) {
     const next = new Array<boolean>(ss.length + 1).fill(false);
     if (p === '**') {
       let any = false;
@@ -729,8 +732,9 @@ export function globMatch(glob: string, path: string): boolean {
       for (let j = 1; j <= ss.length; j++) next[j] = row[j - 1]! && segmentMatch(p, ss[j - 1]!);
     }
     row = next;
+    if (descendants && row[ss.length] && (i < ps.length - 1 || p === '**')) return true;
   }
-  return row[ss.length]!;
+  return !descendants && row[ss.length]!;
 }
 
 /** Text of a regular file of at most MAX_FILE_BYTES; undefined for a symlink, a special file or one over the cap (counted on the bytes actually read). */
@@ -749,6 +753,7 @@ async function walk(
   root: string,
   filter: ((rel: string) => boolean) | undefined,
   validate: 'base' | 'all' | undefined,
+  descendantsCanMatch?: (rel: string) => boolean,
 ): Promise<Walk> {
   const files: string[] = [];
   const stack = [base];
@@ -773,7 +778,9 @@ async function walk(
       }
       const full = join(d, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) stack.push(full);
+        if (!SKIP_DIRS.has(e.name) && (!descendantsCanMatch || descendantsCanMatch(relative(root, full).split(sep).join('/')))) {
+          stack.push(full);
+        }
       } else if (e.isFile()) {
         const rel = relative(root, full).split(sep).join('/');
         const ext = e.name.slice(e.name.lastIndexOf('.') + 1);
@@ -820,6 +827,7 @@ export async function discoverTestFiles(
   const notes: string[] = [];
   let base = root;
   let filter: ((rel: string) => boolean) | undefined;
+  let descendantsCanMatch: ((rel: string) => boolean) | undefined;
   let single: string | undefined;
   if (tests !== undefined && tests !== '') {
     const spec = tests.split(sep).join('/').replace(/^\.\//, '');
@@ -828,7 +836,8 @@ export async function discoverTestFiles(
       const firstGlob = segs.findIndex((s) => /[*?]/.test(s));
       base = resolve(root, segs.slice(0, firstGlob).join('/'));
       if (spec.length > MAX_GLOB_CHARS) throw new Error(`--tests pattern is longer than ${MAX_GLOB_CHARS} characters`);
-      filter = (rel) => globMatch(spec, rel);
+      filter = (rel) => matchGlobSegments(segs, rel.split('/'));
+      if (validateInputs) descendantsCanMatch = (rel) => matchGlobSegments(segs, rel.split('/'), true);
     } else {
       base = resolve(root, spec);
       if (validateInputs) {
@@ -853,7 +862,7 @@ export async function discoverTestFiles(
   let files: string[];
   if (single) files = [single];
   else {
-    const w = await walk(base, root, filter, validateInputs ? (tests ? 'all' : 'base') : undefined);
+    const w = await walk(base, root, filter, validateInputs ? (tests ? 'all' : 'base') : undefined, descendantsCanMatch);
     files = w.files;
     if (w.truncated) notes.push(`scan stopped early: more than ${MAX_FILES} test files or ${MAX_ENTRIES} entries`);
     else if (validateInputs && tests && files.length === 0) notes.push(`no test files matched --tests "${tests}"`);

@@ -94,3 +94,58 @@ test('lint does not report an unreadable explicit search directory as an empty s
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /cannot read test search directory/i);
 });
+
+test('lint rejects an unreadable selected file while retaining the read cap for a readable large file', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-lint-file-read-'));
+  const file = join(cwd, 'one.test.js');
+  t.after(async () => {
+    await chmod(file, 0o600);
+    await rm(cwd, { recursive: true, force: true });
+  });
+  await writeFile(file, 'x'.repeat(1_000_001));
+  const large = lint(cwd, '--tests', 'one.test.js', '--json');
+  assert.equal(large.status, 0, large.stderr);
+  assert.equal(JSON.parse(large.stdout).filesScanned, 0);
+  assert.ok(JSON.parse(large.stdout).notes.some((note: string) => /skipped one\.test\.js: larger/.test(note)));
+
+  await chmod(file, 0);
+  const result = lint(cwd, '--tests', 'one.test.js', '--json');
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /cannot read test file "one\.test\.js"/i);
+});
+
+test('lint only enters directories that can contain a selected glob match', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-lint-glob-'));
+  const ignored = join(cwd, 'tests', 'unrelated');
+  const relevant = join(cwd, 'tests', 'allowed');
+  await mkdir(ignored, { recursive: true });
+  await mkdir(relevant, { recursive: true });
+  t.after(async () => {
+    await chmod(ignored, 0o700);
+    await chmod(relevant, 0o700);
+    await rm(cwd, { recursive: true, force: true });
+  });
+  const source = 'test("valid", () => { expect(one()).toBe(1); });\n';
+  await writeFile(join(cwd, 'tests', 'shallow.test.js'), source);
+  await writeFile(join(relevant, 'nested.test.js'), source);
+  await chmod(ignored, 0);
+  for (const spec of ['tests/*.test.js', 'tests/a?lowed/*.test.js']) {
+    const result = lint(cwd, '--tests', spec, '--json');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(JSON.parse(result.stdout).filesScanned, 1);
+  }
+
+  await chmod(relevant, 0);
+  for (const spec of ['tests/a?lowed/*.test.js', 'tests/**/nested.test.js', 'tests']) {
+    const result = lint(cwd, '--tests', spec, '--json');
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /cannot read test search directory/i);
+    assert.ok(result.stderr.includes('allowed'), result.stderr);
+  }
+});
