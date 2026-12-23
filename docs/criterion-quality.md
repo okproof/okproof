@@ -17,8 +17,9 @@ A criterion is the unit okproof judges, so a weak criterion gives a weak proof h
 | Check | What it catches | Where |
 | --- | --- | --- |
 | Criteria guard (`criteria-diff`, `gate --base`) | A criterion removed or reworded in the pull request that is being judged | [trust](trust.md), [reviewing and sync](reviewing-and-sync.md) |
-| `okproof check` | A proof file that does not parse, a duplicate id, a criterion with no tag in any test | [proof files and the gate](proof-files-and-gate.md) |
-| `okproof lint` | A tagged test with no assertion, a trivial assertion, or a test that does not mention the criterion's words | [weak tests](weak-tests.md) |
+| `okproof check` | A proof file that does not parse or has duplicate IDs; prints the criterion tags. It does not scan tests or results. | [proof files and the gate](proof-files-and-gate.md) |
+| `okproof lint` | Static signals for tagged tests, such as a missing or trivial assertion or weak wording overlap. These heuristics do not establish that a test ran or fulfilled a criterion. | [weak tests](weak-tests.md) |
+| `okproof ingest` and `gate --results` | Which tagged criteria have evidence in the recorded results and whether they meet the configured gate requirements. Incomplete runs can limit that conclusion. | [results and runners](results-and-runners.md) |
 | `okproof suggest` | Untagged existing tests that probably prove an untested criterion | [weak tests](weak-tests.md) |
 | `okproof brief-check` | A must/never/always rule in a brief that no criterion covers | [verifier](verifier.md) |
 | Tag in the criterion text | A criterion that contains its own `[okproof:...]` tag is refused | `okproof check` |

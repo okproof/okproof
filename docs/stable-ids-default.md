@@ -1,15 +1,22 @@
 # Stable ids by default
 
-New criteria get a stable `{#slug}` id, so inserting or removing a line never re-points a tag.
+`okproof sync` and the MCP criterion-writing tool assign stable `{#slug}` IDs
+to new criteria by default, so inserting or removing a line does not move those
+tags. For a hand-written line without a `{#slug}`, the parser still uses its
+position. Use `okproof check` to print the tag in either case.
 
 - `okproof sync` writes `- [ ] {#member-upgrade-pro} A member can upgrade to Pro` for a criterion it adds.
-  Criteria already in a file keep the id they have. `okproof sync --positional-ids` (or OKPROOF_POSITIONAL_IDS=1) restores the old
-  positional ids for new criteria.
+  Retained criteria that already have a stable ID keep it. Retained positional
+  criteria can be renumbered when an earlier item is removed; review the warning
+  and update the affected test tags. `okproof sync --positional-ids` (or
+  `OKPROOF_POSITIONAL_IDS=1`) uses positional IDs for new criteria without an
+  explicit slug.
 - The `okproof_add_criterion` MCP tool writes a `{#slug}` id and returns the tag to use.
 - `okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run]` gives every positional criterion in the
   proof folder a slug and rewrites the matching `[okproof:<issue>.<n>]` tags (with or without a text
-  hash) in the test files lint scans. Review the diff and have a code owner approve it: it is a
-  proof file change.
+  hash) in the test files lint scans. Preview the changes with `--dry-run`, then
+  review the proof file and test tag changes together and have a code owner
+  approve them.
 - With `--base`, the gate warns about a proof file the pull request changed that still has positional
   ids. `okproof gate --strict-ids` (or `OKPROOF_STRICT_IDS=1`) makes that a failure.
 

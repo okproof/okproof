@@ -27,9 +27,21 @@ npx okproof gate --results junit.xml --accept-manual
   test again and re-record.
 - `build` is the commit tested. When the commit under test is known (`--expect-commit`, `OKPROOF_EXPECT_COMMIT`, which
   the Action sets) a record for another commit is ignored.
-- `expires` (optional) ends the record's life. After that day it is ignored.
+- `expires` (optional) is the last UTC calendar day on which the record can count. After that day it is ignored.
 - The tester is an id or an email (letters, digits, `. _ @ + -`).
 - The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## Renewal reminders
+
+`okproof manual check` lists the expiry date of each selected record or says it has no expiry.
+Expired records are still reported as ignored. A selected record expiring within 14 UTC calendar
+days gets an advisory note naming its criterion and exact expiry date. When manual evidence is
+accepted, the gate prints the same notes and includes them in its existing JSON `notes`.
+
+Set `OKPROOF_MANUAL_WARN_DAYS` to a whole number from 0 to 3650 to change the look-ahead
+window (0 limits reminders to records expiring today). Invalid values use the default.
+A reminder never changes an evidence level, verdict or exit status; renew by testing again and
+recording the new result before the old record expires.
 
 ## Signatures
 

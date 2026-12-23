@@ -1,28 +1,28 @@
 # Contributing to okproof
 
-Anyone can contribute: fix a bug, improve a doc, add a runner recipe, or build a
-feature. This page is everything you need, from first fork to merged PR.
+Anyone can contribute a bug fix, documentation improvement, runner recipe, or
+feature. This guide covers the process from your first fork to a reviewed pull
+request.
 
 ## The short version
 
 1. Open an issue (or comment on one) so we agree on the approach.
-2. Fork, branch, make one focused change **with a test**.
+2. Fork the repository, create a branch, and make one focused change.
 3. Sign off your commits (`git commit -s`) and add the CLA phrase to your first PR.
-4. Open the PR. The checks run on their own; fix anything red.
+4. Open the PR and address any failing checks or review feedback.
 5. The maintainer reviews and merges when the acceptance checklist below is met.
 
 ## Before you start
 
 - For anything bigger than a typo, open an issue first. Larger changes (new
   commands, file formats, anything touching the principles in [WHY.md](WHY.md))
-  need a short written proposal, open for at least 5 days. The maintainers
-  decide when there is no agreement and
-  write down why. The [Project section of the README](README.md#project) covers
-  roles, compatibility and releases.
+  need a short written proposal open for at least 5 days. If there is no
+  agreement, the maintainers make a decision and record the reason. See the
+  [maintainer and review policy](docs/maintainers.md) for roles and decisions.
 - Good first contributions: a tagging recipe for a runner you use, a real-world
   JUnit or CTRF fixture (in `test/fixtures`), a clearer error message, or a docs
   fix.
-- Ready-made starter tasks are listed in [docs/good-first-issues.md](docs/good-first-issues.md).
+- Find current starter tasks and how to claim them in [Good first issues](docs/good-first-issues.md).
 - Security problems: don't open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Development setup
@@ -31,12 +31,14 @@ Requirements: Node 20 or later for the core, **Node 22 or later** for the browse
 driver, the verifier and the probes. A local Chrome, Chromium or Edge is needed
 only for the browser tests (they skip themselves when none is found).
 
+Replace `YOUR-USERNAME` with your GitHub username after forking the repository.
+
 ```bash
-git clone https://github.com/<you>/okproof
+git clone https://github.com/YOUR-USERNAME/okproof.git
 cd okproof
-npm ci
-npm test                      # builds, then runs every test
-node scripts/pack-smoke.mjs   # checks the published package layout
+npm ci --ignore-scripts
+npm test       # builds, then runs the test suite
+npm run smoke  # checks the published package layout
 ```
 
 Useful while working:
@@ -52,7 +54,7 @@ Windows is supported and tested in CI. The repo uses LF line endings
 
 ## What a good change looks like
 
-- **One change per pull request.** Small PRs get merged faster.
+- **One focused change per pull request.** Keep the scope small enough to review and test.
 - **A test for every behaviour change.** Write the failing test first when you
   can. Tests run the real CLI where it makes sense.
 - **Zero runtime dependencies.** okproof ships with none, on purpose. Dev
@@ -102,38 +104,44 @@ A pull request is ready to merge when all of these are true. The PR template
 repeats this list.
 
 - [ ] It does one thing, and the description says what and why.
-- [ ] There is a test that fails without the change and passes with it.
+- [ ] Behaviour changes have a test that fails without the change and passes with it.
+      For documentation-only changes, verify the updated links, commands, and examples.
 - [ ] `npm test` passes locally (Chrome-dependent tests may skip on your machine).
-- [ ] `node scripts/pack-smoke.mjs` passes if you touched `package.json`, the CLI
-      entry points or the exports.
+- [ ] `npm run smoke` passes if you touched `package.json`, the CLI entry points,
+      or package exports.
 - [ ] Every commit is signed off, and the CLA phrase is on your first PR.
 - [ ] No new runtime dependency, no `RegExp` built from input, no secrets or
       tokens in code, tests or logs.
-- [ ] Docs are updated: the README or `docs/` for user-visible changes, and an
-      fragment in [changelog.d/](changelog.d/README.md) (do not edit CHANGELOG.md; it is assembled at release time).
+- [ ] Update the README or `docs/` for user-visible changes. Add a fragment in
+      [changelog.d/](changelog.d/README.md), using `none` when no user-facing
+      behaviour changes. Do not edit `CHANGELOG.md` directly.
+- [ ] If `node scripts/make-llms.mjs --check` reports stale generated docs, run
+      `node scripts/make-llms.mjs` and include the regenerated `llms-full.txt`.
 - [ ] The required checks are green (below) and every review conversation is
       resolved.
 
-### Required checks
+### CI checks
 
-`main` is protected. A PR can merge only when these pass. The names are the job names the workflows
-report, and the list below is the one [scripts/apply-rulesets.ps1](scripts/apply-rulesets.ps1) puts in the ruleset
-(change both together; a test or a rename that drops a name leaves merges waiting for a check that no longer exists).
+`main` is protected. Review the workflows below and address failures before asking
+for a merge. GitHub enforces the subset configured in the live branch ruleset;
+that subset can differ from the checks run in CI or the defaults in
+[scripts/apply-rulesets.ps1](scripts/apply-rulesets.ps1). Maintainers should keep
+workflow job names and required status-check contexts in sync.
 
 | Check (as GitHub shows it) | Workflow | What it does |
 | --- | --- | --- |
-| `test (ubuntu-latest, 20)`, `test (ubuntu-latest, 22)` | CI | Builds and tests on Ubuntu with Node 20 and 22; also runs the changelog-fragment check, `llms-full.txt` freshness (Node 22 only) and the pack smoke test |
-| `test (windows-latest, 20)`, `test (windows-latest, 22)` | CI | The same on Windows |
-| `test (macos-latest, 22)` | CI | The same on macOS |
+| `test (ubuntu-latest, 20)`, `test (ubuntu-latest, 22)`, `test (ubuntu-latest, 24)` | CI | Builds and tests with Node 20, 22 and 24; the Node 22 job also checks generated docs, checks for a new changelog fragment, and runs the package smoke test |
+| `test (windows-latest, 20)`, `test (windows-latest, 22)` | CI | Builds and tests on Windows |
+| `test (macos-latest, 22)` | CI | Builds and tests on macOS |
 | `launchers` | CI | Builds the Rust, Docker and Python launchers |
 | `Analyze (javascript-typescript)` | CodeQL | Static security analysis |
 | `signoff` | DCO | Every commit has a `Signed-off-by` matching its author or committer |
 | `review` | Dependency review | No vulnerable dependency (moderate or worse) and no denied licence ([docs/sbom-and-licences.md](docs/sbom-and-licences.md)) |
 | `action` | Action self-test | The GitHub Action proves its own fixture |
 
-Not required, but run on every pull request: `cla` (CLA check; it is advisory, because a comment does not re-trigger it),
-Scorecard and the stale-issue job. Maintainers: the live ruleset is the authority; if it differs from this table, the
-table is wrong, so fix it.
+The `cla` workflow is advisory because commenting does not re-trigger it. The
+[CLA agreement](#contributor-license-agreement) still applies. Other repository
+workflows run on their own triggers.
 
 If CodeQL reports an alert on your change, fix it in code first. If the code
 does exactly what it is meant to (for example, `sync` writing the issue checklist

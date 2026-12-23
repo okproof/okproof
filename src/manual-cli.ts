@@ -2,7 +2,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseProof, readProofFileSafe, type ProofFile } from './proof.js';
-import { addManualRecord, readManualEvidence } from './manual-evidence.js';
+import { addManualRecord, manualExpiryWarningDays, readManualEvidence } from './manual-evidence.js';
 
 const USAGE = 'Usage: okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date YYYY-MM-DD] [--notes <text>] [--expires YYYY-MM-DD] [--sign-key <private key file>] [dir]\n       okproof manual check [--issue <n>] [dir]';
 
@@ -62,16 +62,20 @@ export async function runManualCommand(list: string[]): Promise<number> {
       const dir = p.positional[0] ?? '.okproof';
       const only = p.values.get('issue')?.replace(/^#/, '');
       const names = (await readdir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && (!only || n === `${only}.md`)).sort();
+      const warnExpiryDays = manualExpiryWarningDays();
       let bad = 0;
       let seen = 0;
       for (const n of names) {
         const proof = await loadProof(dir, n.slice(0, -3)).catch(() => undefined);
         if (!proof) continue;
-        const m = await readManualEvidence(dir, proof);
+        const m = await readManualEvidence(dir, proof, { warnExpiryDays });
         if (!m.present) continue;
         seen++;
         console.log(`#${proof.issue} manual-${proof.issue}.json`);
-        for (const [id, e] of m.evidence) console.log(`  ${id}  ${e.result}  by ${e.tester} on ${e.date}  ${e.signed ? 'signed (E2)' : 'unsigned (E1)'}`);
+        for (const [id, e] of m.evidence) {
+          const expiry = m.expiryDates.get(id);
+          console.log(`  ${id}  ${e.result}  by ${e.tester} on ${e.date}  ${e.signed ? 'signed (E2)' : 'unsigned (E1)'}  ${expiry === undefined ? 'no expiry' : `expires ${expiry}`}`);
+        }
         for (const x of m.notes) console.log(`  note: ${x}`);
         for (const x of m.problems) console.log(`  PROBLEM: ${x}`);
         bad += m.problems.length;

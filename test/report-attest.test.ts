@@ -43,7 +43,16 @@ test('report: static, escaped, no script or external asset, counts and history',
   ]);
   assert.ok(html.startsWith('<!doctype html>'));
   assert.match(html, /Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"/);
-  assert.doesNotMatch(html, /<script|<link|<img|<iframe|href=|https?:\/\//i, 'nothing external, nothing executable');
+  assert.doesNotMatch(html, /<script|<link|<img|<iframe|https?:\/\//i, 'nothing external, nothing executable');
+  const links = [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+  assert.deepEqual(links, ['#issue-1', '#criteria-1', '#issue-2', '#criteria-2']);
+  for (const href of links) assert.ok(html.includes(`id="${href!.slice(1)}" tabindex="-1"`));
+  assert.match(html, /<nav aria-label="On this page">/);
+  assert.match(html, /<main>/);
+  assert.match(html, /<div class="wrap" role="region" aria-label="Latest run for issue #7" tabindex="0"><table><caption>Latest run for issue #7<\/caption>/);
+  assert.match(html, /<th scope="col">Verdict<\/th>/);
+  assert.match(html, /<th scope="row"><code>7\.2<\/code><\/th>/);
+  assert.match(html, /<td class="unproven">unproven<\/td>/);
   assert.ok(!html.includes('<img src=x'), 'criterion text is escaped');
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.ok(html.includes('Title &lt;7&gt;'));

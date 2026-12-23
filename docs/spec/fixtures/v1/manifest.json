@@ -1,0 +1,85 @@
+{
+  "ledgerSchemaVersion": 1,
+  "cases": [
+    {
+      "file": "valid-proven.json",
+      "valid": true,
+      "description": "A proven schema v1 record with E2 evidence"
+    },
+    {
+      "file": "valid-mixed-verdicts.json",
+      "valid": true,
+      "description": "A conforming record whose criteria have mixed verdicts"
+    },
+    {
+      "file": "valid-partial.json",
+      "valid": true,
+      "description": "A conforming record from an incomplete run"
+    },
+    {
+      "file": "valid-wrong-build.json",
+      "valid": true,
+      "description": "A conforming record whose build identity check failed"
+    },
+    {
+      "file": "valid-replay-evidence.json",
+      "valid": true,
+      "description": "A proven record with E3 evidence"
+    },
+    {
+      "file": "valid-legacy-extension.json",
+      "valid": true,
+      "description": "A missing schemaVersion and unknown extension fields are accepted"
+    },
+    {
+      "file": "invalid-not-object.json",
+      "valid": false,
+      "description": "A record must be an object"
+    },
+    {
+      "file": "invalid-missing-issue.json",
+      "valid": false,
+      "description": "The required issue field is missing"
+    },
+    {
+      "file": "invalid-entries-type.json",
+      "valid": false,
+      "description": "Entries must be an array"
+    },
+    {
+      "file": "invalid-missing-tests.json",
+      "valid": false,
+      "description": "An entry is missing its required tests array"
+    },
+    {
+      "file": "invalid-verdict.json",
+      "valid": false,
+      "description": "An entry has an unknown verdict"
+    },
+    {
+      "file": "invalid-level.json",
+      "valid": false,
+      "description": "An evidence level is outside E0–E4"
+    },
+    {
+      "file": "invalid-schema-future.json",
+      "valid": false,
+      "description": "An explicit newer schema version is unsupported"
+    },
+    {
+      "file": "invalid-schema-old.json",
+      "valid": false,
+      "description": "An explicit unsupported old version is not the same as an absent version"
+    },
+    {
+      "file": "invalid-proven-true.json",
+      "valid": false,
+      "description": "The proven flag is true despite an unmet criterion"
+    },
+    {
+      "file": "invalid-proven-false.json",
+      "valid": false,
+      "description": "The proven flag is false despite all criteria being met"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_HOLDOUT_FILE` | CLI | Path of the hidden holdout criteria file, read only at gate time (docs/holdout-criteria.md). |
 | `OKPROOF_BASE_URL` | generated tests | Base URL the tests written by `okproof harden` use; the recorded origin is the default (docs/harden.md). |
 | `OKPROOF_ACCEPT_MANUAL` | CLI, MCP | `1`: manual tester records (`.okproof/manual-<issue>.json`) count for criteria with no tagged test; the same as `gate --accept-manual` (docs/manual-evidence.md). |
+| `OKPROOF_MANUAL_WARN_DAYS` | CLI | Advisory look-ahead for manual evidence expiry, in whole UTC days from 0 (today only) to 3650. The default is 14; invalid values use the default. Applies to `manual check` and gates that accept manual evidence. Does not change evidence or gate verdicts. |
 | `OKPROOF_CHECKS` | CLI, Action | `1`: publish the result as a check run (needs `checks: write`). |
 | `OKPROOF_TAG_SCOPE` | CLI, Action | Where a test tag may be claimed from (see `--tag-scope`). |
 | `OKPROOF_REQUIRE_ISSUES` | CLI, MCP, Action | Comma-separated issue numbers the proof folder must cover (the pull request's linked issues). |
@@ -22,6 +23,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_REQUIRE_BASE` | CLI | `1`: same as `okproof gate --require-base`: a gate run with proof files but no `--base` fails instead of warning that weakened criteria go unnoticed. |
 | `OKPROOF_REQUIRE_NEW_TESTS_FOR_NEW_CLAIMS` | CLI | `1`: same as `gate --require-new-tests-for-new-claims`: with `--base`, a test that existed at the base and only gained a criterion tag fails (docs/trust.md). |
 | `OKPROOF_TESTS_LIST` | CLI | Path of the saved `npx playwright test --list` output (or one title per line); same as `gate --tests-list`: a tagged result not in it fails (docs/trust.md). |
+| `OKPROOF_PLAYWRIGHT_RESULTS_FILE` | Generated Playwright workflows and the opt-in reporter configuration | Output file for retry-aware CTRF JSON. The generated workflows set this to `okproof-results.json` under the runner’s temporary directory; set it to a local path for a single run. With the documented reporter configuration, unset means no file for a single run and `okproof-results/shard-N-of-TOTAL.json` for a shard (see the [Playwright recipe](recipes/playwright.md)). |
 | `OKPROOF_REFUSE_COMMITTED_LEDGERS` | CLI | `1`: same as `--refuse-committed-ledgers`: a gate run without `--results` fails; ledgers committed to git are untrusted. |
 | `OKPROOF_EXCLUDE_LINT_UPGRADED` | CLI | `1`: same as `okproof gate --exclude-lint-upgraded`: an assertion count that only lint supplied (recorded as `lint-upgraded` in the ledger) does not lift E1 to E2. |
 | `OKPROOF_OVERRIDE_REQUIRES_CODE_OWNER` | CLI, Action | `1`: same as `okproof gate --override-requires-code-owner`: in GitHub Actions, `--allow-criteria-change` and `--allow-test-change` (the labels) stand only when the person who added the label is a code owner (CODEOWNERS at the base commit). If okproof cannot tell who labelled, the override is refused. |

@@ -60,7 +60,7 @@ jobs:
         run: node scripts/test.mjs --coverage
       - name: Pack smoke test
         if: matrix.node == 22 && matrix.os == 'ubuntu-latest'
-        run: npm run smoke
+        run: npm run smoke -- --runner-matrix
 
   # The launchers in packaging/ are thin wrappers around the npm package; build each one so a broken manifest or
   # Dockerfile is caught in the pull request and not at publish time (publishing stays maintainer-run).

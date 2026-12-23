@@ -55,7 +55,7 @@ RSpec.describe Account do
 end
 `;
 
-test('ruby: RSpec examples are judged, constants and strings do not count', () => {
+test('ruby: RSpec examples are judged, constants and strings do not count [okproof:92.3]', () => {
   const r = analyzeOther(RSPEC, 'ruby');
   const by = (n: string) => r.tests.find((t) => t.name === n)!;
   assert.equal(by('signs in').weak, false);
@@ -131,7 +131,7 @@ final class LoginTest extends TestCase
 }
 `;
 
-test('php: PHPUnit methods, docblock/attribute/body tags, class tag, helper ignored', () => {
+test('php: PHPUnit methods, docblock/attribute/body tags, class tag, helper ignored [okproof:92.3]', () => {
   const r = analyzeOther(PHPUNIT, 'php');
   const by = (n: string) => r.tests.find((t) => t.name === n)!;
   assert.equal(by('testSignsIn').weak, false);
@@ -219,7 +219,7 @@ mod helpers {
 fn lifetime<'a>(x: &'a str) -> &'a str { x } // [okproof:3.6]
 `;
 
-test('rust: #[test] functions, macros, should_panic, constants, comments and lifetimes', () => {
+test('rust: #[test] functions, macros, should_panic, constants, comments and lifetimes [okproof:92.3]', () => {
   const r = analyzeOther(RUST, 'rust');
   const by = (n: string) => r.tests.find((t) => t.name === n)!;
   assert.deepEqual(by('adds_numbers').ids, ['3.1']);
@@ -245,7 +245,7 @@ test('extensions and file names', () => {
   assert.equal(OTHER_TEST_NAME.test('app/models/user.rb'), false);
 });
 
-test('scanners stay fast on hostile input', () => {
+test('scanners stay fast on hostile input [okproof:92.1]', () => {
   const t0 = Date.now();
   for (const lang of ['ruby', 'php', 'rust'] as const) {
     analyzeOther(`[okproof:1.1] ${'it "'.repeat(20000)}`, lang);

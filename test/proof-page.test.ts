@@ -28,6 +28,25 @@ test('the page shows the verdict history per criterion, escapes text and lists d
   assert.match(html, /<span class="met">proven<\/span>/);
 });
 
+test('the history matrix and ledger verification have accessible names, headers and jump targets [okproof:138.1] [okproof:138.2]', () => {
+  const html = buildProofPage([
+    { label: 'run & "one"', ledger: ledger('failed'), sha256: 'a'.repeat(64) },
+    { label: 'run two', ledger: { ...ledger('passed'), entries: ledger('passed').entries.slice(0, 1) }, sha256: 'b'.repeat(64) },
+  ]);
+  assert.match(html, /<nav aria-label="On this page">/);
+  assert.match(html, /href="#issue-1"/);
+  assert.match(html, /href="#verify-ledgers"/);
+  assert.match(html, /id="issue-1" tabindex="-1"/);
+  assert.match(html, /id="verify-ledgers" tabindex="-1"/);
+  assert.match(html, /<div class="wrap" role="region" aria-label="Criterion history for issue #7" tabindex="0">/);
+  assert.match(html, /<caption>Criterion history for issue #7<\/caption>/);
+  assert.match(html, /<caption>Ledger digests<\/caption>/);
+  assert.match(html, /<th scope="col">run &amp; &quot;one&quot;<\/th>/);
+  assert.match(html, /<th scope="row"><code>7\.2<\/code><\/th>/);
+  assert.match(html, /<td class="failed">failed<\/td><td class="mute">Not in this run<\/td>/);
+  assert.doesNotMatch(html, /<script|<link|<img|<iframe|https?:\/\//i);
+});
+
 test('page command reads ledger files, records their sha256 and writes one file', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'okproof-page-'));
   await writeFile(join(dir, 'ledger-7.json'), JSON.stringify(ledger('passed')));

@@ -6,6 +6,7 @@ Every page in this folder, grouped by what you are trying to do. New here? Read 
 ## Start
 
 - [Proof files, tags, ledger and the merge gate](proof-files-and-gate.md)
+- [Offline walkthrough: an acceptance-gated pull request](../examples/offline-walkthrough/README.md)
 - [Draft a proof file and test stubs from an issue](draft.md)
 - [Writing criteria that can be proven](criterion-quality.md)
 - [GitHub Action](github-action.md)
