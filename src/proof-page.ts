@@ -10,7 +10,7 @@ import { MAX_RESULTS_BYTES } from './junit.js';
 import { readFileCapped } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
 import { validateLedger, type Ledger } from './ledger.js';
-import { CSS, esc } from './report.js';
+import { CSS, esc, reportTable } from './report.js';
 
 export interface PageRun {
   label: string;
@@ -19,36 +19,40 @@ export interface PageRun {
   sha256: string;
 }
 
-const cell = (verdict: string | undefined): string => (verdict === undefined ? '<td class="mute">-</td>' : `<td class="${esc(verdict)}">${esc(verdict)}</td>`);
+const cell = (verdict: string | undefined): string => (verdict === undefined ? '<td class="mute">Not in this run</td>' : `<td class="${esc(verdict)}">${esc(verdict)}</td>`);
 
 export function buildProofPage(runs: PageRun[], opts: { title?: string } = {}): string {
   const title = opts.title ?? 'okproof proof page';
   const byIssue = new Map<string, PageRun[]>();
   for (const r of runs) byIssue.set(r.ledger.issue, [...(byIssue.get(r.ledger.issue) ?? []), r]);
-  const sections = [...byIssue.entries()].map(([issue, list]) => {
+  const issueRuns = [...byIssue.entries()];
+  const contents = issueRuns.map(([issue], i) => `<li><a href="#issue-${i + 1}">Issue #${esc(issue)} history</a></li>`).join('');
+  const sections = issueRuns.map(([issue, list], i) => {
     const latest = list[list.length - 1]!;
     const ids: string[] = [];
     const text = new Map<string, string>();
     for (const r of list) for (const e of r.ledger.entries) if (!text.has(e.id)) { ids.push(e.id); text.set(e.id, e.text); }
     for (const e of latest.ledger.entries) text.set(e.id, e.text);
-    const head = list.map((r) => `<th>${esc(r.label)}</th>`).join('');
     const rows = ids
-      .map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(text.get(id))}</td>${list.map((r) => cell(r.ledger.entries.find((e) => e.id === id)?.verdict)).join('')}</tr>`)
+      .map((id) => `<tr><th scope="row"><code>${esc(id)}</code></th><td>${esc(text.get(id))}</td>${list.map((r) => cell(r.ledger.entries.find((e) => e.id === id)?.verdict)).join('')}</tr>`)
       .join('');
     const state = latest.ledger.proven ? '<span class="met">proven</span>' : '<span class="failed">not proven</span>';
-    return `<section><h2>#${esc(issue)} ${esc(latest.ledger.title)} ${state}</h2><div class="wrap"><table><thead><tr><th>Criterion</th><th>Text</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    return `<section><h2 id="issue-${i + 1}" tabindex="-1">#${esc(issue)} ${esc(latest.ledger.title)} ${state}</h2>${reportTable(`Criterion history for issue #${issue}`, ['Criterion', 'Text', ...list.map((r) => r.label)], rows)}</section>`;
   });
-  const digests = runs.map((r) => `<tr><td>${esc(r.label)}</td><td>#${esc(r.ledger.issue)}</td><td><code>${esc(r.sha256)}</code></td></tr>`).join('');
+  const digests = runs.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>#${esc(r.ledger.issue)}</td><td><code>${esc(r.sha256)}</code></td></tr>`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>${esc(title)}</title><style>${CSS}</style></head><body>
+<main>
 <h1>${esc(title)}</h1>
-<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${byIssue.size} issue${byIssue.size === 1 ? '' : 's'}; runs oldest first. Static file: no scripts, no external assets. Verdicts are copied from the ledgers, not re-judged. A dash means the criterion was not in that run.</p>
+<p class="mute">${runs.length} ledger${runs.length === 1 ? '' : 's'}, ${byIssue.size} issue${byIssue.size === 1 ? '' : 's'}; runs oldest first. Static file: no scripts, no external assets. Verdicts are copied from the ledgers, not re-judged.</p>
+<nav aria-label="On this page"><ul>${contents}<li><a href="#verify-ledgers">Verify the ledgers</a></li></ul></nav>
 ${sections.join('\n')}
-<h2>Verify the ledgers</h2>
+<h2 id="verify-ledgers" tabindex="-1">Verify the ledgers</h2>
 <p class="mute">Each ledger file can be checked against its digest with <code>sha256sum</code>; a ledger signed by the Action can be checked with <code>gh attestation verify &lt;ledger&gt; --repo &lt;owner/repo&gt;</code>.</p>
-<div class="wrap"><table><thead><tr><th>Run</th><th>Issue</th><th>sha256</th></tr></thead><tbody>${digests}</tbody></table></div>
+${reportTable('Ledger digests', ['Run', 'Issue', 'sha256'], digests)}
+</main>
 </body></html>
 `;
 }

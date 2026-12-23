@@ -1,7 +1,7 @@
 // The split-trust workflows written by `okproof init --workflow --split` (docs/fork-pull-requests.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanEnv } from './helpers/clean-env.js';
 import { RUNNERS, SPLIT_GATE_FILE, SPLIT_TESTS_FILE, SPLIT_TESTS_NAME, runInit, workflowFor, workflowsFor } from '../src/init.js';
 import { okproofActionRef } from '../src/release-info.js';
+import Reporter from '../src/playwright.js';
 
 const SHA = 'a'.repeat(40);
 const ref = okproofActionRef({ commit: SHA, version: '0.9.0' });
@@ -86,6 +87,46 @@ for (const runner of RUNNERS) {
     assert.doesNotMatch(gate, /id-token|attestations|contents: write|pull-requests: write/);
   });
 }
+
+test('split Playwright workflow uploads fresh CTRF and gates on the same artifact member', () => {
+  const { tests, gate } = workflowsFor({ runner: 'playwright', ref });
+  assert.match(tests, /^ {10}npx playwright test$/m);
+  assert.doesNotMatch(tests, /--reporter=|PLAYWRIGHT_JUNIT_OUTPUT_NAME/);
+  assert.match(tests, /OKPROOF_PLAYWRIGHT_RESULTS_FILE: \$\{\{ runner\.temp \}\}\/okproof-results\.json/);
+  assert.match(tests, /PR_METADATA: \$\{\{ runner\.temp \}\}\/okproof-pr\.json/);
+  assert.match(tests, /path: \|\n {12}\$\{\{ runner\.temp \}\}\/okproof-results\.json\n {12}\$\{\{ runner\.temp \}\}\/okproof-pr\.json/);
+  assert.match(gate, /results: \$\{\{ runner\.temp \}\}\/okproof-incoming\/okproof-results\.json/);
+  assert.doesNotMatch(gate, /junit\.xml/);
+});
+
+test('the generated Playwright results input cannot prove a criterion with a retried pass', async () => {
+  const cwd = await tmp();
+  const dir = join(cwd, '.okproof');
+  await mkdir(dir);
+  await writeFile(join(dir, '7.md'), '## #7 Checkout\n- [ ] {#card} Card payment works\n');
+  const workflow = workflowFor('playwright', ref);
+  const resultName = /^ {10}results: \$\{\{ runner\.temp \}\}\/(.+)$/m.exec(workflow)?.[1];
+  assert.ok(resultName, 'the gate has a fresh Playwright results input');
+  const resultFile = join(cwd, resultName);
+  const reporter = new Reporter({ dir, github: false, resultsFile: resultFile });
+  const title = 'card payment works [okproof:7.card]';
+  const testCase = { title, titlePath: () => ['', 'chromium', 'pay.spec.ts', title], id: 'payment' };
+  const result = { duration: 5, attachments: [], steps: [{ category: 'expect' }] };
+  reporter.onBegin({});
+  reporter.onTestEnd(testCase, { ...result, status: 'failed', retry: 0 });
+  reporter.onTestEnd(testCase, { ...result, status: 'passed', retry: 1 });
+  await reporter.onEnd();
+  const gate = spawnSync(process.execPath, [cli, 'gate', '--results', resultFile, '--strict-assertions', '--json'], {
+    cwd, encoding: 'utf8', env: cleanEnv(),
+  });
+  assert.equal(gate.status, 1, gate.stdout + gate.stderr);
+  const report = JSON.parse(gate.stdout);
+  assert.equal(report.ok, false);
+  const criteria = report.dirs.flatMap((dir: { ledgers: Array<{ criteria: unknown[] }> }) =>
+    dir.ledgers.flatMap((ledger) => ledger.criteria));
+  assert.deepEqual(criteria.map(({ id, verdict }: { id: string; verdict: string }) => ({ id, verdict })),
+    [{ id: '7.card', verdict: 'flaky' }]);
+});
 
 test('split gate validates every field of okproof-pr.json and binds it to the triggering run', () => {
   const { gate } = workflowsFor({ runner: 'vitest', ref });

@@ -35,13 +35,25 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      # Playwright's JUnit reporter does not mark retried-then-passed tests as flaky.
-      # For flaky detection add the okproof reporter too: reporter: [['junit'], ['okproof/playwright']]
+      # Install okproof as a dev dependency and append this entry to your existing Playwright reporters:
+      # ['okproof/playwright', { github: false, resultsFile: process.env.OKPROOF_PLAYWRIGHT_RESULTS_FILE }]
+      # See https://github.com/okproof/okproof/blob/main/docs/recipes/playwright.md
       - run: npx playwright install --with-deps chromium
-      - name: Run tests (JUnit)
-        run: npx playwright test --reporter=junit
+      - name: Run tests (retry-aware CTRF)
         env:
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: junit.xml
+          OKPROOF_PLAYWRIGHT_RESULTS_FILE: ${{ runner.temp }}/okproof-results.json
+        run: |
+          rm -f -- "$OKPROOF_PLAYWRIGHT_RESULTS_FILE"
+          npx playwright test
+      - name: Require okproof reporter results
+        if: ${{ !cancelled() }}
+        env:
+          OKPROOF_PLAYWRIGHT_RESULTS_FILE: ${{ runner.temp }}/okproof-results.json
+        run: |
+          if ! test -s "$OKPROOF_PLAYWRIGHT_RESULTS_FILE"; then
+            echo "::error::No retry-aware results. Add the okproof/playwright reporter to your config as shown above."
+            exit 1
+          fi
       - name: Record which pull request these results belong to
         if: ${{ !cancelled() }}
         env:
@@ -49,15 +61,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_SHA: ${{ github.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_METADATA: ${{ runner.temp }}/okproof-pr.json
         run: |
-          node -e 'const e = process.env; require("node:fs").writeFileSync("okproof-pr.json", JSON.stringify({ pr: Number(e.PR_NUMBER), head_sha: e.HEAD_SHA, merge_sha: e.MERGE_SHA, base_ref: e.BASE_REF }) + "\n")'
+          node -e 'const e = process.env; require("node:fs").writeFileSync(e.PR_METADATA, JSON.stringify({ pr: Number(e.PR_NUMBER), head_sha: e.HEAD_SHA, merge_sha: e.MERGE_SHA, base_ref: e.BASE_REF }) + "\n")'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
           name: okproof-results
           path: |
-            junit.xml
-            okproof-pr.json
+            ${{ runner.temp }}/okproof-results.json
+            ${{ runner.temp }}/okproof-pr.json
           if-no-files-found: error
           retention-days: 7
 ---
@@ -154,7 +167,7 @@ jobs:
           # This is the pull request head the gate already checked against GitHub's record of the run that produced the results.
           OKPROOF_RECORDED_COMMIT: ${{ steps.pr.outputs.head_sha }}
         with:
-          results: ${{ runner.temp }}/okproof-incoming/junit.xml
+          results: ${{ runner.temp }}/okproof-incoming/okproof-results.json
           runtime: published
           base-ref: ${{ steps.pr.outputs.base_ref }}
           expect-commit: ${{ steps.pr.outputs.head_sha }},${{ steps.pr.outputs.merge_sha }}

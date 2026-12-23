@@ -1,6 +1,6 @@
 # JSON output
 
-`okproof check`, `gate`, `lint`, `explain`, `suggest` and `matrix` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
+`okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
 
 ## check
 
@@ -37,6 +37,34 @@ Findings carry `file`, `line`, `ids` (or `id`), `title`. `untested` is `[{ id, t
 `problems` lists proof files that could not be read. Their criteria are missing from the matrix, so any entry makes `ok` false.
 
 `byVerdict` counts only unmet criteria (for example `{ "failed": 2, "untested": 1 }`). Within each issue the unmet criteria come first, in the order failed, flaky, unproven, untested, insufficient, partial, wrong-build, then the met ones. `file` is the source file the test runner reported, when it reported one. Exit code: 0 every criterion met (or `--report-only`), 1 at least one unmet, 2 usage or read error (no document).
+
+## doctor
+
+```
+{ schemaVersion: 1, command: "doctor", ok, checks: [
+  { id, severity, status, category, message, remediation }
+] }
+```
+
+`okproof doctor --json` keeps the exit status and checks from text mode.
+Exit 0 means no error-level checks; exit 1 means at least one error-level check.
+A warning, skipped check or unavailable check does not by itself make `ok` false.
+
+- `severity`: `info`, `warning`, or `error`.
+- `status`: `passed` when the condition is met, `failed` for an observed problem
+  (which may be advisory), `skipped` when the check did not run, or `unavailable`
+  when a remote result could not be determined.
+- `category`: `configuration` for repository or input settings, `permissions` for
+  a permissions check or explicit access denial, or `network` for unavailable or
+  skipped remote checks without confirmed access denial. An unreadable API
+  response is not evidence that branch protection is absent.
+- `remediation`: a suggested next step, or `null` for a passing check. `message` and
+  `remediation` are human-readable; use the other fields for machine decisions.
+
+Check IDs are stable within schema v1 and can repeat (for example, for different
+workflows): `codeowners`, `gitignore`, `workflow`, `workflow-checks`, `workflow-labeled`,
+`base`, `shallow-guards`, `fetch-depth`, `github`, `required-check`, and `codeowner-review`.
+Consumers should tolerate new diagnostic IDs and additional fields.
 
 ## SARIF (gate --sarif)
 

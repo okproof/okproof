@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "issue": "43",
+  "title": "Sample incomplete run",
+  "entries": [
+    {
+      "id": "43.address",
+      "text": "Keep the validated address after reload",
+      "verdict": "partial",
+      "tests": [],
+      "level": 0,
+      "required": 2,
+      "reason": "Expected test results are missing"
+    }
+  ],
+  "proven": false,
+  "incomplete": [
+    "Expected test results are missing"
+  ]
+}

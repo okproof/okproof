@@ -1,9 +1,10 @@
 // Packs the package exactly as `npm publish` would, extracts the tarball into a
-// temp dir (nothing is installed), then runs the packed CLI and imports every
-// export path. Run `npm run build` first (`npm test` does). Exits non-zero on
-// any failure.
+// temp dir, then runs the packed CLI and imports every export path. With
+// --runner-matrix, also installs that tarball in clean consumer projects.
+// Run `npm run build` first (`npm test` does). Exits non-zero on any failure.
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -164,6 +165,56 @@ ${linked.stdout}${linked.stderr}`);
 ${init.stdout}${init.stderr}`);
       else ok('okproof init --workflow pins the release commit');
     }
+  }
+
+  // Test the package as a consumer would install it, using the same release tarball
+  // as the checks above. The matrix runs on Ubuntu in CI and before publish.
+  if (process.argv.includes('--runner-matrix')) {
+    const fixtures = join(root, 'test', 'fixtures', 'pack-runners');
+    const runners = [
+      { name: 'node-junit', file: 'basket.test.mjs', cmd: process.execPath, args: ['--test', '--test-reporter=junit'], results: 'results.xml' },
+      { name: 'perl-tap', file: 'basket.t', cmd: 'perl', args: [], results: 'results.tap' },
+    ];
+    for (const { name, file, cmd, args, results } of runners) {
+      const cwd = join(work, name);
+      mkdirSync(cwd);
+      for (const source of [file, 'issue.md']) copyFileSync(join(fixtures, source), join(cwd, source));
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name, private: true, scripts: { okproof: 'okproof' } }));
+      const userconfig = join(cwd, 'user.npmrc');
+      const globalconfig = join(cwd, 'global.npmrc');
+      writeFileSync(userconfig, '');
+      writeFileSync(globalconfig, '');
+      const clean = { ...env, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig, npm_config_cache: join(cwd, '.npm-cache') };
+      const requireExit = (label, result, status = 0) => {
+        assert.ifError(result.error);
+        assert.equal(result.status, status, `${name}: ${label} (expected exit ${status})\n${result.stdout}${result.stderr}`);
+        return result.stdout;
+      };
+      // The optional model peer is deliberately not installed or resolved.
+      requireExit('offline tarball install', run('npm', [
+        'install', '--offline', '--ignore-scripts', '--legacy-peer-deps', '--no-audit', '--no-fund',
+        '--no-package-lock', join('..', 'pack', info.filename),
+      ], { cwd, env: clean }));
+      const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', 'okproof', 'package.json'), 'utf8'));
+      assert.equal(installed.version, pkg.version, `${name}: npm installed the wrong package version`);
+      const consumerCli = (...args) => run('npm', ['run', '--silent', 'okproof', '--', ...args], { cwd, env: clean });
+      requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Basket totals', '--body-file', 'issue.md', '--positional-ids'));
+
+      for (const partial of [false, true]) {
+        const runnerEnv = partial ? { ...env, OKPROOF_SMOKE_PARTIAL: '1' } : env;
+        const output = requireExit('run fixture tests', run(cmd, [...args, file], { cwd, env: runnerEnv }));
+        writeFileSync(join(cwd, results), output);
+        // These reporters do not supply assertion counts. This checks format and
+        // packaging integration at E1, not assertion or CI provenance strength.
+        const result = JSON.parse(requireExit('gate', consumerCli('gate', '--results', results, '--min-level', 'E1', '--json'), partial ? 1 : 0));
+        assert.equal(result.ok, !partial);
+        assert.deepEqual(result.dirs.flatMap((dir) => dir.ledgers.flatMap((ledger) => ledger.criteria.map(({ id, verdict }) => [id, verdict]))), [
+          ['1.1', 'met'], ['1.2', partial ? 'untested' : 'met'],
+        ], `${name}: gate reported the wrong criterion verdicts`);
+        ok(`${name} installed ${installed.version}: ${partial ? 'uncovered criterion blocks the gate' : 'fully covered criteria pass'}`);
+      }
+    }
+    console.log('Installed runner compatibility matrix passed.');
   }
 
   // 5. import() every export path from the extracted package.
