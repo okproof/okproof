@@ -1,0 +1,1 @@
+- Add a shareable, offline HTML walkthrough of a blocked acceptance gate, generated from a reproducible fixture and real CLI output.

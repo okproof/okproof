@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "issue": "42",
-  "title": "Sample checkout rollout",
+  "title": "Sample playlist update",
   "entries": [
     {
       "id": "42.total",
-      "text": "Show the order total before payment",
+      "text": "Show the track count before saving",
       "verdict": "met",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:42.total]",
+          "title": "Playlist behavior [okproof:42.total]",
           "status": "passed",
           "assertions": 2
         }
@@ -19,11 +19,11 @@
     },
     {
       "id": "42.retry",
-      "text": "Keep one cart after refreshing checkout",
+      "text": "Keep one playlist after refreshing",
       "verdict": "flaky",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:42.retry]",
+          "title": "Playlist behavior [okproof:42.retry]",
           "status": "flaky",
           "assertions": 1
         }
@@ -32,12 +32,12 @@
       "required": 2
     },
     {
-      "id": "42.email",
-      "text": "Send one receipt per order",
+      "id": "42.notice",
+      "text": "Show one notification per save",
       "verdict": "failed",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:42.email]",
+          "title": "Playlist behavior [okproof:42.notice]",
           "status": "failed",
           "assertions": 1
         }
@@ -46,12 +46,12 @@
       "required": 2
     },
     {
-      "id": "42.tax",
-      "text": "Show tax details before paying",
+      "id": "42.duration",
+      "text": "Show the track duration before adding it",
       "verdict": "unproven",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:42.tax]",
+          "title": "Playlist behavior [okproof:42.duration]",
           "status": "passed",
           "assertions": 0
         }
@@ -60,8 +60,8 @@
       "required": 2
     },
     {
-      "id": "42.date",
-      "text": "Show the estimated shipping date",
+      "id": "42.artwork",
+      "text": "Show artwork for the selected track",
       "verdict": "untested",
       "tests": [],
       "level": 0,
@@ -69,11 +69,11 @@
     },
     {
       "id": "42.cancel",
-      "text": "Return stock after a cancellation",
+      "text": "Keep the playlist unchanged after cancellation",
       "verdict": "insufficient",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:42.cancel]",
+          "title": "Playlist behavior [okproof:42.cancel]",
           "status": "passed",
           "assertions": 1
         }

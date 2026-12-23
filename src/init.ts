@@ -25,7 +25,7 @@ This repo checks work against acceptance criteria in \`.okproof/<issue>.md\`.
 
 1. Read \`.okproof/<issue>.md\` before you start. Each criterion has an id such as \`142.1\`.
 2. Tag every test that covers a criterion with \`[okproof:<id>]\` in its title, for example
-   \`test('member can upgrade [okproof:142.1]', ...)\`.
+   \`test('member changes the theme [okproof:142.1]', ...)\`.
 3. Run the tests, then \`${npx} ingest <results>\` (JUnit XML or CTRF JSON) and
    \`${npx} gate\` (or call the MCP tool \`okproof_status\`). Keep working until it says proven.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.

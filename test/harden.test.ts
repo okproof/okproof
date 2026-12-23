@@ -12,12 +12,12 @@ const repro: ReproFile = {
   criterionId: '142.1',
   baseUrl: 'http://localhost:3000',
   actions: [
-    { type: 'goto', url: 'http://localhost:3000/billing?x=1' },
+    { type: 'goto', url: 'http://localhost:3000/palette?x=1' },
     { type: 'click', role: 'button', name: 'Upgrade "now"', nth: 0 },
     { type: 'type', role: 'textbox', name: 'Seats', nth: 1, text: '5' },
     { type: 'assertText', text: 'Pro plan', present: true },
     { type: 'assertNoProblems' },
-    { type: 'assertUrl', includes: '/billing' },
+    { type: 'assertUrl', includes: '/palette' },
   ],
   violations: [{ title: 'Upgrade [okproof:999.9] fails\nsilently', expected: 'x', actual: 'y', assertIndex: 3 }],
   detectors: [],
@@ -29,7 +29,7 @@ test('the generated test is deterministic, tagged to the criterion, and carries 
   assert.equal(a.assertions, 2);
   assert.deepEqual(a.skipped, ['assertNoProblems']);
   assert.match(a.source, /page\.getByRole\("button", \{ name: "Upgrade \\"now\\"", exact: true \}\)\.nth\(0\)\.click\(\)/);
-  assert.match(a.source, /page\.goto\(new URL\("\/billing\?x=1", base\)/);
+  assert.match(a.source, /page\.goto\(new URL\("\/palette\?x=1", base\)/);
   assert.match(a.source, /toContain\("Pro plan"\)/);
   assert.match(a.source, /not hardened: assertNoProblems/);
 });

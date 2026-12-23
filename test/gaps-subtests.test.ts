@@ -57,10 +57,10 @@ test('CTRF: extra.assertions is the per-test count', () => {
 import { missingKeywords, relatedWord } from '../src/relevance.js';
 
 test('relevance: compounds and inflected forms count as mentions, short unrelated words still do not', () => {
-  assert.equal(relatedWord('rechnung', 'rechnungsnummer'), true);
-  assert.equal(relatedWord('rechnung', 'rechnungen'), true);
-  assert.equal(relatedWord('invoice', 'invoices'), true);
+  assert.equal(relatedWord('zeichnung', 'zeichnungsnummer'), true);
+  assert.equal(relatedWord('zeichnung', 'zeichnungen'), true);
+  assert.equal(relatedWord('shape', 'shapes'), true);
   assert.equal(relatedWord('export', 'import'), false);
-  assert.equal(relatedWord('payment', 'refund'), false);
-  assert.deepEqual(missingKeywords(['rechnung', 'storno'], new Set(['rechnungsnummer', 'check'])), ['storno']);
+  assert.equal(relatedWord('square', 'circle'), false);
+  assert.deepEqual(missingKeywords(['zeichnung', 'skizze'], new Set(['zeichnungsnummer', 'check'])), ['skizze']);
 });
