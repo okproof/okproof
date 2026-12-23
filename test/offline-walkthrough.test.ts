@@ -39,7 +39,12 @@ test('the walkthrough identifies met, failed, and untested evidence and the bloc
     [['met', 1], ['failed', 1], ['untested', 0]]);
   assert.equal(ledger.proven, false);
   assert.equal(gate.ok, false);
-  assert.match(html, /Gate exit code: <strong>1<\/strong>/);
+  // Check the displayed notice independently of the inline markup used to style it.
+  const notices = Array.from(html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi), ([, body]) =>
+    body!.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim())
+    .filter((text) => text.startsWith('Gate exit code:'));
+  assert.deepEqual(notices.map((text) => /^Gate exit code:\s*(\d+)(?:\s*\.|$)/.exec(text)?.[1]), ['1'],
+    'the walkthrough must display exactly one blocked-gate exit code');
 });
 
 test('the shareable HTML has no automatic external loads and includes reproduction instructions [okproof:140.3]', () => {
