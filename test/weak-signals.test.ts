@@ -2,11 +2,15 @@
 // and lint upgrading an unknown assertion count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { analyzeSource, applyLintToOutcomes, lintOutcomes, lintTests } from '../src/lint.js';
 import { judge } from '../src/weak-signals.js';
+import { cleanEnv } from './helpers/clean-env.js';
+import { sampleCpuWork, scalingBudget } from './helpers/cpu-work-sample.js';
 
 const one = (body: string, python = false) => {
   const src = python
@@ -169,12 +173,55 @@ test('a test claiming more than 3 criteria is flagged; advisory unless --strict-
   }
 });
 
+test('CPU scaling measurement distinguishes linear and quadratic work with a coarse clock', () => {
+  const tick = 15_625;
+  const measure = (microsPerCall: number): number => {
+    let cpu = 0;
+    return sampleCpuWork(() => { cpu += microsPerCall; }, () => Math.floor(cpu / tick) * tick);
+  };
+  const small = measure(500); // A single invocation measures zero on this clock.
+  const linear = measure(4_000);
+  const quadratic = measure(32_000);
+  assert.ok(small > 0, 'the scaling denominator must be measured, not zero');
+  assert.ok(linear < scalingBudget(small), 'linear work fits the scaling budget');
+  assert.ok(quadratic >= scalingBudget(small), 'quadratic work exceeds the scaling budget');
+});
+
+test('CPU scaling measurement rejects a clock that never advances', () => {
+  assert.throws(() => sampleCpuWork(() => {}, () => 0), /CPU clock.*did not advance/i);
+});
+
 test('performance: nested dead-code constructs stay linear', () => {
-  const body = 'if (false) { '.repeat(3000) + 'expect(a).toBe(1);' + ' }'.repeat(3000);
-  const t0 = Date.now();
-  judge(body);
-  judge('function f() { '.repeat(2000) + 'expect(a).toBe(1);' + ' }'.repeat(2000));
-  judge('try { '.repeat(2000) + 'expect(a).toBe(1);' + ' } catch (e) {}'.repeat(2000));
-  judge('return;\n'.repeat(5000) + 'expect(a).toBe(1);');
-  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  const helper = fileURLToPath(new URL('./helpers/weak-signals-timing.js', import.meta.url));
+  const env = cleanEnv();
+  // Windows environment keys are case-insensitive, unlike the copied object.
+  for (const key of Object.keys(env)) {
+    if (/^NODE_(?:V8_COVERAGE|OPTIONS)$/i.test(key)) delete env[key];
+  }
+  // Node propagates coverage to subprocesses when the key is absent.
+  env.NODE_V8_COVERAGE = '';
+  const result = spawnSync(process.execPath, [helper], {
+    env,
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr || result.stdout || String(result.signal));
+});
+
+test('large dead-code fixtures retain the expected verdicts and live assertion controls', () => {
+  const assertion = 'expect(a).toBe(1);';
+  const uncalled = Array.from({ length: 2000 }, (_, i) => `function unused_${i}() { `).join('') + assertion + ' }'.repeat(2000);
+  assert.deepEqual(judge(uncalled), { weak: true, trivial: true, detail: 'only in a function the test never calls' });
+  assert.deepEqual(judge('function called() { ' + assertion + ' } called();'), { weak: false, trivial: false });
+  assert.deepEqual(judge('if (false) { '.repeat(3000) + assertion + ' }'.repeat(3000)), {
+    weak: true, trivial: true, detail: 'only in dead code',
+  });
+  assert.deepEqual(judge('try { '.repeat(2000) + assertion + ' } catch (e) {}'.repeat(2000)), {
+    weak: true, trivial: true, detail: 'only inside try/catch that swallows the failure',
+  });
+  assert.deepEqual(judge('return;\n'.repeat(5000) + assertion), {
+    weak: true, trivial: true, detail: 'only in dead code',
+  });
+  assert.deepEqual(judge(uncalled + '\n' + assertion), { weak: false, trivial: false });
 });

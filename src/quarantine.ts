@@ -2,7 +2,7 @@
 // verdict `flaky` (not met, shown apart from `failed`). A team may set a known
 // flaky test aside for a while with <proof dir>/quarantine.json:
 //
-//   [{ "test": "checkout totals [okproof:142.2]", "owner": "payments-team", "expires": "2026-12-31" }]
+//   [{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 //
 // With `--allow-quarantined` such a test stops counting against the criterion,
 // but it never counts FOR it either: a criterion still needs another clean,
