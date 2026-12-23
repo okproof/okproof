@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyMapping, parseMapping, readMapping } from '../src/mapping.js';
@@ -58,4 +58,26 @@ test('applyMapping: suffix and exact matches, tags in mapping order, and linear 
   const big = applyMapping(many, { entries, problems: [] });
   assert.ok(performance.now() - t < 3000, 'applyMapping must not compare every test with every entry');
   assert.equal(big.outcomes.filter((o) => o.title.includes('[okproof:1.m')).length, 2000);
+});
+
+test('outcome mapping, relevance lint and quarantine use the same relative proof directory', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okp-prepare-cwd-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const dir = '.proof-fixture';
+  await mkdir(join(cwd, dir));
+  await mkdir(join(cwd, 'tests'));
+  const title = 'Signs in with a password';
+  const taggedTitle = title + ' [okproof:' + '7.login]';
+  await writeFile(join(cwd, dir, '7.md'), '## #7 Login\n- [ ] {#login} Signs in with a password\n');
+  await writeFile(join(cwd, dir, 'mapping.json'), JSON.stringify({ '7.login': [title] }));
+  await writeFile(join(cwd, dir, 'quarantine.json'), JSON.stringify([{ test: taggedTitle, owner: 'fixture', expires: '2027-12-31' }]));
+  await writeFile(join(cwd, 'tests', 'auth.test.js'), `test("${taggedTitle}", () => { expect(password()).toBe(true); });\n`);
+  const p = await prepareOutcomes([{ title, status: 'flaky', file: 'tests/auth.test.js' }], {
+    dir, cwd, lint: { strictRelevance: true }, allowQuarantined: true, now: new Date('2026-12-23'),
+  });
+  assert.equal(p.outcomes[0]!.title, taggedTitle);
+  assert.equal(p.outcomes[0]!.quarantined?.owner, 'fixture');
+  assert.equal(p.lint?.filesScanned, 1);
+  assert.deepEqual(p.lint?.untested, []);
+  assert.equal(p.lintOk, true);
 });

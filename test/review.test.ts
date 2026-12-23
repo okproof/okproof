@@ -1,13 +1,14 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReview } from '../src/index.js';
 import type { Review } from '../src/review.js';
+import { ledgersFromResults } from '../src/trust.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const run = (cwd: string, args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', env: cleanEnv({ OKPROOF_NO_COMMENT: '1' }) });
@@ -186,6 +187,35 @@ test('review API resolves Git and test source paths from a nested working direct
   assert.deepEqual(review, absolute);
   const claim = review.rows.find((row) => row.id === '7.card')!.tests[0]!;
   assert.equal(claim.file, 'nested/tests/item.test.js');
+  assert.equal(claim.line, 1);
+  assert.equal(claim.changed, true);
+});
+
+test('relative ledger proof dir and results use one configured working directory', async (t) => {
+  const root = await pr();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cwd = process.cwd();
+  assert.notEqual(root, cwd);
+  const ledgers = await ledgersFromResults('.okproof', 'junit.xml', { cwd: root, lint: {} });
+  assert.equal(process.cwd(), cwd);
+  assert.deepEqual(ledgers.map((ledger) => ledger.issue), ['7']);
+  assert.deepEqual(ledgers[0]!.entries.map((e) => e.id), ['7.card', '7.refund']);
+});
+
+test('review identifies an absolute runner path through a checkout alias above a nested cwd', async (t) => {
+  const root = await pr();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const aliases = await mkdtemp(join(tmpdir(), 'okproof-review-alias-'));
+  t.after(() => rm(aliases, { recursive: true, force: true }));
+  const alias = join(aliases, 'checkout');
+  await symlink(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const cwd = join(alias, 'nested');
+  await mkdir(cwd);
+  const title = 'card [okproof:' + '7.card]';
+  await writeFile(join(cwd, 'alias.json'), results([{ title, filePath: join(alias, 'tests', 'pay.test.js') }]));
+  const review = await buildReview({ cwd, dirs: ['../.okproof'], results: ['alias.json'], base: 'main', lint: { tests: '../tests/*.test.js' } });
+  const claim = review.rows.find((row) => row.id === '7.card')!.tests[0]!;
+  assert.equal(claim.file, 'tests/pay.test.js');
   assert.equal(claim.line, 1);
   assert.equal(claim.changed, true);
 });

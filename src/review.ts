@@ -89,8 +89,22 @@ interface ReviewPaths {
   cwd: string;
   /** The caller's spelling of cwd, which may be a symlink (like macOS /var). */
   inputCwd: string;
+  checkoutAlias?: string;
   tracked?: Set<string>;
   changed?: Set<string>;
+}
+
+/** Verify the root spelling implied by the caller's cwd, not arbitrary runner paths. */
+function checkoutAlias(root: string, cwd: string, inputCwd: string): string | undefined {
+  if (cwd === inputCwd) return undefined;
+  const suffix = relative(root, cwd);
+  const alias = resolve(inputCwd, ...suffix.split(sep).filter(Boolean).map(() => '..'));
+  if (relative(root, alias) === '') return undefined;
+  try {
+    return relative(root, realpathSync(alias)) === '' ? alias : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface SourceClaim {
@@ -107,7 +121,11 @@ function knownFile(file: string, paths: ReviewPaths, scopedClaims: SourceClaim[]
   let candidates: (string | undefined)[];
   if (isAbsolute(normalized)) {
     const throughCwd = under(inputCwd, normalized);
-    candidates = [under(root, normalized), throughCwd ? under(root, resolve(cwd, throughCwd)) : undefined];
+    candidates = [
+      under(root, normalized),
+      paths.checkoutAlias ? under(paths.checkoutAlias, normalized) : undefined,
+      throughCwd ? under(root, resolve(cwd, throughCwd)) : undefined,
+    ];
   } else {
     candidates = [under(root, resolve(cwd, normalized)), under(root, resolve(root, normalized))];
   }
@@ -138,13 +156,14 @@ function sourceLocation(title: string, claims: SourceClaim[], file: string | und
 
 export async function buildReview(opts: ReviewOptions): Promise<Review> {
   const inputCwd = resolve(opts.cwd ?? process.cwd());
-  const root = repoRoot(inputCwd);
+  const root = realpathSync(repoRoot(inputCwd));
   const cwd = realpathSync(inputCwd);
   const baseSha = opts.base === undefined ? undefined : resolveCriteriaBase(root, opts.base);
   const paths: ReviewPaths = {
     root,
     cwd,
     inputCwd,
+    checkoutAlias: checkoutAlias(root, cwd, inputCwd),
     tracked: gitPaths(root, ['ls-tree', '-r', '--name-only', '-z', 'HEAD']),
     changed: baseSha ? gitPaths(root, ['diff', '--no-ext-diff', '--no-textconv', '--name-only', '-z', baseSha, 'HEAD', '--']) : undefined,
   };
