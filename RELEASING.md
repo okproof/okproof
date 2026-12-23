@@ -76,7 +76,7 @@ npm view okproof@X.Y.Z dist.attestations        # attestation metadata for this 
 
 # In a scratch project (not this repo):
 mkdir /tmp/verify && cd /tmp/verify && npm init -y
-npm i -D okproof
+npm i -D okproof@X.Y.Z
 npm audit signatures                         # "verified registry signatures" and "verified attestations"
 npx okproof nonsense; echo "exit $?"           # prints usage, exit 2: the CLI starts
 
@@ -85,7 +85,7 @@ npm pack okproof@X.Y.Z
 gh attestation verify okproof-X.Y.Z.tgz --repo okproof/okproof
 
 # The moving tag:
-git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # same commit
+git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # compares current v0 with the release tag
 ```
 
 ## If something fails
