@@ -37,6 +37,7 @@ import { errorMessage } from './errors.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Writable } from 'node:stream';
 import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
 import { FILE_SOURCES, githubSource } from './issue-sources.js';
 import { syncProofFile, describeSync, issueCriteria } from './sync.js';
@@ -752,10 +753,42 @@ async function main(): Promise<number> {
   return 2;
 }
 
+function flushPendingOutput(stream: Writable): Promise<Error | undefined> {
+  if (stream.writableLength === 0) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    // A zero-length write adds no bytes. Its callback is ordered behind
+    // queued writes, including a large document on an asynchronous pipe.
+    const onError = (error: Error): void => resolve(error);
+    stream.once('error', onError);
+    stream.write('', (error) => {
+      // The error event follows an errored write callback; keep its listener.
+      if (error) onError(error);
+      else {
+        stream.off('error', onError);
+        resolve(undefined);
+      }
+    });
+  });
+}
+
+async function exitAfterOutput(code: number): Promise<never> {
+  const [stdoutError, stderrError] = await Promise.all([
+    flushPendingOutput(process.stdout),
+    flushPendingOutput(process.stderr),
+  ]);
+  const outputError = stdoutError ?? stderrError;
+  if (outputError && !stderrError && !process.stderr.destroyed) {
+    console.error(`okproof: could not finish writing command output: ${errorMessage(outputError)}`);
+    await flushPendingOutput(process.stderr);
+  }
+  // Keep the CLI's explicit shutdown and the command's nonzero result.
+  process.exit(outputError && code === 0 ? 2 : code);
+}
+
 main().then(
-  (code) => process.exit(code),
+  exitAfterOutput,
   (err: Error) => {
     console.error(err.message);
-    process.exit(2);
+    return exitAfterOutput(2);
   },
 );
