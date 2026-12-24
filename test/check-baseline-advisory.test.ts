@@ -88,7 +88,7 @@ test('check advisories are escaped, bounded, deduplicated and leave non-check ou
   assert.equal(out.conclusion, 'success');
   assert.equal(out.title, buildCheckOutput([], gate).title);
   assert.deepEqual(out.annotations, []);
-  assert.doesNotMatch(out.summary, /<script>|@name|\]\(https:|\nnot a heading/);
+  assert.doesNotMatch(out.summary, /<script>|@name|\]\(https:|\nnot a heading/i);
   assert.match(out.summary, /&lt;script&gt; &#64;name/);
   assert.equal(out.summary.split('\n').filter((s) => s.startsWith('- warning:')).length, 1);
   assert.match(out.summary, /3 more advisories; see the gate log/);
