@@ -31,6 +31,7 @@ Every page in this folder, grouped by what you are trying to do. New here? Read 
 - [doctor: workflow capability checks](doctor-workflow-checks.md)
 - [Acceptance proof record (draft spec)](spec/acceptance-proof-record.md)
 - [Weak and unrelated tests](weak-tests.md)
+- [Repeatable ingestion and source-scan benchmarks](benchmarks.md)
 
 ## Trust and security
 

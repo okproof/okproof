@@ -2,7 +2,7 @@
 
 `okproof verify-findings <file>` (and the MCP tool `okproof_verify_findings`) checks a list of review findings against the code. It uses no model and spends no tokens. It answers one question per finding: is this real?
 
-A finding is something a reviewer, human or machine, claims about a place in the code: "`src/cart.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
+A finding is something a reviewer, human or machine, claims about a place in the code: "`src/playlist.ts:42` skips the last item". Reviews are wrong often enough that acting on every finding wastes time. This command separates the findings whose quoted code is still there from the ones that quote code that never existed.
 
 Ingesting findings from a GitHub review or comment is out of scope. Convert them to this format first.
 
@@ -19,12 +19,12 @@ Either JSON (a list, or an object with a `findings` list) or markdown. The JSON 
       "id": "F1",
       "title": "Loop skips the last item",
       "claim": "The loop stops one item early, so the total is too low.",
-      "file": "src/cart.ts",
+      "file": "src/playlist.ts",
       "line": 42,
       "quote": "for (let i = 0; i < items.length - 1; i++)",
       "severity": "high",
       "rev": "3f2c9ab",
-      "repro": { "command": "npm test -- cart" }
+      "repro": { "command": "npm test -- playlist" }
     }
   ]
 }
@@ -48,11 +48,11 @@ One `## id: title` section per finding, then `- key: value` lines. A quote may b
 ```markdown
 ## F1: Loop skips the last item
 - claim: The loop stops one item early, so the total is too low.
-- file: src/cart.ts
+- file: src/playlist.ts
 - line: 42
 - quote: `for (let i = 0; i < items.length - 1; i++)`
 - severity: high
-- test: npm test -- cart
+- test: npm test -- playlist
 ```
 
 ## Verdicts
