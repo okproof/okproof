@@ -11,10 +11,10 @@ test('draftCriteriaBody: checkboxes win; without them, bullets under "Acceptance
   const boxes = draftCriteriaBody('- [ ] one\n- [x] two\n\n## Later\n- three');
   assert.match(boxes, /one[\s\S]*two/);
   assert.doesNotMatch(boxes, /three/);
-  const body = draftCriteriaBody('Intro\n- not this\n\n## Acceptance criteria\n- A member can upgrade\n* The invoice shows proration\n\nNotes\n- nor this\n\n## Later\n- nor this either');
+  const body = draftCriteriaBody('Intro\n- not this\n\n## Acceptance criteria\n- A member can select a theme\n* The preview shows the selected colors\n\nNotes\n- nor this\n\n## Later\n- nor this either');
   const lines = body.split('\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0]!, /^- \[ \] \{#[a-z0-9-]+\} A member can upgrade$/);
+  assert.match(lines[0]!, /^- \[ \] \{#[a-z0-9-]+\} A member can select a theme$/);
 });
 
 test('draftCriteriaBody: an id the issue already gives is kept; new ids never collide', () => {
@@ -41,12 +41,12 @@ test('draft writes the proof file and stubs, and never overwrites either', async
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-draft-'));
   const dir = join(cwd, '.okproof');
   const testsOut = join(cwd, 'tests', 'okproof-9.test.ts');
-  const r = await draft({ issue: 9, title: 'Pay', body: '## Acceptance criteria\n- Card payment works', dir, runner: 'vitest', testsOut });
+  const r = await draft({ issue: 9, title: 'Theme', body: '## Acceptance criteria\n- Theme preview appears', dir, runner: 'vitest', testsOut });
   assert.deepEqual(r.written, [join(dir, '9.md'), testsOut]);
-  assert.match(await readFile(join(dir, '9.md'), 'utf8'), /^## #9 Pay\n- \[ \] \{#card-payment-works\} Card payment works\n$/);
-  assert.match(await readFile(testsOut, 'utf8'), /\[okproof:9\.card-payment-works\]/);
+  assert.match(await readFile(join(dir, '9.md'), 'utf8'), /^## #9 Theme\n- \[ \] \{#theme-preview-appears\} Theme preview appears\n$/);
+  assert.match(await readFile(testsOut, 'utf8'), /\[okproof:9\.theme-preview-appears\]/);
   await writeFile(testsOut, 'mine');
-  await assert.rejects(draft({ issue: 9, title: 'Pay', body: '- [ ] x', dir, runner: 'vitest', testsOut }), /already exists/);
+  await assert.rejects(draft({ issue: 9, title: 'Theme', body: '- [ ] x', dir, runner: 'vitest', testsOut }), /already exists/);
   assert.equal(await readFile(testsOut, 'utf8'), 'mine');
 });
 

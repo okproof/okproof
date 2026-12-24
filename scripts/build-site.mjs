@@ -321,6 +321,49 @@ export function withoutHtmlHeader(md) {
   return md;
 }
 
+// GitHub's README uses standalone compatibility aliases and a disclosure
+// around one fenced snippet. Only the reference renderer recognizes these shapes;
+// it generates the markup instead of trusting HTML in Markdown.
+const REFERENCE_ALIAS = /^<a name="([a-z0-9][a-z0-9-]{0,79})"><\/a>$/;
+const PLAIN_SUMMARY = /^<summary>([^<>]{1,200})<\/summary>$/;
+
+function fenceEnd(lines, start, fence) {
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith(fence) && line.replace(/[`~]/g, '') === '') return i;
+  }
+  return lines.length;
+}
+
+function referenceDisclosure(lines, start, ctx) {
+  if (lines[start] !== '<details>') return null;
+  const summary = PLAIN_SUMMARY.exec(lines[start + 1] ?? '')?.[1];
+  if (!summary?.trim()) return null;
+
+  let first = start + 2;
+  while (first < lines.length && !lines[first].trim()) first++;
+  const fence = FENCE.exec(lines[first] ?? '')?.[1];
+  if (!fence) return null;
+
+  const end = fenceEnd(lines, first, fence);
+  let close = end + 1;
+  while (close < lines.length && !lines[close].trim()) close++;
+  if (lines[close] !== '</details>') return null;
+
+  const snippet = renderBlocks(lines.slice(first, end + 1).join('\n'), ctx);
+  return { next: close + 1, html: `<details>\n<summary>${esc(summary)}</summary>\n${snippet}\n</details>` };
+}
+
+function resolveReferenceAliases(html) {
+  // Headings retain their existing IDs even if an alias appears first.
+  const ids = new Set(['main', ...[...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map((match) => match[1])]);
+  return html.replace(/<!--okproof-reference-alias:([a-z0-9-]+)-->/g, (_, alias) => {
+    if (ids.has(alias)) return '';
+    ids.add(alias);
+    return `<span id="${esc(alias)}"></span>`;
+  });
+}
+
 export function renderBlocks(src, ctx) {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   const out = [];
@@ -331,18 +374,28 @@ export function renderBlocks(src, ctx) {
       i++;
       continue;
     }
+    if (ctx.referenceMarkup) {
+      const alias = REFERENCE_ALIAS.exec(line)?.[1];
+      if (alias) {
+        out.push(`<!--okproof-reference-alias:${alias}-->`);
+        i++;
+        continue;
+      }
+      const details = referenceDisclosure(lines, i, ctx);
+      if (details) {
+        out.push(details.html);
+        i = details.next;
+        continue;
+      }
+    }
     let m = FENCE.exec(line);
     if (m) {
       const [, fence, lang] = m;
-      const body = [];
-      i++;
-      while (i < lines.length && !(lines[i].trim().startsWith(fence[0].repeat(fence.length)) && lines[i].trim().replace(/[`~]/g, '') === '')) {
-        body.push(lines[i]);
-        i++;
-      }
-      i++;
+      const end = fenceEnd(lines, i, fence);
+      const body = lines.slice(i + 1, end).join('\n');
+      i = end + 1;
       const cls = lang ? ` class="language-${esc(lang)}"` : '';
-      out.push(`<pre><code${cls}>${esc(body.join('\n'))}</code></pre>`);
+      out.push(`<pre><code${cls}>${esc(body)}</code></pre>`);
       continue;
     }
     m = parseHeading(line);
@@ -573,6 +626,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
     const ctx = {
       ids: new Map(),
       title: undefined,
+      referenceMarkup: src === 'README.md',
       link(url) {
         if (ANY_SCHEME.test(url)) return SAFE_SCHEME.test(url) ? url : null;
         if (url.startsWith('//')) return null;
@@ -595,7 +649,8 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
     // badge rows are noise on a docs page
     md = md.split(/\r?\n/).filter((l) => !/^\s*\[!\[.*\]\(.*\)\]\(.*\)\s*$/.test(l)).join('\n');
     md = withoutHtmlHeader(md);
-    const html = renderBlocks(md, ctx);
+    const rendered = renderBlocks(md, ctx);
+    const html = ctx.referenceMarkup ? resolveReferenceAliases(rendered) : rendered;
     const title = TITLES[src] ?? `${ctx.title ?? basename(src, '.md')} | okproof`;
     const description = DESCRIPTIONS[src] ?? plainSummary(md);
     const page = layout({

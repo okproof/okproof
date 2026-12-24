@@ -22,13 +22,13 @@ import { explainEntry } from '../src/explain.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const tmp = () => mkdtemp(join(tmpdir(), 'okproof-ri-'));
-const proof = parseProof('## #9 Demo\n- [ ] A user can sign in with a password\n- [ ] Invoices show a prorated amount\n');
+const proof = parseProof('## #9 Demo\n- [ ] A user can sign in with a password\n- [ ] The palette shows three colors\n');
 
 async function fixture() {
   const root = await tmp();
   await mkdir(join(root, '.okproof'));
   await mkdir(join(root, 'results'));
-  await writeFile(join(root, '.okproof', '9.md'), '## #9 Demo\n- [ ] A user can sign in with a password\n- [ ] Invoices show a prorated amount\n');
+  await writeFile(join(root, '.okproof', '9.md'), '## #9 Demo\n- [ ] A user can sign in with a password\n- [ ] The palette shows three colors\n');
   return root;
 }
 const tc = (name: string, extra = '') => `<testcase name="${name}" classname="c" assertions="1">${extra}</testcase>`;
@@ -37,7 +37,7 @@ const suite = (body: string) => `<testsuite name="shard">${body}</testsuite>`;
 test('Playwright shards: two JUnit files merge, and a glob finds both', async () => {
   const root = await fixture();
   await writeFile(join(root, 'results', 'a.xml'), suite(tc('sign in [okproof:9.1]')));
-  await writeFile(join(root, 'results', 'b.xml'), suite(tc('invoice [okproof:9.2]')));
+  await writeFile(join(root, 'results', 'b.xml'), suite(tc('palette [okproof:9.2]')));
   const files = await expandResults(['results/*.xml'], root);
   assert.equal(files.length, 2);
   const loaded = await loadResults(['results/*.xml', 'results/a.xml'], { cwd: root });
@@ -78,7 +78,7 @@ test('ingest --results with a glob writes results[] and run identity into the le
   const root = await fixture();
   await mkdir(join(root, 'pkg'));
   await writeFile(join(root, 'pkg', '10.md'), '## #10 Pkg\n- [ ] Exports are listed alphabetically\n');
-  await writeFile(join(root, 'results', 'a.xml'), suite(tc('sign in [okproof:9.1]') + tc('invoice [okproof:9.2]') + tc('exports listed alphabetically [okproof:10.1]')));
+  await writeFile(join(root, 'results', 'a.xml'), suite(tc('sign in [okproof:9.1]') + tc('palette [okproof:9.2]') + tc('exports listed alphabetically [okproof:10.1]')));
   const r = spawnSync(process.execPath, [cli, 'ingest', '--results', 'results/*.xml', '--dir', '.okproof', '--dir', 'pkg'], { cwd: root, encoding: 'utf8', env: cleanEnv({ GITHUB_RUN_ID: '77' }) });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const l9 = JSON.parse(await readFile(join(root, '.okproof', 'ledger-9.json'), 'utf8'));
@@ -131,7 +131,7 @@ test('quarantine: honoured only with a clean second pass, expired entries ignore
 test('gate --allow-quarantined agrees with ingest; without the flag the flaky test blocks', async () => {
   const root = await fixture();
   await writeFile(join(root, '.okproof', 'quarantine.json'), JSON.stringify([{ test: 'sign in flaky [okproof:9.1]', owner: 'o', expires: '2999-12-31' }]));
-  const flakyXml = suite(tc('sign in flaky [okproof:9.1]', '<flakyFailure message="m"/>') + tc('sign in solid [okproof:9.1]') + tc('invoice [okproof:9.2]'));
+  const flakyXml = suite(tc('sign in flaky [okproof:9.1]', '<flakyFailure message="m"/>') + tc('sign in solid [okproof:9.1]') + tc('palette [okproof:9.2]'));
   await writeFile(join(root, 'results', 'a.xml'), flakyXml);
   const run = (...a: string[]) => spawnSync(process.execPath, [cli, ...a], { cwd: root, encoding: 'utf8', env: cleanEnv() });
   assert.equal(run('gate', '--results', 'results/a.xml').status, 1);
@@ -141,7 +141,7 @@ test('gate --allow-quarantined agrees with ingest; without the flag the flaky te
 });
 
 test('--tag-scope suite lets a classname or suite tag claim its tests', () => {
-  const o = [{ title: 'works', status: 'passed', assertions: 1, classname: 'Billing [okproof:9.2]', suite: 'S [okproof:9.1]' }];
+  const o = [{ title: 'works', status: 'passed', assertions: 1, classname: 'Palette [okproof:9.2]', suite: 'S [okproof:9.1]' }];
   assert.deepEqual(buildLedger(proof, o).entries.map((e) => e.verdict), ['untested', 'untested']);
   const scoped = applyTagScope(o, 'suite');
   assert.deepEqual(buildLedger(proof, scoped).entries.map((e) => e.verdict), ['met', 'met']);
@@ -225,16 +225,16 @@ test('lint reads Java, Kotlin and C# test methods from the annotation tag to the
   const kt = 'class T {\n  @Test fun `login [okproof:9.1]`() {\n    assertThat(x).isEqualTo(1)\n  }\n  @Test @DisplayName("e [okproof:9.2]") fun e() = runTest { }\n}\n';
   const k = analyzeSource(kt, false, true);
   assert.deepEqual(k.tests.map((t) => [t.ids[0], t.weak]), [['9.1', false]], 'an expression body is not judged');
-  const cs = 'public class T {\n  [Fact(DisplayName = "pays [okproof:9.1]")]\n  public void Pays() {\n    Assert.Equal(1, 1);\n    x.Should().Be(2);\n  }\n  [Fact(DisplayName = "empty [okproof:9.2]")]\n  public void Empty() { var s = "}"; }\n}\n';
+  const cs = 'public class T {\n  [Fact(DisplayName = "draws [okproof:9.1]")]\n  public void Draws() {\n    Assert.Equal(1, 1);\n    x.Should().Be(2);\n  }\n  [Fact(DisplayName = "empty [okproof:9.2]")]\n  public void Empty() { var s = "}"; }\n}\n';
   const c = analyzeSource(cs, false, true);
   assert.deepEqual(c.tests.map((t) => [t.ids[0], t.weak]), [['9.1', false], ['9.2', true]]);
 });
 
 test('lint warns when a tag is only on a describe block', () => {
-  const only = analyzeSource("describe('Billing [okproof:9.1]', () => {\n  test('a', () => { expect(1).toBe(1); });\n});\n", false);
+  const only = analyzeSource("describe('Palette [okproof:9.1]', () => {\n  test('a', () => { expect(1).toBe(1); });\n});\n", false);
   assert.equal(only.tests[0]!.suite, true);
   assert.equal(only.tests[0]!.inner, undefined);
-  const leaf = analyzeSource("describe('Billing [okproof:9.1]', () => {\n  test('a [okproof:9.1]', () => { expect(2).toBe(1); });\n});\n", false);
+  const leaf = analyzeSource("describe('Palette [okproof:9.1]', () => {\n  test('a [okproof:9.1]', () => { expect(2).toBe(1); });\n});\n", false);
   assert.equal(leaf.tests[0]!.inner, 1);
 });
 
@@ -257,7 +257,7 @@ test('explain says why a criterion is in its state', () => {
 
 test('--json output is exactly one JSON document on stdout for check, lint, gate and explain', async () => {
   const root = await fixture();
-  await writeFile(join(root, 'results', 'a.xml'), suite(tc('sign in [okproof:9.1]') + tc('invoice [okproof:9.2]')));
+  await writeFile(join(root, 'results', 'a.xml'), suite(tc('sign in [okproof:9.1]') + tc('palette [okproof:9.2]')));
   const run = (...a: string[]) => spawnSync(process.execPath, [cli, ...a], { cwd: root, encoding: 'utf8', env: cleanEnv() });
   const check = JSON.parse(run('check', '--json').stdout);
   assert.equal(check.schemaVersion, 1);

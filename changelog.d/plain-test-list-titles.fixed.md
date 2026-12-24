@@ -1,0 +1,1 @@
+- Preserve literal test names in one-title-per-line test manifests so valid results match when using `gate --tests-list`.
