@@ -656,11 +656,24 @@ async function main(): Promise<number> {
       return 2;
     }
     const bodyFile = value('issue-body');
-    if (f.get('issue-body') === true) {
+    if (f.has('issue-body') && !bodyFile) {
       console.error(`--issue-body needs a file holding the issue text. ${USAGE}`);
       return 2;
     }
-    const dirs = proofDirs(dirFlags.values, positional(dirFlags.rest, ['issue-body', 'issue'])[0]);
+    if (f.has('issue') && !value('issue')) {
+      console.error('--issue needs an issue number value.');
+      return 2;
+    }
+    if (f.has('issue') && bodyFile === undefined) {
+      console.error('--issue requires --issue-body.');
+      return 2;
+    }
+    const positions = positional(dirFlags.rest, ['issue-body', 'issue']);
+    if (positions.length > 1) {
+      console.error('Unexpected extra positional proof directory. Use repeated --dir flags to check several directories.');
+      return 2;
+    }
+    const dirs = proofDirs(dirFlags.values, positions[0]);
     const proofs = [];
     const doc: { schemaVersion: number; command: string; ok: boolean; dirs: unknown[]; drift?: unknown } = { schemaVersion: 1, command: 'check', ok: true, dirs: [] };
     const say = (line: string): void => {
