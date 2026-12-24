@@ -8,10 +8,13 @@ import { applyQuarantine, quarantineLines, readQuarantine } from './quarantine.j
 import { applyTagScope, type TagScope } from './tag-scope.js';
 import { inheritParentTags, nestedTagLines } from './subtests.js';
 import type { LintRequest } from './trust.js';
+import { resolve } from 'node:path';
 
 export interface PrepareOptions {
   /** The proof folder: its quarantine.json applies, and lint reads its criteria. */
   dir: string;
+  /** Working directory for a relative proof folder, test discovery, and test globs. */
+  cwd?: string;
   tagScope?: TagScope;
   lint?: LintRequest;
   /** Honour <dir>/quarantine.json for flaky tests. Default false. */
@@ -29,7 +32,8 @@ export interface Prepared {
 }
 
 export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Promise<Prepared> {
-  const mapped = applyMapping(raw, await readMapping(o.dir));
+  const proofDir = o.cwd === undefined ? o.dir : resolve(o.cwd, o.dir);
+  const mapped = applyMapping(raw, await readMapping(proofDir));
   for (const line of mapped.lines) o.report?.(line);
   let outcomes = applyTagScope(mapped.outcomes, o.tagScope ?? 'test');
   // A tag on a parent test does not reach its subtests; say which ones, or hand the tag down with --tag-scope suite.
@@ -38,14 +42,14 @@ export async function prepareOutcomes(raw: TestOutcome[], o: PrepareOptions): Pr
   let lint: LintResult | undefined;
   let lintOk = true;
   if (o.lint) {
-    const l = await lintOutcomes(outcomes, { dir: '.', tests: o.lint.tests, proofDir: o.dir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, tagScope: o.tagScope });
+    const l = await lintOutcomes(outcomes, { dir: o.cwd ?? '.', tests: o.lint.tests, proofDir, strictRelevance: o.lint.strictRelevance, maxClaims: o.lint.maxClaims, tagScope: o.tagScope });
     outcomes = l.outcomes;
     lint = l.lint;
     lintOk = l.ok;
     for (const line of l.lines) o.report?.(line);
   }
   // The expiry check always runs (so an expired entry is reported); the entries only apply with the flag.
-  const state = await readQuarantine(o.dir, o.now);
+  const state = await readQuarantine(proofDir, o.now);
   const applied = o.allowQuarantined === true ? applyQuarantine(outcomes, state) : { outcomes, honoured: [] };
   if (state.active.length + state.expired.length + state.problems.length > 0) {
     const lines = quarantineLines(state, applied.honoured, o.allowQuarantined === true);
