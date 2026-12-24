@@ -116,8 +116,9 @@ results. They need a deterministic test suite, a checkout with history
 
 `okproof revert-check --mutate [--max-mutants 20] [--allow-survivors]` also mutates
 the lines the PR added or changed (flipped comparisons and booleans, `+`/`-`,
-`return` values) and re-runs the tests per mutant. A criterion whose tests let a
-mutant survive in code it depends on is `weakly-covered`, and the gate fails
-unless `--allow-survivors`. Result: `.okproof/mutate-<issue>.json`. See
+`return` values) and re-runs the tests per mutant. A survivor across baseline-passing tagged criteria in the
+criterion's estimated region is `weakly-covered`, and the gate fails unless
+`--allow-survivors`. `strong` means no such survivor was observed, not that the
+criterion independently caught every mutant. Result: `.okproof/mutate-<issue>.json`. See
 [docs/mutation-and-revert-check.md](mutation-and-revert-check.md), which also
 says how to use Stryker or PIT instead.
