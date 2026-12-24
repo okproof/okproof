@@ -129,3 +129,16 @@ Record the head SHA, run ID, attempt, job link, and supporting evidence.
 If the cause is unavailable, say so rather than assigning one. This is
 advisory triage: it does not change an acceptance verdict, satisfy a
 required check, or rerun a job.
+
+### Push-run scheduling
+
+The CI workflow groups pull-request runs by PR number and retains cancellation
+of superseded PR attempts. Push runs use independent concurrency groups keyed by
+commit SHA and workflow run ID; a pending macOS job in an earlier run no longer
+serializes every push on the same ref. A push never cancels an active CI run.
+This removes that workflow-group dependency, not the hosted runner capacity
+limit: each OS/Node job and launcher check still runs and queued or canceled jobs
+remain unverified. More simultaneous runs may increase compute usage and runner
+backlogs. Observe exact run IDs, commits and job states before diagnosing the
+queue, and do not change required checks or protection rules to clear it. See
+[GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
