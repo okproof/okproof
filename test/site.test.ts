@@ -42,6 +42,33 @@ test('site: real docs build, and every page has title, description and canonical
   assert.doesNotMatch(read(out, 'index.html'), /\{\{version\}\}/);
 });
 
+test('site: quick start initializes a fresh project before checking it and links to the proof walkthrough', () => {
+  const out = tmp();
+  build(repo, out);
+  const home = read(out, 'index.html');
+  const quickStart = home.match(/<h2 id="quick-start">[^<]+<\/h2>([\s\S]*?)<h2 /)?.[1];
+  assert.ok(quickStart, 'home has a quick-start section');
+  const commands = home.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.split('\n') ?? [];
+  const install = commands.findIndex((line) => line.startsWith('npm i -D okproof@'));
+  const init = commands.findIndex((line) => line.startsWith('npx okproof init '));
+  const check = commands.indexOf('npx okproof check');
+  assert.ok(install >= 0 && install < init && init < check, 'the first command block must install, initialize, and then check');
+  assert.match(quickStart, /href="reference\.html#quick-start"/);
+});
+
+test('site: the reference shows how to persist evidence before rendering the first proof report', () => {
+  const out = tmp();
+  build(repo, out);
+  const reference = read(out, 'reference.html');
+  const quickStart = reference.match(/<h2 id="quick-start">[^<]+<\/h2>([\s\S]*?)<h2 /)?.[1];
+  assert.ok(quickStart, 'reference has a quick-start section');
+  assert.match(quickStart, /<code>\{placeholder\}<\/code>/);
+  const gate = quickStart.indexOf('npx okproof gate --results junit.xml');
+  const ingest = quickStart.indexOf('npx okproof ingest junit.xml');
+  const report = quickStart.indexOf('npx okproof report --out proof.html .okproof');
+  assert.ok(gate >= 0 && gate < ingest && ingest < report, 'check results, write a ledger, then render the report');
+});
+
 test('site: publishes both agent documentation files and links to them from the homepage', () => {
   const out = tmp();
   build(repo, out);
