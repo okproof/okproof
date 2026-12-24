@@ -17,6 +17,13 @@ something to read. None of them runs your tests.
 - **`okproof review --results <junit.xml|ctrf.json> --base origin/main`** prints one table: each criterion, what
   changed in it, its result and evidence level, the tests that claim it (file and line, and whether that test
   file changed in this pull request) and any weak or quarantined tests. `--json` is available.
+  A known checkout path is shown relative to the repository. A source line is shown for a unique best
+  title match among the criterion's source claims, restricted to the reported file when it resolves to
+  a known checkout path. If the report omits the file, the title match may infer a source file and line.
+  With a base, test file change status is unavailable when a tracked file cannot be identified
+  (the test's `changed` field is omitted in JSON).
+  The JavaScript API's `buildReview({ cwd, ... })` resolves relative proof directories, results and test globs
+  from `cwd` without changing the caller's working directory.
 
 - **`okproof matrix --results <junit.xml|ctrf.json> [--dir d]...`** answers a repository-wide question: which criteria, across every issue
   and every proof folder, have no linked passing test right now? It prints a summary line, then each issue with its unmet
