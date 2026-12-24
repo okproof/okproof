@@ -27,7 +27,9 @@ a formula when the file is opened in a spreadsheet.
 
 The Xray JSON test-execution format: one test per criterion, `PASSED` when met, `TODO` when untested, `FAILED` otherwise,
 with the verdict, evidence level and tests in the comment. `--requirement-key "PROJ-{issue}"` links each test to a Jira
-requirement; `{issue}` is replaced by the ledger's issue. Import it with Xray's
+requirement; `{issue}` is replaced by the ledger's issue. One export represents one execution: multiple issues at the
+same recorded revision are supported, but mixed revisions, a mixture of missing and recorded revisions, or repeated
+criterion definitions are rejected. Export separate runs in separate files. Import it with Xray's
 `POST /api/v2/import/execution` endpoint (Xray Cloud) or `/rest/raven/1.0/import/execution` (Xray Server).
 
 ## stats: proof rate per group
