@@ -36,6 +36,12 @@ test('site: published marker alone controls visible install and structured softw
       assert.match(result.stderr, /published-version\.txt/);
       assert.equal(readFileSync(sentinel, 'utf8'), previous);
     }
+    rmSync(marker);
+    mkdirSync(marker);
+    const directoryMarker = build();
+    assert.notEqual(directoryMarker.status, 0);
+    assert.match(directoryMarker.stderr, /published-version\.txt must be a regular file/);
+    assert.equal(readFileSync(sentinel, 'utf8'), previous);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -9,7 +9,7 @@
 // (default <root>/_site). The markdown converter handles only the subset the
 // docs use and never passes raw HTML through: every character of the source is
 // escaped.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 /** True for a regular file or folder, false for a symbolic link: the site is built from files in the repository, never from where a link points. */
 const notLink = (p) => !lstatSync(p).isSymbolicLink();
@@ -596,10 +596,24 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
   // This is a reviewed release marker, not the development package version.
   // Validate before touching the output directory; the build stays offline.
   const marker = join(root, 'site', 'published-version.txt');
-  if (!existsSync(marker) || !lstatSync(marker).isFile()) {
+  let publishedVersion;
+  let markerFd;
+  try {
+    // Validate and read the same open file, rather than checking a path then reopening it.
+    markerFd = openSync(marker, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const opened = fstatSync(markerFd);
+    if (!opened.isFile()) throw new Error('Not a regular file');
+    // Where O_NOFOLLOW is unavailable, confirm the directory entry is this regular file.
+    if (constants.O_NOFOLLOW === undefined) {
+      const entry = lstatSync(marker);
+      if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino) throw new Error('Not a regular file');
+    }
+    publishedVersion = readFileSync(markerFd, 'utf8').trim();
+  } catch {
     throw new Error('site/published-version.txt must be a regular file containing the published stable version');
+  } finally {
+    if (markerFd !== undefined) closeSync(markerFd);
   }
-  const publishedVersion = readFileSync(marker, 'utf8').trim();
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(publishedVersion)) {
     throw new Error('site/published-version.txt must contain a stable version (X.Y.Z)');
   }
