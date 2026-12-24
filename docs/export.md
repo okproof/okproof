@@ -37,7 +37,7 @@ requirement; `{issue}` is replaced by the ledger's issue. Import it with Xray's
   "groups": [{ "group": "claude", "ledgers": 12, "criteria": 40, "met": 37, "rate": 92.5, "proven": 10, "byVerdict": { "met": 37, "untested": 3 } }] }
 ```
 
-A group is the folder the ledgers came from. Keep each agent's, model's or team's CI artifacts in a folder of its own
+A group is the folder the ledgers came from; identical leaf folder names are distinguished using their parent suffixes. Keep each agent's, model's or team's CI artifacts in a folder of its own
 and the stats compare them: how often their work was proven, and what kept it from being proven.
 
 ## metadata: proof summary for sharing
