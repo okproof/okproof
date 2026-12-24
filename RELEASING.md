@@ -29,9 +29,11 @@ published tarball is the one built, tested, and attested by CI.
 
 1. Pick the version (Semantic Versioning; the `v0` tag line only covers
    `v0.x.y`).
-2. On a branch, bump `version` in `package.json` (and run
+2. On a release-preparation branch (`release/<version>`), bump `version` in `package.json` (and run
    `npm install --package-lock-only --ignore-scripts` so `package-lock.json`
-   matches).
+   matches). CI and CodeQL run on pushes to these branches before the PR is
+   opened. Publishing still requires a release tag on `main`; these branch
+   filters do not configure protection rules or publish releases.
 3. On the release-preparation branch, run `node scripts/changelog.mjs --release`
    to assemble fragments into `[Unreleased]` and remove the assembled files.
    Move those entries under the new `## [x.y.z] - YYYY-MM-DD` heading and update
