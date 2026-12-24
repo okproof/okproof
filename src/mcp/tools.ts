@@ -281,8 +281,8 @@ function unprovenStatusAction(entry: LedgerEntry): string {
   const other = weak.filter((t) => t.assertions !== undefined && t.assertions > 0);
   const next: string[] = [];
   if (unknown.length) next.push(`assertion counts are unknown for ${names(unknown)}: use an assertion-aware reporter and re-run`);
-  if (zero.length) next.push(`recorded zero qualifying assertions for ${names(zero)}: add a real assertion`);
-  if (other.length) next.push(`recorded assertion evidence for ${names(other)} does not qualify under the current policy: review its source and policy`);
+  if (zero.length) next.push(`add a real assertion to ${names(zero)}: recorded zero qualifying assertions`);
+  if (other.length) next.push(`recorded assertion evidence for ${names(other)} is marked insufficient: review its source and the policy used when the ledger was built`);
   return next.join('; ') || 'review the insufficient assertion evidence for the tagged tests';
 }
 

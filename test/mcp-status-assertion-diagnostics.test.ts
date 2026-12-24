@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { cleanEnv } from './helpers/clean-env.js';
+import { buildLedger } from '../src/ledger.js';
+import { parseProof } from '../src/proof.js';
 
 test('strict MCP status distinguishes a native unknown count from a recorded zero without altering verdicts', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'okproof-status-color-'));
@@ -54,4 +56,37 @@ test('strict MCP status distinguishes a native unknown count from a recorded zer
   assert.doesNotMatch(unknownRaise, /add a real.*assertion/i);
   assert.match(zeroRaise, /recorded zero/i);
   assert.match(zeroRaise, /add a real assertion/i);
+});
+
+
+test('saved status guidance does not attribute recorded weak evidence to the current server policy', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'okproof-status-recorded-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, '.okproof'));
+  const proof = '## #7 Palette\n- [ ] Read a blue token\n';
+  writeFileSync(join(cwd, '.okproof', '7.md'), proof);
+  const ledger = buildLedger(parseProof(proof), [{ title: 'Blue token [okproof:7.1]', status: 'passed', assertions: 1, assertionsFrom: 'lint' }], { strictAssertions: true, excludeLintUpgraded: true });
+  assert.equal(ledger.entries[0]!.verdict, 'unproven');
+  writeFileSync(join(cwd, '.okproof', 'ledger-7.json'), JSON.stringify(ledger));
+  const cli = join(process.cwd(), 'dist/src/cli.js');
+  const messages = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'okproof_status', arguments: { issue: '7', json: true } } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'okproof_status', arguments: { issue: '7' } } },
+  ];
+  const env = cleanEnv({ NODE_TEST_CONTEXT: undefined, OKPROOF_EXCLUDE_LINT_UPGRADED: '0' });
+  const r = spawnSync(process.execPath, [cli, 'mcp'], { cwd, env, input: messages.map(m => JSON.stringify(m)).join('\n') + '\n', encoding: 'utf8', timeout: 30_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const replies = r.stdout.trim().split('\n').map(line => JSON.parse(line));
+  const structured = replies.find(m => m.id === 2);
+  const readable = replies.find(m => m.id === 3);
+  assert.ok(structured); assert.ok(readable);
+  assert.notEqual(structured.result.isError, true); assert.notEqual(readable.result.isError, true);
+  const status = JSON.parse(structured.result.content[0].text);
+  assert.equal(status.done, false); assert.equal(status.todo[0].verdict, 'unproven');
+  for (const guidance of [status.todo[0].action, readable.result.content[0].text]) {
+    assert.doesNotMatch(guidance, /does not qualify under the current policy/i);
+    assert.match(guidance, /policy used when (?:building|the ledger was built)/i);
+  }
 });
