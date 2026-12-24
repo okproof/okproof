@@ -2,11 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Supersede old PR attempts, but each push run gets its own group so a queued
+  # job in an earlier revision cannot serialize a later revision on the same ref.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('push-{0}-{1}', github.sha, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
