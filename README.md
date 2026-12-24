@@ -70,13 +70,15 @@ npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner
 
 This creates a proof file and a starter GitHub Actions workflow, and adds guidance for coding agents. It skips existing scaffold files and adds agent guidance without replacing unrelated content. Review the generated files and adapt the workflow to your test setup.
 
-**1. Write your acceptance criteria** in `.okproof/142.md`. For example:
+**1. Write your acceptance criteria** in `.okproof/142.md`. Replace the example checklist and remove `{placeholder}` from the heading. For example:
 
 ```markdown
 ## #142 Color picker
 
 - [ ] {#blue} Selecting Blue displays the selected color
 ```
+
+Run `npx okproof check` to list the tags for your criteria.
 
 **2. Tag the test that proves the criterion.** Here's an illustrative Playwright test; adjust the routes and locators to your application.
 
@@ -99,7 +101,16 @@ npx okproof gate --results junit.xml --require-issues 142 --strict-assertions --
 
 The example assumes a POSIX shell and a complete test report; CI should run the gate even when tests fail. Playwright's JUnit report can hide retries, so use the okproof reporter or an appropriate CTRF report when retry detection matters. [Runner recipes](docs/recipes/README.md) · [GitHub Action setup](docs/github-action.md)
 
-Protect `.okproof/` and the workflow with CODEOWNERS and required reviews, then make the okproof check required for merging.
+**4. Open an HTML proof report.** The local gate checks the results without writing a ledger. Run `ingest` to save the ledger, then render it:
+
+```bash
+npx okproof ingest junit.xml --strict-assertions --lint
+npx okproof report --out proof.html .okproof
+```
+
+Open `proof.html` in your browser. This local report does not require a GitHub push and does not replace CI verification.
+
+When you're ready to enforce the gate in CI, protect `.okproof/` and the workflow with CODEOWNERS and required reviews, then make the okproof check required for merging.
 
 <a name="install"></a>
 

@@ -49,19 +49,13 @@
 <p><a class="button" href="#quick-start">Quick start</a><a class="button secondary" href="reference.html">Read the reference</a><a class="button secondary" href="https://github.com/okproof/okproof" rel="noopener">View on GitHub</a></p>
 </section>
 
-<h2 id="install">Install</h2>
-<pre><code>npm i -D okproof
+<h2 id="quick-start">Quick start</h2>
+<p id="install">In an existing Node.js 20+ project with Playwright Test configured, run:</p>
+<pre><code>npm i -D okproof@{{version}}
+npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner playwright
 npx okproof check</code></pre>
-<p>No runtime dependencies. Node.js 20 or later (the browser driver and verifier need Node 22). Version {{version}}, Apache-2.0.</p>
-
-<h2 id="quick-start">Quick start (30 seconds)</h2>
-<pre><code>npx okproof init --agents --workflow --runner playwright</code></pre>
-<p>Run that in your repo. It creates a <code>.okproof/</code> folder with an example proof file, writes a GitHub Actions workflow that runs your tests and gates the merge, and teaches coding agents the loop (an <code>AGENTS.md</code> and <code>CLAUDE.md</code> section, a skill, and an MCP server entry). <code>--runner</code> is one of <code>playwright</code>, <code>junit</code>, <code>ctrf</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>. It never overwrites a file.</p>
-<ol>
-<li>Edit the proof file: list the acceptance criteria for the issue.</li>
-<li>Tag tests with <code>[okproof:&lt;id&gt;]</code> so each criterion has a test that claims it.</li>
-<li>Push. The pull request gets one okproof comment, and the check fails until every criterion is met.</li>
-</ol>
+<p>Use your own issue number and title. Replace the example checklist in the generated proof file and remove <code>{placeholder}</code> from its heading. Run <code>npx okproof check</code> again to list the updated tags.</p>
+<p><a href="reference.html#quick-start">Run a tagged test and open your first HTML proof report</a>. You can do that locally before setting up a required GitHub check.</p>
 
 <h2 id="how-it-works">How it works</h2>
 <div class="grid">
