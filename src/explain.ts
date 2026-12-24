@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
 import type { EvidenceLevel } from './evidence.js';
 import { formatLevel } from './evidence.js';
+import { staleness } from './gate.js';
 import { parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 import { parseProof, readJsonFileSafe, readProofFileSafe, type Criterion, type ProofFile } from './proof.js';
 import type { TagScope } from './tag-scope.js';
@@ -132,6 +133,7 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
       const criterion = proof.criteria.find((c) => c.id === id);
       if (!criterion) continue;
       let entry: LedgerEntry | undefined;
+      let stale: string | undefined;
       let source: Explained['source'] = 'none';
       if (results.length > 0) {
         const quiet: string[] = [];
@@ -149,14 +151,19 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
           if ('text' in r) {
             // A committed ledger that fails validation is treated as no ledger here; okproof gate reports why.
             const parsed = parseLedgerText(r.text);
-            entry = parsed.ok ? parsed.ledger.entries.find((e) => e.id === id) : undefined;
-            source = entry ? 'committed-ledger' : 'none';
+            if (parsed.ok) {
+              stale = staleness(proof, parsed.ledger);
+              // Like the gate, withhold a known-stale ledger instead of attributing old evidence to current criteria.
+              if (!stale) entry = parsed.ledger.entries.find((e) => e.id === id);
+              source = stale || entry ? 'committed-ledger' : 'none';
+            }
           }
         } catch {
           /* no ledger yet */
         }
       }
       const x = explainEntry(proof, criterion, entry, source);
+      if (stale) x.why = `The current criterion is not proven by this ledger. ${stale}`;
       return { ok: true, lines: req.json ? [JSON.stringify(x)] : renderExplained(x) };
     }
   }
