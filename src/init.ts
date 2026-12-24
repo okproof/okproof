@@ -662,6 +662,11 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     lines.push("       ['okproof/playwright', { github: false, resultsFile: process.env.OKPROOF_PLAYWRIGHT_RESULTS_FILE }]");
     lines.push(`     Run locally (POSIX): OKPROOF_PLAYWRIGHT_RESULTS_FILE=${PLAYWRIGHT_RESULTS} npx playwright test`);
     lines.push(`     Gate those results: npx okproof gate --results ${PLAYWRIGHT_RESULTS} --strict-assertions`);
+  } else if (runner === 'ctrf') {
+    lines.push('  4. Run your tests with a CTRF reporter that writes ctrf-report.json.');
+    lines.push('     Gate those fresh results: npx okproof gate --results ctrf-report.json --strict-assertions');
+    lines.push('     If the reporter omits assertion counts, use an assertion-aware reporter or add --lint for supported test source; a recorded zero cannot be upgraded.');
+    lines.push('     To persist a local ledger for a report or Stop hook: npx okproof ingest ctrf-report.json --strict-assertions (add --lint when needed as above).');
   } else {
     lines.push('  4. Run your tests with a JUnit reporter, then: npx okproof ingest junit.xml && npx okproof gate');
   }
