@@ -62,7 +62,7 @@ import { runTamperCheck } from './tamper-cli.js';
 import { runReviewCommand } from './review-cli.js';
 import { runMatrixCommand } from './matrix-cli.js';
 import { tableCriteriaBody } from './issue-table.js';
-import { SPEC_FORMATS, specCriteria, specCriteriaBody } from './specs/index.js';
+import { SPEC_FORMATS, renderSpecCriteria, scanSpecImport, validateSpecCriteria } from './specs/index.js';
 import { norm as specNorm } from './specs/common.js';
 import { lintTests } from './lint.js';
 import { runInit, RUNNERS, type Runner } from './init.js';
@@ -81,7 +81,9 @@ import { packageVersion } from './release-info.js';
 
 const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof coverage-diff --base <ref> --lcov <lcov.info> [--min <percent>] [--branches] [--min-branches <percent>] [--report-only] [--json] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--changed-only] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] [--json] | okproof report [--out file.html] <ledger.json|dir>... | okproof export --format csv|xray|stats|metadata [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>... | okproof export --format metadata --preview | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
 /** The usage text, one command per line (the source string keeps commands apart with " | "). */
-const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
+const USAGE = USAGE_ONE_LINE
+  .replace('--from ears|openspec|speckit|spec]', '--from ears|openspec|speckit|spec [--strict-import]]')
+  .replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
 const HELP_USAGE = completeHelp(USAGE);
 
@@ -370,6 +372,7 @@ async function runSync(): Promise<number> {
   const v = new Map<string, string>();
   let check = false;
   let push = false;
+  let strictImport = false;
   let positionalIds = process.env.OKPROOF_POSITIONAL_IDS === '1';
   const rest: string[] = [];
   const list = args.slice(1);
@@ -377,6 +380,7 @@ async function runSync(): Promise<number> {
     const a = list[i]!;
     if (a === '--check') check = true;
     else if (a === '--push') push = true;
+    else if (a === '--strict-import') strictImport = true;
     else if (a === '--positional-ids') positionalIds = true;
     else if (a.startsWith('--')) {
       const eq = a.indexOf('=');
@@ -407,6 +411,10 @@ async function runSync(): Promise<number> {
     return 2;
   }
   const from = v.get('from');
+  if (strictImport && from === undefined) {
+    console.error('--strict-import requires --from <format>.');
+    return 2;
+  }
   if (from !== undefined && !SPEC_FORMATS.includes(from)) {
     console.error(`--from: unknown format "${from}". Use one of: ${SPEC_FORMATS.join(', ')}. ${USAGE}`);
     return 2;
@@ -504,8 +512,19 @@ async function runSync(): Promise<number> {
   const idNotes: string[] = [];
   if (from !== undefined) {
     try {
-      const list = specCriteria(body, from);
-      body = specCriteriaBody(body, from);
+      const { criteria, omissions } = scanSpecImport(body, from);
+      const skipped = omissions.filter((d) => d.kind === 'skipped').length;
+      const unrecognized = omissions.length - skipped;
+      const summary = [
+        `Import summary: ${criteria.length} imported, ${skipped} skipped, ${unrecognized} unrecognized (${from}).`,
+        ...omissions.map((d) => `  line ${d.line}: ${d.kind}: ${d.reason}`),
+      ];
+      if (strictImport && unrecognized > 0) summary.push('--strict-import: refusing to sync unrecognized requirement blocks.');
+      // A large diagnostic can exceed the pipe buffer. Flush it before main exits, even on strict refusal.
+      await new Promise<void>((resolve, reject) => process.stderr.write(summary.join('\n') + '\n', (e) => e ? reject(e) : resolve()));
+      if (strictImport && unrecognized > 0) return 2;
+      const list = validateSpecCriteria(criteria, from);
+      body = renderSpecCriteria(list);
       // sync keeps the id a proof file already has for a criterion with the same text. Say so when the spec now implies another.
       let have: Map<string, string> | undefined;
       try {

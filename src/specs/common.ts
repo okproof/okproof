@@ -7,6 +7,13 @@ export interface SpecCriterion {
   text: string;
 }
 
+/** A candidate or section that did not become a criterion. Reasons never include source text. */
+export interface SpecOmission {
+  line: number;
+  kind: 'skipped' | 'unrecognized';
+  reason: string;
+}
+
 export type Block =
   | { kind: 'heading'; level: number; text: string; line: number }
   | { kind: 'item'; ordered: boolean; indent: number; text: string; line: number }
@@ -155,6 +162,9 @@ export function hasWord(s: string, word: string): boolean {
 }
 
 const isAlnum = (ch: string | undefined): boolean => ch !== undefined && ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'));
+
+/** Explicit normative keywords are a syntax hint, not a test of the document's meaning. */
+export const isNormative = (text: string): boolean => hasWord(text, 'MUST') || hasWord(text, 'SHALL');
 
 /** Index of the first whole-word match of `word` (case-insensitive) at or after `from`, or -1. Linear: the scan never goes back. */
 export function indexOfWord(s: string, word: string, from = 0): number {
