@@ -19,15 +19,15 @@ const SHA_OLD = 'b'.repeat(40);
 const REPRO = '{"version":1,"criterionId":"1.1"}';
 const sha256 = (t: string): string => createHash('sha256').update(t).digest('hex');
 
-const PROOF_1 = '## #1 Billing\n- [ ] A user can sign in with a password\n- [ ] Invoices show a prorated amount\n- [ ] The export lists every invoice\n';
-const PROOF_2 = '## #2 Search\n- [ ] Search finds an invoice by number\n';
+const PROOF_1 = '## #1 Track browser\n- [ ] A user can sign in with a password\n- [ ] Tracks show their duration\n- [ ] The export lists every track\n';
+const PROOF_2 = '## #2 Search\n- [ ] Search finds a track by number\n';
 
 const tc = (name: string, extra = '') => `<testcase name="${name}" classname="c" assertions="2">${extra}</testcase>`;
 const flakyRerun = '<flakyFailure message="first attempt"/>';
 const suite = (body: string, commit?: string) =>
   `<testsuite name="shard" tests="${(body.match(/<testcase/g) ?? []).length}">${commit ? `<properties><property name="okproof.commit" value="${commit}"/></properties>` : ''}${body}</testsuite>`;
 
-/** The scenario project. Shard a: sign in, invoice, the flaky export test. Shard b: the export's clean test and search. */
+/** The scenario project. Shard a: sign in, duration, the flaky export test. Shard b: the export's clean test and search. */
 async function project(commit?: string): Promise<{ root: string; dir: string }> {
   const root = await mkdtemp(join(tmpdir(), 'okproof-c040-'));
   const dir = join(root, '.okproof');
@@ -35,12 +35,12 @@ async function project(commit?: string): Promise<{ root: string; dir: string }> 
   await mkdir(join(root, 'results'));
   await writeFile(join(dir, '1.md'), PROOF_1);
   await writeFile(join(dir, '2.md'), PROOF_2);
-  await writeFile(join(root, 'results', 'shard-a.xml'), suite(tc('sign in [okproof:1.1]') + tc('invoice [okproof:1.2]') + tc('export flaky [okproof:1.3]', flakyRerun), commit));
+  await writeFile(join(root, 'results', 'shard-a.xml'), suite(tc('sign in [okproof:1.1]') + tc('duration [okproof:1.2]') + tc('export flaky [okproof:1.3]', flakyRerun), commit));
   await writeFile(join(root, 'results', 'shard-b.xml'), suite(tc('export clean [okproof:1.3]') + tc('search [okproof:2.1]'), commit));
-  await writeFile(join(dir, 'quarantine.json'), JSON.stringify([{ test: 'export flaky [okproof:1.3]', owner: 'team-billing', expires: '2999-01-01' }]));
+  await writeFile(join(dir, 'quarantine.json'), JSON.stringify([{ test: 'export flaky [okproof:1.3]', owner: 'team-library', expires: '2999-01-01' }]));
   // A committed repro for 1.1 with a verify file that has no findings, as okproof verify leaves it.
   await writeFile(join(dir, 'repro', '1.1.json'), REPRO);
-  await writeFile(join(dir, 'verify-1.json'), JSON.stringify({ issue: '1', title: 'Billing', baseUrl: 'http://x.test', criteriaHash: criteriaHash(parseProof(PROOF_1)), results: [] }));
+  await writeFile(join(dir, 'verify-1.json'), JSON.stringify({ issue: '1', title: 'Track browser', baseUrl: 'http://x.test', criteriaHash: criteriaHash(parseProof(PROOF_1)), results: [] }));
   await writeFile(join(root, 'replays.json'), JSON.stringify({ at: new Date().toISOString(), results: [{ file: '1.1.json', sha256: sha256(REPRO), criterionId: '1.1', reproduced: false }] }));
   return { root, dir };
 }
@@ -89,7 +89,7 @@ test('combined: ingest writes one ledger per issue with both shards, the quarant
   const l1 = JSON.parse(await readFile(join(dir, 'ledger-1.json'), 'utf8'));
   assert.deepEqual(l1.results.map((f: { path: string }) => f.path), ['results/shard-a.xml', 'results/shard-b.xml']);
   assert.deepEqual(l1.entries.map((e: { verdict: string }) => e.verdict), ['met', 'met', 'met']);
-  assert.equal(l1.entries[2].quarantined[0].owner, 'team-billing');
+  assert.equal(l1.entries[2].quarantined[0].owner, 'team-library');
   assert.equal(l1.proven, true);
   // One run identity, both field sets, and readers accept either.
   assert.equal(l1.run.commit, SHA_OK);

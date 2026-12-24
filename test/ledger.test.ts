@@ -2,16 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProof, claimedCriteria, buildLedger, renderLedgerMarkdown } from '../src/index.js';
 
-const SOURCE = `## #142 Pro upgrade
-- [ ] A member can upgrade the workspace to Pro from Billing
-- [ ] Invoice preview shows a prorated amount
-- [ ] A viewer cannot see the upgrade button
+const SOURCE = `## #142 Color palette
+- [ ] A member can select blue
+- [ ] The preview shows blue
+- [ ] Green starts hidden
 `;
 
 test('parses criteria with stable ids', () => {
   const proof = parseProof(SOURCE);
   assert.equal(proof.issue, '142');
-  assert.equal(proof.title, 'Pro upgrade');
+  assert.equal(proof.title, 'Color palette');
   assert.deepEqual(proof.criteria.map((c) => c.id), ['142.1', '142.2', '142.3']);
 });
 
@@ -21,13 +21,13 @@ test('rejects a proof file without a heading or criteria', () => {
 });
 
 test('reads claimed criteria from test titles', () => {
-  assert.deepEqual(claimedCriteria('upgrade [okproof:142.1] [okproof:142.2]'), ['142.1', '142.2']);
+  assert.deepEqual(claimedCriteria('select blue [okproof:142.1] [okproof:142.2]'), ['142.1', '142.2']);
   assert.deepEqual(claimedCriteria('no tag here'), []);
 });
 
 test('untested and flaky never count as proven', () => {
   const ledger = buildLedger(parseProof(SOURCE), [
-    { title: 'upgrade [okproof:142.1]', status: 'passed', evidence: 'traces/1.zip' },
+    { title: 'select blue [okproof:142.1]', status: 'passed', evidence: 'traces/1.zip' },
     { title: 'preview [okproof:142.2]', status: 'flaky' },
   ]);
   assert.deepEqual(ledger.entries.map((e) => e.verdict), ['met', 'flaky', 'untested']);

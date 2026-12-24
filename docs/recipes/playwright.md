@@ -31,9 +31,9 @@ export default defineConfig({
 Tag the test, not the describe block:
 
 ```ts
-test('a free user sees the upgrade prompt [okproof:142.1]', async ({ page }) => {
-  await page.goto('/billing');
-  await expect(page.getByRole('button', { name: 'Upgrade' })).toBeVisible();
+test('a member sees the theme selector [okproof:142.1]', async ({ page }) => {
+  await page.goto('/settings');
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toBeVisible();
 });
 ```
 

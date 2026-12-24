@@ -5,7 +5,7 @@ to new criteria by default, so inserting or removing a line does not move those
 tags. For a hand-written line without a `{#slug}`, the parser still uses its
 position. Use `okproof check` to print the tag in either case.
 
-- `okproof sync` writes `- [ ] {#member-upgrade-pro} A member can upgrade to Pro` for a criterion it adds.
+- `okproof sync` writes `- [ ] {#member-select-theme} A member can select a theme` for a criterion it adds.
   Retained criteria that already have a stable ID keep it. Retained positional
   criteria can be renumbered when an earlier item is removed; review the warning
   and update the affected test tags. `okproof sync --positional-ids` (or

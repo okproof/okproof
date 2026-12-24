@@ -170,9 +170,9 @@ async function put(root: string, rel: string, body: string) {
   await writeFile(join(root, rel), body);
 }
 const BASE_FILES: Record<string, string> = {
-  '.okproof/7.md': '## #7 Pay\n- [ ] {#card} card payment works\n',
-  'tests/pay.test.js': "test('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\ntest('refund works', () => {\n  expect(refund()).toBe(true);\n});\n",
-  'tests/__snapshots__/pay.test.js.snap': 'exports[`pay 1`] = `ok`;\n',
+  '.okproof/7.md': '## #7 Playlist\n- [ ] {#play} play starts the selected track\n',
+  'tests/playlist.test.js': "test('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\ntest('skip advances to the next track', () => {\n  expect(skipTrack()).toBe(true);\n});\n",
+  'tests/__snapshots__/playlist.test.js.snap': 'exports[`play 1`] = `ok`;\n',
 };
 async function repoWithPr(change: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'okproof-tamper-'));
@@ -192,16 +192,16 @@ async function repoWithPr(change: (root: string) => Promise<void>) {
 
 test('okproof tamper-check: deleting a test, adding skip and only, rewriting a snapshot and exit(0) all fail; each is named', async () => {
   const root = await repoWithPr(async (r) => {
-    await put(r, 'tests/pay.test.js', "test.skip('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\ntest.only('extra', () => { process.exit(0); });\n");
-    await put(r, 'tests/__snapshots__/pay.test.js.snap', 'exports[`pay 1`] = `changed`;\n');
+    await put(r, 'tests/playlist.test.js', "test.skip('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\ntest.only('extra', () => { process.exit(0); });\n");
+    await put(r, 'tests/__snapshots__/playlist.test.js.snap', 'exports[`play 1`] = `changed`;\n');
   });
   const res = run(root, ['tamper-check', '--base', 'main']);
   assert.equal(res.status, 1, res.stdout + res.stderr);
-  for (const want of [/skip-added|\.skip\( added/, /\.only\( added/, /process\.exit\(0\) added/, /test removed: refund works/, /snapshot file changed/]) assert.match(res.stdout, want);
+  for (const want of [/skip-added|\.skip\( added/, /\.only\( added/, /process\.exit\(0\) added/, /test removed: skip advances to the next track/, /snapshot file changed/]) assert.match(res.stdout, want);
   assert.match(res.stdout, /okproof-test-change/);
   const j = JSON.parse(run(root, ['tamper-check', '--base', 'main', '--json']).stdout);
   assert.equal(j.ok, false);
-  assert.ok(j.findings.some((f: any) => f.kind === 'test-removed' && f.file === 'tests/pay.test.js'));
+  assert.ok(j.findings.some((f: any) => f.kind === 'test-removed' && f.file === 'tests/playlist.test.js'));
   assert.equal(run(root, ['tamper-check', '--base', 'main', '--allow-test-change']).status, 0);
 });
 
@@ -209,8 +209,8 @@ test('okproof tamper-check: adding tests, moving a test file and editing source 
   const root = await repoWithPr(async (r) => {
     await put(r, 'tests/extra.test.js', "test('one more', () => { expect(1).toBe(1); });\n");
     await mkdir(join(r, 'tests', 'moved'), { recursive: true });
-    await rename(join(r, 'tests', 'pay.test.js'), join(r, 'tests', 'moved', 'pay.test.js'));
-    await put(r, 'src/pay.js', 'export const pay = () => true;\n');
+    await rename(join(r, 'tests', 'playlist.test.js'), join(r, 'tests', 'moved', 'playlist.test.js'));
+    await put(r, 'src/playlist.js', 'export const play = () => true;\n');
   });
   const res = run(root, ['tamper-check', '--base', 'main']);
   assert.equal(res.status, 0, res.stdout + res.stderr);
@@ -226,9 +226,9 @@ test('okproof tamper-check: no --base is a usage error', async () => {
 
 test('okproof gate --base: a skipped test fails the gate even though everything left passes; the flags control it', async () => {
   const root = await repoWithPr(async (r) => {
-    await put(r, 'tests/pay.test.js', "test.skip('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\n");
+    await put(r, 'tests/playlist.test.js', "test.skip('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\n");
   });
-  await put(root, 'junit.xml', '<testsuite><testcase classname="pay" name="card [okproof:7.card]"/></testsuite>');
+  await put(root, 'junit.xml', '<testsuite><testcase classname="playlist" name="play [okproof:7.play]"/></testsuite>');
   const base = ['gate', '--results', 'junit.xml', '--base', 'main', '--min-level', 'E0'];
   const blocked = run(root, base);
   assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
@@ -291,9 +291,9 @@ test('more test files than the cap is an error, not a silent pass', () => {
 // ------------------------------------------------------------------ diffs that hide their content
 
 test('parseDiff: a "Binary files ... differ" test file is kept and flagged, not dropped', () => {
-  const diffs = parseDiff('diff --git a/tests/pay.test.js b/tests/pay.test.js\nindex 1..2 100644\nBinary files a/tests/pay.test.js and b/tests/pay.test.js differ\n');
+  const diffs = parseDiff('diff --git a/tests/playlist.test.js b/tests/playlist.test.js\nindex 1..2 100644\nBinary files a/tests/playlist.test.js and b/tests/playlist.test.js differ\n');
   assert.equal(diffs.length, 1);
-  assert.equal(diffs[0]!.path, 'tests/pay.test.js');
+  assert.equal(diffs[0]!.path, 'tests/playlist.test.js');
   assert.ok(tamperFindings(diffs).findings.some((f) => f.severity === 'error' && /binary/.test(f.text)));
 });
 
@@ -308,11 +308,11 @@ test('parseDiff: C-quoted paths (", \\, octal UTF-8) are unquoted, so the file i
 test('okproof tamper-check: a .gitattributes "-diff" line does not hide a skipped or deleted test', async () => {
   const root = await repoWithPr(async (r) => {
     await put(r, '.gitattributes', '*.js -diff\n');
-    await put(r, 'tests/pay.test.js', "test.skip('card works [okproof:7.card]', () => {\n  expect(pay()).toBe(true);\n});\n");
+    await put(r, 'tests/playlist.test.js', "test.skip('play starts the selected track [okproof:7.play]', () => {\n  expect(play()).toBe(true);\n});\n");
   });
   const res = run(root, ['tamper-check', '--base', 'main', '--json']);
   assert.equal(res.status, 1, res.stdout + res.stderr);
   const j = JSON.parse(res.stdout);
   assert.ok(j.findings.some((f: any) => f.kind === 'skip-added'), res.stdout);
-  assert.ok(j.findings.some((f: any) => f.kind === 'test-removed' && /refund works/.test(f.text)), res.stdout);
+  assert.ok(j.findings.some((f: any) => f.kind === 'test-removed' && /skip advances to the next track/.test(f.text)), res.stdout);
 });
