@@ -25,6 +25,12 @@ okproof links acceptance criteria to test results. It shows what passed, what fa
 
 A note disappears after reload. Export has no test. The gate exits 1, even though the agent claimed all five requirements were done. [Run the demo](examples/demo/README.md) or [read the ledger](examples/demo/out/ledger-101.md). The demo uses deliberate defects and a scripted verifier.
 
+<a name="what-proven-means-exactly"></a>
+<a name="evidence-levels"></a>
+
+> [!IMPORTANT]
+> Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](docs/trust.md).
+
 <a name="quick-start-30-seconds"></a>
 <a name="install"></a>
 
@@ -87,12 +93,6 @@ Open `proof.html` to inspect the local ledger. A fresh gate does not need a save
 <a name="how-okproof-thinks"></a>
 <a name="where-okproof-fits"></a>
 <a name="proof-first-checks"></a>
-<a name="what-proven-means-exactly"></a>
-<a name="evidence-levels"></a>
-
-> [!IMPORTANT]
-> Strict mode does not count unknown assertion counts unless supported source lint supplies evidence (`--lint` in the example). Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. See [what okproof trusts](docs/trust.md).
-
 <a name="works-with"></a>
 
 ## Bring your own tests
