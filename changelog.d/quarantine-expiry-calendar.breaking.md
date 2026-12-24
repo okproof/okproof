@@ -1,0 +1,1 @@
+Quarantine expiry now rejects impossible calendar dates and timestamps without an explicit time zone. Add `Z` or an explicit offset to a timestamp rather than relying on the runner's local time zone. Valid `YYYY-MM-DD` expires at the end of the UTC day as before.

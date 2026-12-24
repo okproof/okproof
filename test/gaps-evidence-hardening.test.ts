@@ -10,7 +10,7 @@ import { parseProof } from '../src/proof.js';
 import { committedLevel } from '../src/committed-cap.js';
 import { evaluateGate } from '../src/gate.js';
 
-const proof = parseProof('## #7 Pay\n- [ ] Pays once\n');
+const proof = parseProof('## #7 Counter\n- [ ] Counts once\n');
 
 test('a count supplied by lint is recorded as lint-upgraded, and excluded under the strict policy', () => {
   const raw: TestOutcome[] = [{ title: 'pays once [okproof:7.1]', status: 'passed', evidence: 'passed' }];
@@ -40,7 +40,7 @@ test('a hand-written committed ledger that claims E3 does not pass an E3 criteri
   const root = await mkdtemp(join(tmpdir(), 'okp-cap-'));
   const dir = join(root, '.okproof');
   await mkdir(dir);
-  const text = '## #7 Pay\n- [ ] {E3} Pays once\n';
+  const text = '## #7 Counter\n- [ ] {E3} Counts once\n';
   await writeFile(join(dir, '7.md'), text);
   try {
     const p = parseProof(text);

@@ -57,8 +57,9 @@ through a reviewed ruleset update.
 Normal maintainer approval still applies during a runner outage. If an
 eligible reviewer is unavailable, the repository owner may explicitly
 authorize an exceptional merge on the exact PR head within that same
-time-limited outage exception. That existing administrator route is
-**pull-request only**. Record the authorization and reason on the PR. The
+time-limited outage exception, only where the live ruleset permits the
+repository owner to merge through a pull request. Record the authorization
+and reason on the PR. The
 branch must be up to date, conversations resolved, and every other
 required check successful on that head. Do not use the route to bypass a
 failed check, unresolved review feedback, or a genuine macOS test failure.
@@ -67,9 +68,9 @@ it does not permit self-approval, a direct push, or broader bypass rights.
 
 ## Decisions
 
-See "Who decides" in the [README](../README.md#project): small changes need a
-pull request with passing checks and maintainer approval; larger ones need a
-written proposal open for at least 5 days.
+See [Before you start](../CONTRIBUTING.md#before-you-start): small changes
+need a pull request with passing checks and maintainer approval; larger ones
+need a written proposal open for at least 5 days.
 
 ## Succession
 

@@ -17,22 +17,22 @@ test('detectLang tells German, Spanish and French from English, and defaults to 
 });
 
 test('non-ASCII letters stay in a word and punctuation separates', () => {
-  assert.deepEqual(splitWords('Zahlungsbestätigung – über “Kasse”'), ['zahlungsbestätigung', 'über', 'kasse']);
+  assert.deepEqual(splitWords('Zeichnungsbestätigung – über “Palette”'), ['zeichnungsbestätigung', 'über', 'palette']);
 });
 
 test('German stop words are dropped from keywords; English keywords are unchanged', () => {
-  assert.deepEqual(criterionKeywords('Ein Nutzer kann die Zahlung bestätigen'), ['zahlung', 'bestätigen']);
-  assert.deepEqual(criterionKeywords('A member can upgrade to Pro'), ['member', 'upgrade', 'pro']);
+  assert.deepEqual(criterionKeywords('Ein Nutzer kann die Zeichnung bestätigen'), ['zeichnung', 'bestätigen']);
+  assert.deepEqual(criterionKeywords('A member can select blue'), ['member', 'select', 'blue']);
 });
 
 test('German compounds and inflections match; English matching is not widened', () => {
-  const keys = criterionKeywords('Ein Nutzer kann die Zahlung bestätigen');
-  const body = bodyWords('', ['Zahlungsbestätigung wird angezeigt']);
+  const keys = criterionKeywords('Ein Nutzer kann die Zeichnung bestätigen');
+  const body = bodyWords('', ['Zeichnungsbestätigung wird angezeigt']);
   assert.equal(missingKeywords(keys, body, 'de').length < keys.length, true);
-  assert.equal(missingKeywords(['zahlung'], bodyWords('', ['zahlungen']), 'de').length, 0);
+  assert.equal(missingKeywords(['zeichnung'], bodyWords('', ['zeichnungen']), 'de').length, 0);
   // Same compound under the English rules is still a different word.
-  assert.equal(missingKeywords(['payment'], bodyWords('', ['paymentconfirmation']), 'en').length, 1);
-  assert.deepEqual(foreignForms('zahlungen', 'de').slice(0, 2), ['zahlungen', 'zahl']);
+  assert.equal(missingKeywords(['drawing'], bodyWords('', ['drawingconfirmation']), 'en').length, 1);
+  assert.deepEqual(foreignForms('zeichnungen', 'de').slice(0, 2), ['zeichnungen', 'zeichn']);
 });
 
 test('lint does not flag a German test whose title carries the criterion words', async () => {
@@ -40,8 +40,8 @@ test('lint does not flag a German test whose title carries the criterion words',
   try {
     await mkdir(join(dir, '.okproof'));
     await mkdir(join(dir, 'tests'));
-    await writeFile(join(dir, '.okproof', '5.md'), '## #5 Kasse\n- [ ] Die Zahlungsbestätigung wird nach dem Kauf angezeigt\n');
-    await writeFile(join(dir, 'tests', 'a.spec.ts'), "test('Zahlung wird bestätigt [okproof:5.1]', () => { expect(run()).toBe('ok'); });\n");
+    await writeFile(join(dir, '.okproof', '5.md'), '## #5 Palette\n- [ ] Die Zeichnungsbestätigung wird nach dem Speichern angezeigt\n');
+    await writeFile(join(dir, 'tests', 'a.spec.ts'), "test('Zeichnung wird bestätigt [okproof:5.1]', () => { expect(run()).toBe('ok'); });\n");
     const r = await lintTests({ dir });
     assert.equal(r.unrelated.length, 0);
     await writeFile(join(dir, 'tests', 'a.spec.ts'), "test('Login [okproof:5.1]', () => { expect(run()).toBe('ok'); });\n");
@@ -56,8 +56,8 @@ test('lint counts a title that holds the criterion words even when the body does
   try {
     await mkdir(join(dir, '.okproof'));
     await mkdir(join(dir, 'tests'));
-    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] Members can upgrade subscription\n');
-    await writeFile(join(dir, 'tests', 'a.spec.ts'), "test('members can upgrade subscription [okproof:5.1]', () => { expect(helper()).toBe(3); });\n");
+    await writeFile(join(dir, '.okproof', '5.md'), '## #5 T\n- [ ] Members can select a palette\n');
+    await writeFile(join(dir, 'tests', 'a.spec.ts'), "test('members can select a palette [okproof:5.1]', () => { expect(helper()).toBe(3); });\n");
     assert.equal((await lintTests({ dir })).unrelated.length, 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -65,15 +65,15 @@ test('lint counts a title that holds the criterion words even when the body does
 });
 
 test('brief-check finds rules in German, Spanish and French briefs', () => {
-  const de = parseBrief('# Zahlung\n\nEin Nutzer darf nicht doppelt belastet werden.\nSitzungen müssen nach 30 Minuten ablaufen.\nDie Daten werden immer verschlüsselt.\n');
+  const de = parseBrief('# Zeichnung\n\nEin Nutzer darf nicht doppelt klicken.\nSitzungen müssen nach 30 Minuten ablaufen.\nDie Daten werden immer verschlüsselt.\n');
   assert.equal(de.rules.length, 3);
   assert.equal(de.rules[0]!.negated, true);
   assert.equal(de.rules[1]!.modal, 'must');
-  const es = parseBrief('El usuario nunca debe ser cobrado dos veces.\nLa sesion debe expirar.\n');
+  const es = parseBrief('El usuario nunca debe pulsar dos veces.\nLa sesion debe expirar.\n');
   assert.equal(es.rules.length, 2);
-  const fr = parseBrief('Un utilisateur ne doit jamais être facturé deux fois.\nLa session doit expirer.\n');
+  const fr = parseBrief('Un utilisateur ne doit jamais cliquer deux fois.\nLa session doit expirer.\n');
   assert.equal(fr.rules.length, 2);
-  assert.equal(parseBrief('A user is charged once.').rules.length, 0);
+  assert.equal(parseBrief('A user clicks once.').rules.length, 0);
 });
 
 test('brief-check covers a German rule with a German criterion', () => {

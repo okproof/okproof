@@ -9,6 +9,9 @@ const MAX_LIST_BYTES = 50 * 1024 * 1024;
 /** Separators between a test's title path parts: Playwright's "›", okproof's and many runners' ">". */
 const SEP = /\s+(?:›|>)\s+/;
 const LOCATION = /^[^\s].*:\d+(?::\d+)?$/;
+// Recognize complete reporter messages, not a plain title beginning with the same words.
+const LIST_TOTAL = /^Total:\s+\d+\s+tests?(?: in \d+ files?)?$/i;
+const RUN_HEADER = /^Running \d+ tests?(?: using \d+ workers?(?:, shard \d+ of \d+)?(?:, shuffle seed -?\d+)?)?$/i;
 
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
@@ -22,11 +25,19 @@ export interface TestsList {
 
 /** The title path of one listing line, or undefined for a header, a total or a blank line. */
 export function listedTitle(line: string): string | undefined {
-  let s = line.replace(/\r$/, '').trim();
-  if (s === '' || /^Listing tests:?$/i.test(s) || /^Total:\s+\d+\s+tests?\b/i.test(s) || /^Running \d+ tests?\b/i.test(s)) return undefined;
-  // `--reporter=list` lines: a status mark and a running number before the project, a duration after the title.
-  s = s.replace(/^(?:[✓✔✘×xo\-·-]|ok|\d+\))?\s*/u, '').replace(/^\d+\s+/, '').replace(/\s+\(\d+(?:\.\d+)?m?s\)$/, '');
+  const s = line.trim();
+  if (s === '' || /^Listing tests:?$/i.test(s) || LIST_TOTAL.test(s) || RUN_HEADER.test(s)) return undefined;
   const parts = s.split(SEP).map(squash).filter((p) => p !== '');
+  // A list reporter row has an ordinal and a source location, optionally after a status mark and project.
+  // A plain title can start with the same letters/digits or end with text that looks like a duration.
+  const first = parts[0] ?? '';
+  const unnumbered = first.replace(/^(?:(?:[✓✔✘×xo·-]|ok|\d+\))\s+)?\d+\s+/u, '');
+  const sourceIndex = /^\[[^\]]*\]$/.test(unnumbered) ? 1 : 0;
+  const source = sourceIndex === 0 ? unnumbered : (parts[1] ?? '');
+  if (unnumbered !== first && parts.length > sourceIndex + 1 && LOCATION.test(source)) {
+    parts[0] = unnumbered;
+    parts[parts.length - 1] = parts[parts.length - 1]!.replace(/\s+\(\d+(?:\.\d+)?m?s\)$/, '');
+  }
   if (parts.length > 1) {
     if (/^\[[^\]]*\]$/.test(parts[0]!)) parts.shift(); // [project]
     if (parts.length > 1 && LOCATION.test(parts[0]!)) parts.shift(); // file.spec.ts:3:5

@@ -4,12 +4,12 @@
   "title": "Sample replay evidence",
   "entries": [
     {
-      "id": "45.currency",
-      "text": "Keep the payment currency after retry",
+      "id": "45.theme",
+      "text": "Keep the selected theme after retry",
       "verdict": "met",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:45.currency]",
+          "title": "Playlist behavior [okproof:45.theme]",
           "status": "passed",
           "assertions": 2
         }
