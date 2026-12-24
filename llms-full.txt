@@ -2397,7 +2397,7 @@ the gate unless a reviewer adds the override label):
 ```
 
 Create a key with `ssh-keygen -t ed25519 -f okproof_ed25519` and sign with `--sign-key <private key file>` (an
-unencrypted key file).
+unencrypted key file). Relative key paths are resolved from the directory where you invoke okproof.
 
 GnuPG signatures are not supported; only SSH.
 
