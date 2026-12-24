@@ -15,6 +15,24 @@ function run(cwd: string, command: string, args: string[], input?: string): stri
   return r.stdout;
 }
 
+const expectedIndexLinks = [
+  "https://okproof.github.io/okproof/reference.html#use-with-coding-agents",
+  "https://okproof.github.io/okproof/review-findings.html",
+];
+
+function checkIndexLinks(indexLine: string): void {
+  const destinations = Array.from(indexLine.matchAll(/\]\(([^)]+)\)/g), (match) => match[1]);
+  assert.deepEqual(destinations, expectedIndexLinks, 'short index contains exactly the documented link targets');
+}
+
+test('short inventory index requires the exact documented link destinations', () => {
+  const line = expectedIndexLinks.map((url, i) => `[page ${i + 1}](${url})`).join(' ');
+  checkIndexLinks(line);
+  assert.throws(() => checkIndexLinks(line.replace('#use-with-coding-agents', '#use-with-coding-agents-notes')));
+  assert.throws(() => checkIndexLinks(line.replace('review-findings.html', 'review-findings.html?view=summary')));
+  assert.throws(() => checkIndexLinks(line + ' [extra](https://example.invalid/notes)'));
+});
+
 test('homepage and short agent index list the actual packed MCP tools', { timeout: 240_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'okproof-mcp-site-inventory-'));
   try {
@@ -48,11 +66,10 @@ test('homepage and short agent index list the actual packed MCP tools', { timeou
     assert.deepEqual([...indexLine.matchAll(/`(okproof_[a-z_]+)`/g)].map((m) => m[1]).sort(), actual, 'short index enumerates actual tools');
     assert.equal(index, readFileSync(join(repo, 'llms.txt'), 'utf8'));
     assert.match(agentSection, /href="reference\.html#use-with-coding-agents"/);
-    assert.match(indexLine, /https:\/\/okproof\.github\.io\/okproof\/reference\.html#use-with-coding-agents/);
+    checkIndexLinks(indexLine);
     assert.match(readFileSync(join(out, 'reference.html'), 'utf8'), /id="use-with-coding-agents"/);
     assert.match(agentSection, /href="review-findings\.html"/);
     assert.ok(pages.includes('review-findings.html'));
-    assert.match(indexLine, /https:\/\/okproof\.github\.io\/okproof\/review-findings\.html/);
     assert.match(agentSection, /Reproduction commands require explicit opt-in/);
     assert.match(indexLine, /require explicit permission from both server and caller/);
   } finally {
