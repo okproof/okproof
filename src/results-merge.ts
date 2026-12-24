@@ -11,11 +11,11 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
-import { parseJUnit } from './junit.js';
+import { MAX_RESULTS_BYTES, parseJUnit } from './junit.js';
 import type { TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
-import { readResultsFile } from './results-file.js';
-import { streamResultsIfLarge } from './results-stream.js';
+import { readResultsFileWithSize } from './results-file.js';
+import { MAX_STREAM_BYTES, streamResultsIfLarge } from './results-stream.js';
 
 export const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -28,9 +28,28 @@ export function parseResults(text: string, file: string, format?: string): TestO
   return kind === 'ctrf' ? parseCTRF(text) : parseJUnit(text);
 }
 
-/** Most result files one run may read, and the most bytes across them. */
 export const MAX_RESULT_FILES = 1000;
+/** Preserve the existing aggregate limit for buffered files. Streaming has a separate whole-run limit. */
 export const MAX_TOTAL_RESULT_BYTES = 200 * 1024 * 1024;
+
+interface ResultInputLimits {
+  bufferedFileBytes: number;
+  bufferedRunBytes: number;
+  runBytes: number;
+}
+
+const DEFAULT_INPUT_LIMITS: ResultInputLimits = {
+  bufferedFileBytes: MAX_RESULTS_BYTES,
+  bufferedRunBytes: MAX_TOTAL_RESULT_BYTES,
+  runBytes: MAX_STREAM_BYTES,
+};
+
+function byteLimit(bytes: number): string {
+  const mib = 1024 * 1024;
+  if (bytes >= 1024 * mib && bytes % (1024 * mib) === 0) return `${bytes / (1024 * mib)} GiB`;
+  if (bytes >= mib && bytes % mib === 0) return `${bytes / mib} MiB`;
+  return `${bytes} bytes`;
+}
 const MAX_WALK_ENTRIES = 200_000;
 
 export interface ResultsFileRecord {
@@ -182,13 +201,17 @@ export function mergeOutcomes(parts: TestOutcome[][]): TestOutcome[] {
   return out;
 }
 
-/** Reads, parses and merges every file the specs name. */
 /** Playwright's JUnit reporter writes [[ATTACHMENT|path]] markers into system-out, which other runners do not. */
 function looksLikePlaywrightJUnit(text: string): boolean {
   return text.includes('[[ATTACHMENT|') && text.includes('<testsuite');
 }
 
-export async function loadResults(specs: string[], opts: { format?: string; cwd?: string; literal?: boolean } = {}): Promise<LoadedResults> {
+/** Reads, parses and merges every file the specs name. */
+export async function loadResults(
+  specs: string[],
+  opts: { format?: string; cwd?: string; literal?: boolean } = {},
+  limits: ResultInputLimits = DEFAULT_INPUT_LIMITS,
+): Promise<LoadedResults> {
   const cwd = opts.cwd ?? process.cwd();
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
   const paths = opts.literal ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
@@ -198,11 +221,18 @@ export async function loadResults(specs: string[], opts: { format?: string; cwd?
   const files: ResultsFileRecord[] = [];
   const warnings: string[] = [];
   let total = 0;
+  let bufferedTotal = 0;
   for (const p of paths) {
-    // Above the in-memory cap, JUnit and CTRF are read as a stream (results-stream.ts); other formats keep the size error below.
-    const big = await streamResultsIfLarge(p, opts.format);
+    const rel = slashes(relative(cwd, p));
+    const checkRunBytes = (bytes: number): void => {
+      if (total + bytes > limits.runBytes) {
+        throw new Error(`Combined test results exceed the ${byteLimit(limits.runBytes)} limit while reading ${rel}. Split the run or drop noisy output (system-out).`);
+      }
+    };
+    // Above the in-memory cap, JUnit and CTRF are read as a stream; other formats keep the per-file size error.
+    const big = await streamResultsIfLarge(p, opts.format, limits.bufferedFileBytes, checkRunBytes);
     if (big) {
-      const rel = slashes(relative(cwd, p));
+      total += big.bytes;
       if (big.playwrightJUnit) warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
       warnings.push(`okproof: ${rel} is ${Math.round(big.bytes / (1024 * 1024))} MB; it was read as a stream.`);
       parts.push(big.outcomes);
@@ -210,19 +240,23 @@ export async function loadResults(specs: string[], opts: { format?: string; cwd?
       files.push({ path: rel, sha256: big.sha256 });
       continue;
     }
-    const text = await readResultsFile(p);
+    const { text, bytes } = await readResultsFileWithSize(p, limits.bufferedFileBytes, (size) => {
+      checkRunBytes(size);
+      if (bufferedTotal + size > limits.bufferedRunBytes) {
+        throw new Error(`Buffered test results exceed the ${byteLimit(limits.bufferedRunBytes)} limit while reading ${rel}. Split the run or drop noisy output (system-out).`);
+      }
+    });
+    total += bytes;
+    bufferedTotal += bytes;
     if (looksLikePlaywrightJUnit(text)) {
-      warnings.push(`okproof: ${slashes(relative(cwd, p))} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
+      warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
     }
-    total += text.length;
-    if (total > MAX_TOTAL_RESULT_BYTES) throw new Error(`Test results across all files are larger than ${MAX_TOTAL_RESULT_BYTES / (1024 * 1024)} MB.`);
     parts.push(parseResults(text, p, opts.format));
     try {
       metas.push(inspectResults(text, p, opts.format));
     } catch {
       /* parseResults already accepted the file; a failed inspection only means no build identity */
     }
-    const rel = slashes(relative(cwd, p));
     files.push({ path: rel, sha256: sha256Hex(text) });
   }
   const digest = files.length === 1 ? files[0]!.sha256 : sha256Hex(files.map((f) => `${f.path}:${f.sha256}`).join('\n'));
