@@ -4,11 +4,11 @@
   "entries": [
     {
       "id": "46.view",
-      "text": "Show the receipt",
+      "text": "Show the playlist",
       "verdict": "met",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:46.view]",
+          "title": "Playlist behavior [okproof:46.view]",
           "status": "passed",
           "assertions": 1
         }

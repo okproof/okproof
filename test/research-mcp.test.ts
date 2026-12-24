@@ -14,7 +14,7 @@ import { startMcpServer, MAX_LINE_CHARS } from '../src/mcp/server.js';
 async function project(): Promise<string> {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-rmcp-'));
   await mkdir(join(cwd, '.okproof'));
-  await writeFile(join(cwd, '.okproof', '142.md'), '## #142 Pro upgrade\n\n- [ ] Member can upgrade\n- [ ] {#bill} Invoice shows proration\n');
+  await writeFile(join(cwd, '.okproof', '142.md'), '## #142 Color palette\n\n- [ ] Blue can be selected\n- [ ] {#preview} The preview shows blue\n');
   return cwd;
 }
 
@@ -29,7 +29,7 @@ test('B-03: an invalid criterion is refused and the proof file is left byte-for-
   try {
     const path = join(cwd, '.okproof', '142.md');
     const before = await readFile(path, 'utf8');
-    for (const text of ['{#Bad} sign in', '{#bill} duplicate id']) {
+    for (const text of ['{#Bad} sign in', '{#preview} duplicate id']) {
       const r = await call(cwd, 'okproof_add_criterion', { issue: '142', text });
       assert.equal(r.isError, true, text);
       assert.match(r.text, /Not added/);
@@ -37,9 +37,9 @@ test('B-03: an invalid criterion is refused and the proof file is left byte-for-
     }
     // The file still parses, so check/gate keep working.
     assert.equal((await call(cwd, 'okproof_criteria')).isError, false);
-    const ok = await call(cwd, 'okproof_add_criterion', { issue: '142', text: 'Downgrade works' });
+    const ok = await call(cwd, 'okproof_add_criterion', { issue: '142', text: 'Palette resets' });
     assert.equal(ok.isError, false);
-    assert.match(ok.text, /Added criterion 142\.downgrade-works/);
+    assert.match(ok.text, /Added criterion 142\.palette-resets/);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -91,12 +91,12 @@ test('E-15(a): okproof_status can rebuild from a results file instead of committ
   try {
     // A hand-written committed ledger claims everything is met...
     const entries = [
-      { id: '142.1', text: 'Member can upgrade', verdict: 'met', tests: [{ title: 'x', status: 'passed' }] },
-      { id: '142.bill', text: 'Invoice shows proration', verdict: 'met', tests: [{ title: 'y', status: 'passed' }] },
+      { id: '142.1', text: 'Blue can be selected', verdict: 'met', tests: [{ title: 'x', status: 'passed' }] },
+      { id: '142.preview', text: 'The preview shows blue', verdict: 'met', tests: [{ title: 'y', status: 'passed' }] },
     ];
-    await writeFile(join(cwd, '.okproof', 'ledger-142.json'), JSON.stringify({ issue: '142', title: 'Pro upgrade', entries, proven: true }));
+    await writeFile(join(cwd, '.okproof', 'ledger-142.json'), JSON.stringify({ issue: '142', title: 'Color palette', entries, proven: true }));
     // ...but the real results only cover one criterion.
-    await writeFile(join(cwd, 'junit.xml'), '<testsuite><testcase name="upgrade [okproof:142.1]" assertions="2"/></testsuite>');
+    await writeFile(join(cwd, 'junit.xml'), '<testsuite><testcase name="select blue [okproof:142.1]" assertions="2"/></testsuite>');
     const r = await call(cwd, 'okproof_status', { results: 'junit.xml' });
     assert.match(r.text, /^Not done: 1 of 2 criteria proven/);
     assert.match(r.text, /rebuilt now from junit\.xml/);
@@ -115,7 +115,7 @@ function git(cwd: string, ...a: string[]): void {
 test('E-15(d): status shows run identity and refuses "Done" when the ledger predates HEAD', async () => {
   const cwd = await project();
   try {
-    await writeFile(join(cwd, 'junit.xml'), '<testsuite><testcase name="a [okproof:142.1]" assertions="2"/><testcase name="b [okproof:142.bill]" assertions="2"/></testsuite>');
+    await writeFile(join(cwd, 'junit.xml'), '<testsuite><testcase name="a [okproof:142.1]" assertions="2"/><testcase name="b [okproof:142.preview]" assertions="2"/></testsuite>');
     const ingest = spawnSync(process.execPath, [join(process.cwd(), 'dist', 'src', 'cli.js'), 'ingest', 'junit.xml', '.okproof'], { cwd, encoding: 'utf8', env: cleanEnv({ OKPROOF_NO_COMMENT: '1' }) });
     assert.equal(ingest.status, 0, ingest.stderr);
     const ledger = JSON.parse(await readFile(join(cwd, '.okproof', 'ledger-142.json'), 'utf8'));

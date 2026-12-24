@@ -22,8 +22,8 @@
 // okproof lint   [--tests <path>] [--strict-relevance] [--max-claims N] [dir]  flag tagged tests that assert nothing or only trivially (exit 1); warn on tests unrelated to their criterion or claiming more than N criteria (default 3)
 // okproof init [--issue N --title T] [--runner r] [--agents] [--workflow [--split]] [--hooks] [--yes]
 // okproof draft --issue <n> --issue-body <file> [--runner r]   proof file and failing tagged test stubs from an issue
-// okproof coverage-diff --base <ref> --lcov <file> [--min pct]  changed source lines no test ran
-// okproof export --format csv|xray|stats <ledger.json|dir>...  traceability CSV, Xray import, proof rate per folder
+// okproof coverage-diff --base <ref> --lcov <file> [--min pct] [--branches] [--min-branches pct]  changed source lines no test ran
+// okproof export --format csv|xray|stats|metadata <ledger.json|dir>...  traceability, reports and sharing summaries
 //                                 scaffold .okproof/, and optionally CI and agent files; never overwrites
 // okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir]
 //                                 differential proof: run the tests on the base and on HEAD; a test that passes on both proves nothing
@@ -37,6 +37,7 @@ import { errorMessage } from './errors.js';
 import { safeWriteFile } from './safe-write.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Writable } from 'node:stream';
 import { parseProof, compareToIssueBody, splitStableId } from './proof.js';
 import { FILE_SOURCES, githubSource } from './issue-sources.js';
 import { syncProofFile, describeSync, issueCriteria } from './sync.js';
@@ -47,6 +48,7 @@ import { runExplain } from './explain.js';
 import { renderSuggestions, suggestTests } from './suggest.js';
 import { parseTagScope, type TagScope } from './tag-scope.js';
 import { proofDirs, takeValues } from './args.js';
+import { completeHelp } from './cli-usage.js';
 import { parseIssueList } from './gate.js';
 // The verifier, the browser driver, the MCP server and the less used commands are loaded when their command runs,
 // so `gate`, `ingest` and the agent hooks do not pay for them on every call.
@@ -77,10 +79,11 @@ import { runTagHash } from './taghash.js';
 import { runBriefCheckCli } from './brief-cli.js';
 import { packageVersion } from './release-info.js';
 
-const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof coverage-diff --base <ref> --lcov <lcov.info> [--min <percent>] [--report-only] [--json] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--changed-only] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] [--json] | okproof report [--out file.html] <ledger.json|dir>... | okproof export --format csv|xray|stats [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>... | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
+const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof coverage-diff --base <ref> --lcov <lcov.info> [--min <percent>] [--branches] [--min-branches <percent>] [--report-only] [--json] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--changed-only] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] [--json] | okproof report [--out file.html] <ledger.json|dir>... | okproof export --format csv|xray|stats|metadata [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>... | okproof export --format metadata --preview | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
 /** The usage text, one command per line (the source string keeps commands apart with " | "). */
 const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
+const HELP_USAGE = completeHelp(USAGE);
 
 /** The usage lines of one command (`okproof gate --help`, `okproof help gate`), or undefined for an unknown command. */
 function commandUsage(usage: string, command: string): string | undefined {
@@ -90,19 +93,20 @@ function commandUsage(usage: string, command: string): string | undefined {
   return `Usage:\n${lines.join('\n')}${notes ? `\n\n${notes}` : ''}`;
 }
 
-const helpFor = argv[0] === 'help' ? argv[1] : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
+const helpTarget = argv[1] === '--help' || argv[1] === '-h' ? 'help' : argv[1];
+const helpFor = argv[0] === 'help' ? helpTarget : argv.slice(1).some((a) => a === '--help' || a === '-h') ? argv[0] : undefined;
 if (argv[0] === '--help' || argv[0] === '-h' || (argv[0] === 'help' && helpFor === undefined)) {
-  console.log(USAGE);
-  process.exit(0);
+  console.log(HELP_USAGE);
+  await exitAfterOutput(0);
 }
 if (helpFor !== undefined && !helpFor.startsWith('-')) {
-  const one = commandUsage(USAGE, helpFor);
-  console.log(one ?? `Unknown command "${helpFor}".\n\n${USAGE}`);
-  process.exit(one === undefined ? 2 : 0);
+  const one = commandUsage(HELP_USAGE, helpFor);
+  console.log(one ?? `Unknown command "${helpFor}".\n\n${HELP_USAGE}`);
+  await exitAfterOutput(one === undefined ? 2 : 0);
 }
 if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
-  process.exit(0);
+  await exitAfterOutput(0);
 }
 const JSON_COMMANDS = new Set(['check', 'gate', 'lint', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
@@ -119,9 +123,11 @@ let jsonFlag = false;
 let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
-const args: string[] = [];
+// Export serializes existing ledgers. Its own parser must see --format and reject evaluation flags.
+const exportOwnsArgs = argv[0] === 'export';
+const args: string[] = exportOwnsArgs ? [...argv] : [];
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
-for (let i = 0; i < argv.length; i++) {
+for (let i = 0; !exportOwnsArgs && i < argv.length; i++) {
   // For ingest only: gate parses its own --require-issues.
   if (argv[0] === 'ingest' && argv[i] === '--require-issues') requireIssuesFlag = argv[++i];
   else if (argv[0] === 'ingest' && argv[i].startsWith('--require-issues=')) requireIssuesFlag = argv[i].slice('--require-issues='.length);
@@ -131,7 +137,7 @@ for (let i = 0; i < argv.length; i++) {
     const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
     if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
       console.error(`--max-claims needs a positive whole number. ${USAGE}`);
-      process.exit(2);
+      await exitAfterOutput(2);
     }
     maxClaims = Number(raw);
   }
@@ -752,10 +758,44 @@ async function main(): Promise<number> {
   return 2;
 }
 
+function flushPendingOutput(stream: Writable): Promise<Error | undefined> {
+  if (stream.errored) return Promise.resolve(stream.errored);
+  if (stream.destroyed || stream.writableEnded) return Promise.resolve(new Error('Output stream closed before flushing'));
+  if (stream.writableLength === 0) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    // A zero-length write adds no bytes. Its callback is ordered behind
+    // queued writes, including a large document on an asynchronous pipe.
+    const onError = (error: Error): void => resolve(error);
+    stream.once('error', onError);
+    stream.write('', (error) => {
+      // The error event follows an errored write callback; keep its listener.
+      if (error) onError(error);
+      else {
+        stream.off('error', onError);
+        resolve(stream.errored ?? (stream.destroyed ? new Error('Output stream closed before flushing') : undefined));
+      }
+    });
+  });
+}
+
+async function exitAfterOutput(code: number): Promise<never> {
+  const [stdoutError, stderrError] = await Promise.all([
+    flushPendingOutput(process.stdout),
+    flushPendingOutput(process.stderr),
+  ]);
+  const outputError = stdoutError ?? stderrError;
+  if (outputError && !stderrError && !process.stderr.destroyed) {
+    console.error(`okproof: could not finish writing command output: ${errorMessage(outputError)}`);
+    await flushPendingOutput(process.stderr);
+  }
+  // Keep the CLI's explicit shutdown and the command's nonzero result.
+  process.exit(outputError && code === 0 ? 2 : code);
+}
+
 main().then(
-  (code) => process.exit(code),
+  exitAfterOutput,
   (err: Error) => {
     console.error(err.message);
-    process.exit(2);
+    return exitAfterOutput(2);
   },
 );
