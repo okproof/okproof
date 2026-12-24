@@ -90,6 +90,17 @@ gh attestation verify okproof-X.Y.Z.tgz --repo okproof/okproof
 git ls-remote --tags https://github.com/okproof/okproof v0 vX.Y.Z   # compares current v0 with the release tag
 ```
 
+### Update the public installation pin
+
+The site uses the reviewed stable version in `site/published-version.txt` for both
+its install command and its structured software-version metadata. A development
+version bump must not advance that marker. After the publish succeeds, confirm
+that `npm view okproof@X.Y.Z version dist.tarball` resolves the exact released
+version and run the first-proof quick start in a clean project using that exact
+package. Then update the marker through a reviewed follow-up on main; check
+`node scripts/build-site.mjs` and verify the deployed homepage shows the same
+version in both places. The Pages build is offline and never queries npm.
+
 ## If something fails
 
 - **Tag/version mismatch.** Nothing was published. Delete the release and tag,

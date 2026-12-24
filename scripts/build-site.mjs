@@ -593,7 +593,16 @@ ${body}
 export function buildSite({ root = process.cwd(), out = join(root, '_site') } = {}) {
   root = resolve(root);
   out = resolve(out);
-  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  // This is a reviewed release marker, not the development package version.
+  // Validate before touching the output directory; the build stays offline.
+  const marker = join(root, 'site', 'published-version.txt');
+  if (!existsSync(marker) || !lstatSync(marker).isFile()) {
+    throw new Error('site/published-version.txt must be a regular file containing the published stable version');
+  }
+  const publishedVersion = readFileSync(marker, 'utf8').trim();
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(publishedVersion)) {
+    throw new Error('site/published-version.txt must contain a stable version (X.Y.Z)');
+  }
   const sources = discoverSources(root);
   const outBySrc = new Map(sources.map((s) => [s.src, s.out]));
 
@@ -604,10 +613,11 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
   const siteDir = join(root, 'site');
   if (existsSync(siteDir) && notLink(siteDir)) {
     for (const f of readdirSync(siteDir)) {
+      if (f === 'published-version.txt') continue;
       const from = join(siteDir, f);
       if (!notLink(from)) continue;
       if (/\.(html|xml|txt|css|svg)$/.test(f)) {
-        const text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, pkg.version);
+        const text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, publishedVersion);
         writeFileSync(join(out, f), text);
       } else copyFileSync(from, join(out, f));
     }
