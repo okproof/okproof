@@ -57,7 +57,7 @@ A test claims a criterion by carrying `[okproof:<id>]` in the title the runner r
 
 ### Limits worth knowing
 
-- The Playwright reporter counts `expect` steps only. Assertions made with `node:assert` or chai inside a Playwright test are not steps, so such a test reports 0 assertions (it can be unproven with strict assertions). Passes cannot be counted from them; use `expect`, or let lint find the assertion.
+- The okproof Playwright reporter counts `expect` steps only. Assertions made with `node:assert` or chai inside a Playwright test are not counted; when no `expect` steps ran, the reporter records 0. A recorded zero makes the test weak even without strict assertions; source lint cannot raise a recorded zero. Use Playwright's `expect` or an assertion-aware reporter that measures the actual assertions. A missing assertion count (not zero) can instead be supplemented by explicit source lint (`--lint`), subject to the configured policy.
 - Relevance matching (lint, `suggest`) stems English words only. Criteria and test names in other languages get weaker relevance signals.
 - `okproof suggest` is advisory. It never edits a test.
 
