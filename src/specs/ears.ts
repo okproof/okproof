@@ -10,7 +10,7 @@
 // (any case). Its id comes from the structure: the first criterion under "Requirement 3" is `r3-1`. A heading or
 // plain line "Requirement <n>" (a number with a digit in it, an optional colon and title after it) starts a requirement;
 // criteria before the first one are `ac-1`, `ac-2`, ... in order.
-import { blocks, hasWord, slug, startsWithWord, type SpecCriterion } from './common.js';
+import { blocks, hasWord, isNormative, slug, startsWithWord, type SpecCriterion, type SpecOmission } from './common.js';
 
 const STARTERS = ['WHEN', 'WHILE', 'IF', 'WHERE', 'THE'];
 
@@ -34,26 +34,52 @@ function hasColonAfterNumber(text: string): boolean {
   return text[i] === ':';
 }
 
-export function parseEars(text: string): SpecCriterion[] {
+export function parseEars(text: string, omissions?: SpecOmission[]): SpecCriterion[] {
   const out: SpecCriterion[] = [];
   let req: string | undefined;
   let n = 0;
   let loose = 0;
+  let reqLine = 0;
+  let reported = false;
+  let acceptanceLevel = 0;
+  const endRequirement = (): void => {
+    if (reqLine > 0 && n === 0 && !reported) omissions?.push({
+      line: reqLine, kind: 'unrecognized', reason: 'numbered requirement has no supported acceptance criteria',
+    });
+  };
   for (const b of blocks(text)) {
     if (b.kind === 'heading' || b.kind === 'para') {
       const r = requirementNumber(b.text.replace(/:$/, ''));
       // A long plain line is a boundary only when the number is followed by a colon ("Requirement 3: title"), the strong
       // signal; without it a long line is more likely prose that happens to begin with the word.
       if (r !== undefined && (b.kind === 'heading' || b.text.length < 200 || hasColonAfterNumber(b.text))) {
+        endRequirement();
         req = slug(r) || undefined;
+        reqLine = b.line;
         n = 0;
+        reported = false;
+        acceptanceLevel = 0;
         continue;
       }
     }
-    if (b.kind === 'heading') continue;
-    if (!STARTERS.some((w) => startsWithWord(b.text, w)) || !hasWord(b.text, 'SHALL')) continue;
+    if (b.kind === 'heading') {
+      if (b.level <= acceptanceLevel) acceptanceLevel = 0;
+      if (b.text.toLowerCase().replace(/:$/, '') === 'acceptance criteria') acceptanceLevel = b.level;
+      continue;
+    }
+    const starts = STARTERS.some((w) => startsWithWord(b.text, w));
+    if (!starts || !hasWord(b.text, 'SHALL')) {
+      if (omissions && ((starts && isNormative(b.text))
+        || (b.kind === 'item' && ((reqLine > 0 && isNormative(b.text))
+          || (acceptanceLevel > 0 && starts && !startsWithWord(b.text, 'THE')))))) {
+        omissions.push({ line: b.line, kind: 'unrecognized', reason: 'expected an EARS starter (WHEN, WHILE, IF, WHERE or THE) and SHALL' });
+        reported = true;
+      }
+      continue;
+    }
     if (req === undefined) out.push({ id: `ac-${++loose}`, text: b.text });
     else out.push({ id: `r${req}-${++n}`, text: b.text });
   }
+  endRequirement();
   return out;
 }
