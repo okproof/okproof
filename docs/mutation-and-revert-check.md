@@ -4,7 +4,7 @@ Both ask the same question from two sides: do the tests that claim a criterion r
 
 ## `okproof revert-check`
 
-Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Usage is in the README.
+Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Missing or unexecuted tagged outcomes are inconclusive, not coverage; version 2 revert receipts require observed tagged failure. Re-run legacy revert receipts. Mutation mode below retains its separate heuristic. Usage is in the README.
 
 ## `okproof revert-check --mutate`
 

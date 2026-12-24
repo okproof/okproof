@@ -525,7 +525,7 @@ Evidence level E3 ("survived adversarial verification") rests on three kinds of 
 | --- | --- | --- |
 | `verify-<n>.json` | `okproof verify` | a criterion's verdict is `held` |
 | `diff-<n>.json` | `okproof diff` (differential proof) | a criterion is `proven-by-change` or `covered` |
-| `revert-<n>.json` | `okproof revert-check` | a criterion is `proven-by-change` or `covered` |
+| `revert-<n>.json` | `okproof revert-check` | version 2 `covered`, backed by an observed tagged failure |
 
 (`mutate-<n>.json` is written the same way and carries the same stamp.) These files are the output of a job. They are not
 something a person or a pull request writes. If anyone could commit them, anyone could claim E3 without a verifier ever running.
@@ -910,7 +910,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 - Every claiming test must be `passed`. Any flaky test makes the criterion `flaky`; anything else not passed makes it `failed`.
 - If every claiming test is weak, the verdict is `unproven`. Otherwise it is `met`, subject to the required level.
 - **`unproven`**: the tagged tests passed, but none is known to have asserted. In the runs it was exit 1 from `gate` and the line `is UNPROVEN (no assertions): add a real assertion to ...`.
-- **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff or revert file marking it `proven-by-change` or `covered`.
+- **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff marking it `proven-by-change` or a version 2 revert file recording an observed tagged failure and `covered`.
 - Levels: a criterion with a passing tagged test is E1. E2 needs every tagged test passed cleanly, at least one not weak and not called unrelated by lint (`gradeEvidence`). A weak criterion therefore stops at E1.
 - `unproven` does not depend on `--min-level`: with `--min-level E1`, a test that asserted nothing was still `unproven`.
 
@@ -1412,20 +1412,17 @@ okproof revert-check --base origin/main --test "npm test" --results junit.xml
 It lists the source files changed between the merge base and HEAD (tests,
 `.okproof/`, docs, lockfiles and images are left out). In a temporary worktree at
 HEAD it reverts each one to its base version, re-runs the tests, and records
-which criteria flip from pass to fail. Then it reverts all of them at once, to
+which criteria have an observed tagged failure after passing at HEAD. Then it reverts all of them at once, to
 catch a criterion that depends on two files together. A criterion whose tests
 stay green no matter what is reverted is `uncovered`: its tests do not exercise
-the change. Each covered criterion lists the files that cover it.
+the change. Each covered criterion lists the files that cover it. Missing or unexecuted tagged tests, skipped-only outcomes, a file-load failure, or a missing report are `inconclusive` unless another revert run supplies an observed tagged failure.
 
 `--max-runs <n>` (default 20) caps the per-file runs; with more files, they are
 grouped by directory. `--issue <n>` limits it to one proof file. The result is
 `.okproof/revert-<issue>.json`. The gate treats `uncovered` as not met, unless
-you pass `--allow-uncovered` to `okproof revert-check` or `okproof gate`.
+you pass `--allow-uncovered` to `okproof revert-check` or `okproof gate`. An inconclusive result blocks the check and supplies no E3 evidence; the allowance does not convert missing evidence into coverage. Version 2 receipts record observed tagged failures, matching passing identities, and unobserved criteria separately. A truncated, aborted or count-mismatched report cannot supply revert coverage. The receipt must include the current proof criteria and all changed-source groups when a criterion passed at HEAD. The exported `RevertFile` is now version 2 and `RevertStatus` includes `inconclusive`. Re-run older revert receipts with the updated command and gate: they cannot distinguish an observed failure from a missing test.
 
-Limitations: both checks only see what your tests report. If reverting a file
-(or running on the base) breaks the whole test run, every criterion counts as
-failing there, which can look like coverage; the run log says when a run wrote no
-results. They need a deterministic test suite, a checkout with history
+Limitations: both checks only see what your tests report. A missing base report in differential mode can look like proof by change; inspect it. In revert mode, when the run breaks before tagged tests execute, the missing evidence is inconclusive rather than coverage. They need a deterministic test suite, a checkout with history
 (`fetch-depth: 0`), and a test command that works in a fresh checkout apart from
 `node_modules`. Only the root `node_modules` is linked.
 
@@ -1624,7 +1621,7 @@ a criterion needs.
 | E0 | claimed | The criterion exists. Nothing else. (A failing tagged test, or a verifier refutation, puts a criterion back here.) |
 | E1 | a tagged test passed | At least one test tagged `[okproof:<id>]` passed. |
 | E2 | solid test | Every tagged test not set aside by quarantine passed cleanly, and at least one qualifies under the assertion policy and is not called unrelated by lint: a positive runner count or enabled and permitted source lint; unknown counts can qualify only when strict assertions are off. |
-| E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff or revert file marks it `proven-by-change` or `covered` (below). |
+| E3 | survived adversarial verification | E2, and `okproof verify` ended `held` for the criterion, or a diff marks it `proven-by-change` or a version 2 revert file records observed failure and `covered` (below). |
 | E4 | proven in CI | E3, produced in CI by `okproof gate --results <file>` from this job's own results, on a commit whose `.okproof/` folder is identical to the base branch's. |
 
 **Requiring a level.** Put tokens in one `{...}` block at the start of the
@@ -1664,7 +1661,7 @@ what is missing:
 ```
 #142 criterion 142.counter has E2 evidence but requires E3: survive adversarial
 verification: run okproof verify until it holds for 142.counter, or add
-.okproof/diff-142.json or revert-142.json marking it proven-by-change or covered.
+.okproof/diff-142.json marking it proven-by-change, or a version 2 revert-142.json recording observed failure and covered.
 ```
 
 The MCP `okproof_status` tool shows the same levels and a "Raise the evidence"
@@ -1675,7 +1672,7 @@ proof file `<n>.md`:
 
 - `verify-<n>.json`, written by `okproof verify`: a result with verdict `held`.
 - `diff-<n>.json`, written by `okproof diff`: a criterion with status `proven-by-change`.
-- `revert-<n>.json`, written by `okproof revert-check`: a criterion with status `covered`.
+- `revert-<n>.json`, written by `okproof revert-check`: version 2 `covered` backed by an observed tagged failure. Legacy receipts require a fresh run.
 
 [The differential and revert checks](differential-and-revert.md) do not use a
 model. Each file must have a `criteriaHash` matching the current proof criteria.
@@ -2503,7 +2500,7 @@ Both ask the same question from two sides: do the tests that claim a criterion r
 
 ## `okproof revert-check`
 
-Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Usage is in the README.
+Reverts each changed source file (or group of files) to the base, inside a temporary worktree at HEAD, and re-runs your tests. A criterion whose tests stay green with every changed file reverted is `uncovered`: those tests never exercised the change. Missing or unexecuted tagged outcomes are inconclusive, not coverage; version 2 revert receipts require observed tagged failure. Re-run legacy revert receipts. Mutation mode below retains its separate heuristic. Usage is in the README.
 
 ## `okproof revert-check --mutate`
 
