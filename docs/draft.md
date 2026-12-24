@@ -22,7 +22,9 @@ okproof draft: wrote tests/okproof-142.test.ts
 - **Stubs.** `--runner vitest|jest|playwright|node|pytest` writes one test per criterion that **fails** until it is
   replaced by a real test, so a stub never meets a criterion, and the first run is red, as
   [red-first proof](red-first.md) wants. pytest stubs use the `okproof` marker ([other-ways-to-attach.md](other-ways-to-attach.md)).
-  The default path is `tests/okproof-<issue>.test.ts` (`tests/test_okproof_<issue>.py` for pytest); `--tests-out` changes it.
+  Vitest, Jest and Playwright write `tests/okproof-<issue>.test.ts`. pytest writes `tests/test_okproof_<issue>.py`.
+  The native Node runner writes `tests/okproof-<issue>.test.mjs`; run `node --test` from your project root to discover
+  it without a TypeScript loader. Use `--tests-out` to choose a different path for any runner.
 - **Never overwrites.** If the proof file or the stub file exists, nothing is written. Use `okproof sync` to update a
   proof file from a changed issue.
 - `--dry-run` prints both files and writes nothing.

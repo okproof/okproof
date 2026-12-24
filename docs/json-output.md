@@ -22,6 +22,10 @@ A command that reports findings can return exit 1 and still provide a complete J
 `{ schemaVersion, command: "lint", ok, weak, asserting, overclaims, unrelated, dangling, suiteTagged, untested, filesScanned, notes }`
 
 Findings carry `file`, `line`, `ids` (or `id`), `title`. `untested` is `[{ id, text }]`.
+If a valid explicit `--tests` selector matches no test files, `filesScanned` is
+0 and `notes` explains why. That note does not fail the scan. Exit code: 0 if
+lint passes, 1 for lint findings that fail the scan, 2 for invalid options or
+unreadable inputs (message on stderr, no document).
 
 ## explain
 
@@ -66,8 +70,14 @@ A warning, skipped check or unavailable check does not by itself make `ok` false
 
 Check IDs are stable within schema v1 and can repeat (for example, for different
 workflows): `codeowners`, `gitignore`, `workflow`, `workflow-checks`, `workflow-labeled`,
-`base`, `shallow-guards`, `fetch-depth`, `github`, `required-check`, and `codeowner-review`.
-Consumers should tolerate new diagnostic IDs and additional fields.
+`base`, `shallow-guards`, `fetch-depth`, `github`, `required-check`, `codeowner-review`,
+and `browser-path`. Consumers should tolerate new diagnostic IDs and additional fields.
+
+`browser-path` appears only when `OKPROOF_CHROME` is set. It is advisory:
+`failed` means the configured path could not be used as a local executable
+candidate, and `skipped` means doctor did not verify a launch. Doctor leaves
+symbolic links, junctions, paths containing `..`, and paths ending with a
+directory separator or `/.` unverified. It does not run the configured program.
 
 ## SARIF (gate --sarif)
 

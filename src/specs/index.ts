@@ -5,12 +5,12 @@ import { parseEars } from './ears.js';
 import { parseOpenSpec } from './openspec.js';
 import { parseSpec } from './spec.js';
 import { parseSpecKit } from './speckit.js';
-import type { SpecCriterion } from './common.js';
+import type { SpecCriterion, SpecOmission } from './common.js';
 
 export type { SpecCriterion } from './common.js';
 
 interface Adapter {
-  parse: (text: string) => SpecCriterion[];
+  parse: (text: string, omissions?: SpecOmission[]) => SpecCriterion[];
   /** What the format looks like, for the error when nothing is found. */
   expected: string;
 }
@@ -27,12 +27,22 @@ export const SPEC_FORMATS: string[] = [...ADAPTERS.keys()];
 
 const excerpt = (s: string): string => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
 
-/** The criteria of a spec in the given format. Throws a plain message for an unknown format, no criteria, or two criteria with one id. */
-export function specCriteria(text: string, format: string): SpecCriterion[] {
+function getAdapter(format: string): Adapter {
   const adapter = ADAPTERS.get(format);
   if (!adapter) throw new Error(`Unknown format "${format}". Use one of: ${SPEC_FORMATS.join(', ')}.`);
-  const list = adapter.parse(text);
-  if (list.length === 0) throw new Error(`No criteria found. Expected ${adapter.expected}. Fenced code blocks are ignored.`);
+  return adapter;
+}
+
+/** Scan once; the CLI can report omissions before refusing imports with invalid or absent criteria. */
+export function scanSpecImport(text: string, format: string): { criteria: SpecCriterion[]; omissions: SpecOmission[] } {
+  const omissions: SpecOmission[] = [];
+  const criteria = getAdapter(format).parse(text, omissions);
+  return { criteria, omissions };
+}
+
+/** Reject empty imports and duplicate output IDs before rendering or writing a proof. */
+export function validateSpecCriteria(list: SpecCriterion[], format: string): SpecCriterion[] {
+  if (list.length === 0) throw new Error(`No criteria found. Expected ${getAdapter(format).expected}. Fenced code blocks are ignored.`);
   const seen = new Map<string, string>();
   for (const c of list) {
     const first = seen.get(c.id);
@@ -42,7 +52,16 @@ export function specCriteria(text: string, format: string): SpecCriterion[] {
   return list;
 }
 
+/** The criteria of a spec in the given format. */
+export function specCriteria(text: string, format: string): SpecCriterion[] {
+  return validateSpecCriteria(getAdapter(format).parse(text), format);
+}
+
 /** The criteria as checkbox lines `okproof sync` understands: `- [ ] {#<id>} <text>`. */
 export function specCriteriaBody(text: string, format: string): string {
-  return specCriteria(text, format).map((c) => `- [ ] {#${c.id}} ${c.text}`).join('\n') + '\n';
+  return renderSpecCriteria(specCriteria(text, format));
+}
+
+export function renderSpecCriteria(criteria: SpecCriterion[]): string {
+  return criteria.map((c) => `- [ ] {#${c.id}} ${c.text}`).join('\n') + '\n';
 }

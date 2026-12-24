@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="1" disabled="0" errors="0" time="0" timestamp="1970-01-01T00:00:00.000" name="AllTests">
+  <properties>
+    <property name="run_property" value="fixture"/>
+  </properties>
+  <testsuite name="Capacity" tests="3" failures="1" disabled="0" skipped="1" errors="0" time="0" timestamp="1970-01-01T00:00:00.000">
+    <properties>
+      <property name="suite_property" value="fixture"/>
+    </properties>
+    <testcase name="Ordinary" file="capacity_report_fixture.cc" line="15" status="run" result="completed" time="0" timestamp="1970-01-01T00:00:00.000" classname="Capacity">
+      <properties>
+        <property name="okproof" value="257.ordinary"/>
+        <property name="case_property" value="fixture"/>
+      </properties>
+    </testcase>
+    <testcase name="ExactLimit" file="capacity_report_fixture.cc" line="21" status="run" result="skipped" time="0" timestamp="1970-01-01T00:00:00.000" classname="Capacity">
+      <skipped message="capacity_report_fixture.cc:26&#x0A;Deliberate local control; no assertion executed&#x0A;"><![CDATA[capacity_report_fixture.cc:26
+Deliberate local control; no assertion executed
+]]></skipped>
+      <properties>
+        <property name="okproof" value="257.exact-limit"/>
+      </properties>
+    </testcase>
+    <testcase name="RejectedControl" file="capacity_report_fixture.cc" line="30" status="run" result="completed" time="0" timestamp="1970-01-01T00:00:00.000" classname="Capacity">
+      <failure message="capacity_report_fixture.cc:32&#x0A;Value of: fits(9, 10, 2)&#x0A;  Actual: false&#x0A;Expected: true&#x0A;" type=""><![CDATA[capacity_report_fixture.cc:32
+Value of: fits(9, 10, 2)
+  Actual: false
+Expected: true
+]]></failure>
+      <properties>
+        <property name="okproof" value="257.exact-limit"/>
+      </properties>
+    </testcase>
+  </testsuite>
+</testsuites>

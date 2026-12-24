@@ -4,48 +4,73 @@
 
 okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account, which owns the repository.
 
-**A review, approval or merge by a maintainer is not an independent second
-review**, and nothing here should be read as one. The project has no independent reviewer today. Independent reviewers are
-wanted: see [reviewers-wanted.md](reviewers-wanted.md).
+Independent feedback is welcome: see [reviewers-wanted.md](reviewers-wanted.md).
+Maintainer sign-off and independent review are different things. Approval by a
+second account controlled by the same person is not independent review.
 
-## What review exists today
+## Who may approve a merge
 
-| Control | State |
-| --- | --- |
-| Pull request required to change `main` | Yes (ruleset "Protect main") |
-| Required status checks | Yes: test matrix, CodeQL analysis, DCO sign-off, dependency review, Action self-test (see `scripts/apply-rulesets.ps1` for the exact names) |
-| Approving reviews required | 1. GitHub does not let an author approve their own pull request, so a change by one account is approved by the other. |
-| Code-owner review required | Yes. Both maintainer accounts are code owners, so each can approve the other's pull requests. |
-| Stale approvals dismissed on new pushes | Yes |
-| Review conversations must be resolved | Yes |
-| Force push and branch deletion | Blocked |
-| Linear history | Required |
-| `.okproof/`, `.github/`, `action.yml` owned in CODEOWNERS | Yes, by the maintainers ([CODEOWNERS](../.github/CODEOWNERS)) |
+- Anyone can offer review feedback through a pull request. An outside
+  contributor's review, including an approving review, is advisory and does
+  not satisfy the maintainer approval requirement. Automated reviews are
+  advisory too.
+- The normal merge path requires one eligible maintainer code-owner
+  approval. A PR author cannot approve their own PR. Approval must cover the
+  latest reviewable push and come from someone other than the person who
+  pushed it. New pushes dismiss stale approvals. Recheck the PR diff and its
+  base before merging, and resolve review conversations.
+- Regular reviews do not grant repository write access, CODEOWNERS membership
+  or release rights. If the project appoints a maintainer, record the decision
+  and their scope before changing permissions or CODEOWNERS. Give only the
+  access that role needs. When a maintainer steps down, reconcile CODEOWNERS
+  with their repository and release access and remove rights they no longer need.
 
-So every change needs passing checks and an approval before it merges. This
-is a record of review by a maintainer, not an independent review. The repository administrator can still
-merge through a pull request without the approval (the ruleset bypass), and
-GitHub does not allow a second administrator on a repository owned by a
-personal account. Outside contributions are reviewed by the maintainer, which is
-a real second pair of eyes on the contribution but not on the maintainer's own code.
+[CODEOWNERS](../.github/CODEOWNERS) records which maintainers review the
+repository and its sensitive paths. It does not by itself enforce review;
+that enforcement is configured in the branch ruleset.
 
-## What changes when a second reviewer exists
+## Protecting `main`
 
-When someone other than the maintainer agrees to review regularly:
+Changes to `main` go through pull requests. Direct pushes, force pushes and
+deletion are not part of the merge process. The live GitHub ruleset enforces
+an up-to-date branch and required status checks. Before merging, check
+the current PR head rather than a previous commit.
 
-1. Add them to `.github/CODEOWNERS` for `/.okproof/`, `/.github/` and `/action.yml`.
-2. Keep `-RequiredApprovingReviewCount 1 -RequireCodeOwnerReview` on, and add `-NoBypass`
-   once the repository is owned by an organization with two administrators.
-3. Update this page and the OpenSSF Best Practices answers.
+The [CI check inventory](../CONTRIBUTING.md#ci-checks) describes what runs;
+the live GitHub ruleset determines what blocks a merge. The
+[ruleset script](../scripts/apply-rulesets.ps1) is a setup template, not a
+snapshot. Its defaults include macOS, omit Ubuntu Node 24, and do not require
+approval of the latest reviewable push. Do not apply those defaults to the
+live ruleset without reconciling the differences.
 
-Until then the documents say what is true: one maintainer,
-automated gates, an approval before merge, and independent reviewers wanted.
+### Temporary hosted-runner exception
+
+Keep macOS verification running. During a confirmed GitHub-hosted macOS
+runner outage, the repository owner may temporarily waive that status
+requirement. Record the affected check and run, the reason, and when the
+exception will be reassessed. The exception covers a job that cannot start;
+a failing macOS test, a timeout after tests start, or a cancellation with no
+verified cause does not qualify. Reassess the exception once runners can
+execute the tests. Verify a fresh macOS run before making the check required
+through a reviewed ruleset update.
+
+Normal maintainer approval still applies during a runner outage. If an
+eligible reviewer is unavailable, the repository owner may explicitly
+authorize an exceptional merge on the exact PR head within that same
+time-limited outage exception, only where the live ruleset permits the
+repository owner to merge through a pull request. Record the authorization
+and reason on the PR. The
+branch must be up to date, conversations resolved, and every other
+required check successful on that head. Do not use the route to bypass a
+failed check, unresolved review feedback, or a genuine macOS test failure.
+An exceptional merge is not an approval or an independent review, and
+it does not permit self-approval, a direct push, or broader bypass rights.
 
 ## Decisions
 
-See "Who decides" in the [README](../README.md#project): small changes need a
-pull request with passing checks and maintainer approval; larger ones need a
-written proposal open for at least 5 days.
+See [Before you start](../CONTRIBUTING.md#before-you-start): small changes
+need a pull request with passing checks and maintainer approval; larger ones
+need a written proposal open for at least 5 days.
 
 ## Succession
 

@@ -280,6 +280,10 @@ function gapFor(k: 1 | 2 | 3 | 4, i: EvidenceInput, level: EvidenceLevel): strin
   const notPassed = i.tests.filter((t) => t.status !== 'passed');
   if (k === 1) {
     if (i.tests.length === 0) return `add a test whose title carries [okproof:${i.id}] and make it pass`;
+    if (notPassed.length > 0 && notPassed.every((t) => t.status === 'skipped')) {
+      const skipped = notPassed.length === 1 ? 'test' : 'tests';
+      return `run the skipped tagged ${skipped} (${list(notPassed.map((t) => t.title))}); skipped tests do not prove the criterion`;
+    }
     return `make a tagged test pass (${list(notPassed.map((t) => `${t.title}: ${t.status}`))}); a failing test contradicts the criterion`;
   }
   if (i.adversarial?.manual && k === 2) return `sign the manual record with a key listed in .okproof/testers.json (okproof manual add --sign-key <private key>), or add a tagged test for ${i.id}`;

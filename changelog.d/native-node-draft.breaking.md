@@ -1,0 +1,1 @@
+`okproof draft --runner node` now writes `tests/okproof-<issue>.test.mjs` so Node 20+ can discover the JavaScript stub without a TypeScript loader. If scripts expect the old `.test.ts` path, update them or set `--tests-out` explicitly. Other runners are unchanged.

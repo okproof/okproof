@@ -147,11 +147,13 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
  */
 export async function assessMetas(metas: ResultsMeta[], env: Record<string, string | undefined> = process.env): Promise<RunAssessment> {
   if (metas.length <= 1) return assessMeta(metas[0], env);
-  const per = await Promise.all(metas.map((m) => assessMeta(m, env)));
   const out: RunAssessment = {};
-  const builds = per.map((a) => a.build).filter((x): x is BuildCheck => x !== undefined);
-  const build = builds.find((x) => !x.ok) ?? builds[0];
-  if (build) out.build = build;
+  const expected = resolveExpectation(env);
+  if (expected) {
+    const builds = metas.map((meta) => checkBuild(expected, recordedIdentity(meta, env)));
+    const build = builds.find((check) => check && !check.ok) ?? builds[0];
+    if (build) out.build = build;
+  }
   const declared = metas.every((m) => m.declared !== undefined) ? metas.reduce((n, m) => n + (m.declared ?? 0), 0) : undefined;
   const merged: ResultsMeta = {
     format: metas[0]!.format,

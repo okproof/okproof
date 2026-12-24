@@ -4,6 +4,16 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+function isCanonicalHttpsUrl(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && url.href === value;
+  } catch {
+    return false;
+  }
+}
+
 export function checkServerJson(server, pkg) {
   const errs = [];
   const str = (v, max, min = 1) => typeof v === 'string' && v.length >= min && v.length <= max;
@@ -11,6 +21,7 @@ export function checkServerJson(server, pkg) {
   if (server.name !== pkg.mcpName) errs.push(`server.json name "${server.name}" must equal package.json mcpName "${pkg.mcpName}"`);
   if (!str(server.description, 100)) errs.push('description is required and at most 100 characters');
   if (server.title !== undefined && !str(server.title, 100)) errs.push('title must be 1 to 100 characters');
+  if (server.websiteUrl !== pkg.homepage || !isCanonicalHttpsUrl(server.websiteUrl)) errs.push('websiteUrl must be the canonical HTTPS URL in package.json homepage');
   if (server.version !== pkg.version) errs.push(`server.json version "${server.version}" must equal package.json version "${pkg.version}"`);
   if (!server.repository || typeof server.repository.url !== 'string' || typeof server.repository.source !== 'string') errs.push('repository needs url and source');
   const pk = Array.isArray(server.packages) ? server.packages : [];

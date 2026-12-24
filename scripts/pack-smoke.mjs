@@ -41,7 +41,7 @@ try {
   const info = JSON.parse(pack.stdout)[0];
   ok(`packed ${info.filename} (${info.files.length} files, ${(info.size / 1024).toFixed(1)} kB)`);
   const packed = new Set(info.files.map((f) => f.path));
-  for (const want of ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'TRADEMARK.md', 'dist/src/cli.js', 'skills/okproof/SKILL.md', 'skills/okproof/hooks/okproof-stop.mjs', 'skills/okproof/hooks/okproof-protect.mjs']) {
+  for (const want of ['package.json', 'README.md', 'LICENSE', 'NOTICE', 'TRADEMARK.md', 'dist/src/cli.js', 'integrations/pytest/okproof_pytest.py', 'skills/okproof/SKILL.md', 'skills/okproof/hooks/okproof-stop.mjs', 'skills/okproof/hooks/okproof-protect.mjs']) {
     if (!packed.has(want)) fail(`tarball is missing ${want}`);
   }
   for (const path of packed) {
@@ -199,6 +199,25 @@ ${init.stdout}${init.stderr}`);
       assert.equal(installed.version, pkg.version, `${name}: npm installed the wrong package version`);
       const consumerCli = (...args) => run('npm', ['run', '--silent', 'okproof', '--', ...args], { cwd, env: clean });
       requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Signal adjustment', '--body-file', 'issue.md', '--positional-ids'));
+
+      if (name === 'node-junit') {
+        // No package type, loaders, explicit test files, or other tests in this fixture.
+        const draftDir = join(cwd, 'draft');
+        mkdirSync(draftDir);
+        writeFileSync(join(draftDir, 'issue.md'), '## Acceptance criteria\n- [ ] {#retain-token} Retains the token\n');
+        const installedCli = join(cwd, 'node_modules', 'okproof', installed.bin.okproof);
+        requireExit('draft native Node test', run(process.execPath, [
+          installedCli, 'draft', '--issue', '2', '--issue-body', 'issue.md', '--runner', 'node',
+        ], { cwd: draftDir, env }));
+        const output = requireExit('native discovery runs the intentionally red stub', run(
+          process.execPath, ['--test', '--test-reporter=tap'], { cwd: draftDir, env },
+        ), 1);
+        assert.match(output, /^not ok 1 - Retains the token \[okproof:2\.retain-token\]\r?$/m);
+        assert.match(output, /not written yet: replace this stub with a test that proves the criterion/);
+        assert.match(output, /^# tests 1\r?$/m);
+        assert.ok(existsSync(join(draftDir, 'tests', 'okproof-2.test.mjs')));
+        ok('installed CLI drafts a tagged red stub that Node discovers without a loader');
+      }
 
       for (const partial of [false, true]) {
         const runnerEnv = partial ? { ...env, OKPROOF_SMOKE_PARTIAL: '1' } : env;

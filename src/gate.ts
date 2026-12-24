@@ -388,7 +388,17 @@ async function evaluateGateCore(dir: string, options: GateOptions = {}): Promise
           case 'partial':
             problems.push(`#${proof.issue} criterion ${c.id} is partial: the test run looks incomplete, so nothing covers it. ${e.reason ?? ''} ${c.text}`.replace(/ +/g, ' '));
             break;
-          case 'failed':
+          case 'failed': {
+            const blockers = e.tests.filter((t) => t.status !== 'passed');
+            if (blockers.length > 0 && blockers.every((t) => t.status === 'skipped')) {
+              const count = blockers.length;
+              const skipped = count === 1 ? 'a tagged test was skipped' : `${count} tagged tests were skipped`;
+              problems.push(`#${proof.issue} criterion ${c.id} is blocked: ${skipped}. Run the skipped ${count === 1 ? 'test' : 'tests'} to collect evidence. ${c.text}`);
+            } else {
+              problems.push(`#${proof.issue} criterion ${c.id} is failed: ${c.text}`);
+            }
+            break;
+          }
           case 'flaky':
           case 'untested':
             problems.push(`#${proof.issue} criterion ${c.id} is ${e.verdict}: ${c.text}`);

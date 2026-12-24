@@ -37,8 +37,15 @@ A static check that needs no test run:
 
 ```bash
 npx okproof lint                       # scan the working directory
-npx okproof lint --tests tests/ui      # limit to a path, file or glob such as "tests/**/*.spec.ts"
+npx okproof lint --tests tests/ui      # limit to a directory or file
+npx okproof lint --tests "tests/**/*.spec.ts"  # quote globs so lint, not the shell, expands them
 ```
+
+The optional positional argument is one scan directory. Unknown options,
+extra directories, and missing or unreadable inputs are usage errors
+(exit 2). A valid explicit selection with no matching test files reports
+that in its text and JSON output. A default scan of an empty directory
+still works.
 
 It finds tests whose title has `[okproof:<id>]` and reports the ones with no
 assertion in the body (`expect(`, `assert`, `.should(`, `t.Error`, `t.Fatal`,

@@ -62,9 +62,9 @@ import { runTamperCheck } from './tamper-cli.js';
 import { runReviewCommand } from './review-cli.js';
 import { runMatrixCommand } from './matrix-cli.js';
 import { tableCriteriaBody } from './issue-table.js';
-import { SPEC_FORMATS, specCriteria, specCriteriaBody } from './specs/index.js';
+import { SPEC_FORMATS, renderSpecCriteria, scanSpecImport, validateSpecCriteria } from './specs/index.js';
 import { norm as specNorm } from './specs/common.js';
-import { lintTests } from './lint.js';
+import { runLintCommand } from './lint-cli.js';
 import { runInit, RUNNERS, type Runner } from './init.js';
 import { runManualCommand } from './manual-cli.js';
 import { runDiffCommand, runRevertCommand, runRedFirstCommand } from './techcli.js';
@@ -81,7 +81,9 @@ import { packageVersion } from './release-info.js';
 
 const USAGE_ONE_LINE = 'Usage: okproof check [dir] [--dir d]... [--json] [--issue-body <file> [--issue N]] | okproof sync --issue <n> [--repo owner/name] [--body-file f] [--title t] [--table <heading> [--id-col ID] [--text-col Expected] | --from ears|openspec|speckit|spec] [--check | --push] [dir] | okproof tag-hash <id> [dir] | okproof migrate-ids [dir] [--tests <path|glob>] [--dry-run] | okproof ingest <junit.xml|ctrf.json|glob> [dir] | --results <file|glob>... [--dir d]... [--format junit|ctrf] [--lint [path|glob]] [--allow-quarantined] [--tag-scope suite] | okproof review --results <file|glob>... [--base <ref>] [--dir d]... [--json] | okproof criteria-diff --base <ref> [--json] [--allow-criteria-change] [dir] | okproof tamper-check --base <ref> [--json] [--allow-test-change] | okproof coverage-diff --base <ref> --lcov <lcov.info> [--min <percent>] [--branches] [--min-branches <percent>] [--report-only] [--json] | okproof gate [dir] [--results <junit.xml|ctrf.json> [--format junit|ctrf]] [--base <ref>] [--allow-criteria-change] [--allow-test-change] [--skip-criteria-check] [--skip-tamper-check] [--changed-only] [--require-base] [--refuse-committed-ledgers] [--require-new-tests-for-new-claims] [--tests-list <file>] [--exclude-lint-upgraded] [--override-requires-code-owner] [--require-issues 142,143] [--allow-empty] [--allow-survivors] [--require-red-first] [--accept-manual] [--lint [path|glob]] [--json] [--allow-quarantined] [--checks] | okproof lint [--tests <path|glob>] [--strict-relevance] [--max-claims N] [--json] [dir] | okproof explain <id> [--results <file|glob>...] [--json] | okproof suggest [--results <file|glob>...] [--tests <path>] [--json] | okproof init [--issue N --title T] [--runner playwright|junit|ctrf|vitest|jest|pytest] [--agents] [--workflow [--split]] [--hooks] [--yes] | okproof draft --issue <n> --issue-body <file> [--title t] [--runner vitest|jest|playwright|node|pytest] [--tests-out path] [--dry-run] [dir] | okproof diff --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--allow-preexisting] [dir] | okproof revert-check --base <ref> --test "<command>" --results <file> [--issue N] [--max-runs n] [--allow-uncovered] [--mutate [--max-mutants n] [--allow-survivors]] [dir] | okproof red-first --base <ref> --test "<command>" --results <file> [--format junit|ctrf] [--timeout s] [--issue N] [dir] | okproof manual add --issue <n> --criterion <id> --tester <id> --result pass|fail --build <commit> [--date d] [--notes t] [--expires d] [--sign-key <file>] [dir] | okproof manual check [--issue <n>] [dir] | okproof verify-findings <file> [--base <ref>] [--allow-commands] [--blocking-severity high] | okproof brief-check <brief.md> [dir] [--strict] | okproof doctor [--repo owner/name] [--dir .okproof] [--check <job name>] [--no-network] [--json] | okproof report [--out file.html] <ledger.json|dir>... | okproof export --format csv|xray|stats|metadata [--out file] [--requirement-key "PROJ-{issue}"] <ledger.json|dir>... | okproof export --format metadata --preview | okproof attestation verify <ledger.json> --repo owner/name | okproof matrix --results <file|glob>... [--dir d]... [--json] [--html <file>] [--report-only] | okproof mcp [--allow-commands] | okproof verify --url <baseUrl> [--probes-only | --no-probes] [--no-variants] [--no-sequences] [--wait-until load|domcontentloaded|networkidle] [--max-steps n] [--budget-tokens n] [--model id] [--dry-run] [--read-only | --allow-destructive] [--allow-external-navigation] [--confirm 2of3] [--concurrency n] [--timeout seconds] [--storage-state f] [--header "Name: value"] [--login script] [--storage-state-b f] [--header-b "Name: value"] [--check-links] [--replay-only [--json [file]] [--variants]] [options]. okproof gate also takes --replays <file> and --require-replays. Any command that builds or checks ledgers also takes --min-level E0..E4 (default E2), --expect-commit <sha[,sha]>, --expect-url <origin> and --baseline <n|results file>; ingest and gate --results take --proof-matches-base';
 /** The usage text, one command per line (the source string keeps commands apart with " | "). */
-const USAGE = USAGE_ONE_LINE.replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
+const USAGE = USAGE_ONE_LINE
+  .replace('--from ears|openspec|speckit|spec]', '--from ears|openspec|speckit|spec [--strict-import]]')
+  .replace(/^Usage: /, 'Usage:\n  ').replace(/ \| okproof /g, '\n  okproof ').replace(/\. okproof gate also takes/, '.\n\nokproof gate also takes').replace(/\. Any command that builds/, '.\n\nAny command that builds');
 const argv = process.argv.slice(2);
 const HELP_USAGE = completeHelp(USAGE);
 
@@ -90,7 +92,10 @@ function commandUsage(usage: string, command: string): string | undefined {
   const lines = usage.split('\n').filter((l) => l.startsWith(`  okproof ${command} `) || l === `  okproof ${command}`);
   if (lines.length === 0) return undefined;
   const notes = usage.slice(usage.indexOf('\n\n') + 2).trim();
-  return `Usage:\n${lines.join('\n')}${notes ? `\n\n${notes}` : ''}`;
+  const defaults = command === 'draft'
+    ? '\n\nDefault stub paths: tests/okproof-<issue>.test.mjs (node), tests/test_okproof_<issue>.py (pytest), tests/okproof-<issue>.test.ts (vitest, jest, playwright). Use --tests-out to override.'
+    : '';
+  return `Usage:\n${lines.join('\n')}${defaults}${notes ? `\n\n${notes}` : ''}`;
 }
 
 const helpTarget = argv[1] === '--help' || argv[1] === '-h' ? 'help' : argv[1];
@@ -108,7 +113,7 @@ if (argv[0] === '--version' || argv[0] === '-v' || argv[0] === 'version') {
   console.log(packageVersion());
   await exitAfterOutput(0);
 }
-const JSON_COMMANDS = new Set(['check', 'gate', 'lint', 'explain', 'suggest', 'matrix']);
+const JSON_COMMANDS = new Set(['check', 'gate', 'explain', 'suggest', 'matrix']);
 const lintRequest = (): LintRequest | undefined => (lintFlag === undefined ? undefined : { ...(typeof lintFlag === 'string' ? { tests: lintFlag } : tests !== undefined ? { tests } : {}), strictRelevance, ...(maxClaims !== undefined ? { maxClaims } : {}) });
 let format: string | undefined;
 let tests: string | undefined;
@@ -123,11 +128,12 @@ let jsonFlag = false;
 let allowQuarantined = process.env.OKPROOF_ALLOW_QUARANTINED === '1';
 let checksFlag = process.env.OKPROOF_CHECKS === '1';
 let tagScopeFlag: string | undefined = process.env.OKPROOF_TAG_SCOPE || undefined;
-// Export serializes existing ledgers. Its own parser must see --format and reject evaluation flags.
-const exportOwnsArgs = argv[0] === 'export';
-const args: string[] = exportOwnsArgs ? [...argv] : [];
+// Standalone export and lint validate their own arguments before doing any I/O.
+const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint';
+const args: string[] = commandOwnsArgs ? [...argv] : [];
+let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
-for (let i = 0; !exportOwnsArgs && i < argv.length; i++) {
+for (let i = 0; !commandOwnsArgs && i < argv.length; i++) {
   // For ingest only: gate parses its own --require-issues.
   if (argv[0] === 'ingest' && argv[i] === '--require-issues') requireIssuesFlag = argv[++i];
   else if (argv[0] === 'ingest' && argv[i].startsWith('--require-issues=')) requireIssuesFlag = argv[i].slice('--require-issues='.length);
@@ -166,7 +172,10 @@ for (let i = 0; !exportOwnsArgs && i < argv.length; i++) {
   else if (argv[i].startsWith('--tests=')) tests = argv[i].slice('--tests='.length);
   else if (argv[i] === '--format') format = argv[++i];
   else if (argv[i].startsWith('--format=')) format = argv[i].slice('--format='.length);
-  else args.push(argv[i]);
+  else {
+    if (args.length === 0) commandArg = i;
+    args.push(argv[i]);
+  }
 }
 // The GitHub Action sets these once (scripts/action-options.mjs); a command-line flag wins.
 if (process.env.OKPROOF_STRICT_RELEVANCE === '1') strictRelevance = true;
@@ -370,6 +379,7 @@ async function runSync(): Promise<number> {
   const v = new Map<string, string>();
   let check = false;
   let push = false;
+  let strictImport = false;
   let positionalIds = process.env.OKPROOF_POSITIONAL_IDS === '1';
   const rest: string[] = [];
   const list = args.slice(1);
@@ -377,6 +387,7 @@ async function runSync(): Promise<number> {
     const a = list[i]!;
     if (a === '--check') check = true;
     else if (a === '--push') push = true;
+    else if (a === '--strict-import') strictImport = true;
     else if (a === '--positional-ids') positionalIds = true;
     else if (a.startsWith('--')) {
       const eq = a.indexOf('=');
@@ -407,6 +418,10 @@ async function runSync(): Promise<number> {
     return 2;
   }
   const from = v.get('from');
+  if (strictImport && from === undefined) {
+    console.error('--strict-import requires --from <format>.');
+    return 2;
+  }
   if (from !== undefined && !SPEC_FORMATS.includes(from)) {
     console.error(`--from: unknown format "${from}". Use one of: ${SPEC_FORMATS.join(', ')}. ${USAGE}`);
     return 2;
@@ -504,8 +519,19 @@ async function runSync(): Promise<number> {
   const idNotes: string[] = [];
   if (from !== undefined) {
     try {
-      const list = specCriteria(body, from);
-      body = specCriteriaBody(body, from);
+      const { criteria, omissions } = scanSpecImport(body, from);
+      const skipped = omissions.filter((d) => d.kind === 'skipped').length;
+      const unrecognized = omissions.length - skipped;
+      const summary = [
+        `Import summary: ${criteria.length} imported, ${skipped} skipped, ${unrecognized} unrecognized (${from}).`,
+        ...omissions.map((d) => `  line ${d.line}: ${d.kind}: ${d.reason}`),
+      ];
+      if (strictImport && unrecognized > 0) summary.push('--strict-import: refusing to sync unrecognized requirement blocks.');
+      // A large diagnostic can exceed the pipe buffer. Flush it before main exits, even on strict refusal.
+      await new Promise<void>((resolve, reject) => process.stderr.write(summary.join('\n') + '\n', (e) => e ? reject(e) : resolve()));
+      if (strictImport && unrecognized > 0) return 2;
+      const list = validateSpecCriteria(criteria, from);
+      body = renderSpecCriteria(list);
       // sync keeps the id a proof file already has for a criterion with the same text. Say so when the spec now implies another.
       let have: Map<string, string> | undefined;
       try {
@@ -596,6 +622,7 @@ async function runDoctorCmd(): Promise<number> {
     repo: f.get('no-network') === true ? undefined : repo,
     token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
     apiUrl: process.env.GITHUB_API_URL,
+    browserPath: process.env.OKPROOF_CHROME,
   });
   if (f.get('json') === true) console.log(JSON.stringify(doctorJson(result), null, 2));
   else for (const l of result.lines) console.log(l);
@@ -704,14 +731,7 @@ async function main(): Promise<number> {
   if (cmd === 'gate') {
     return runGate(args.slice(1), { format, strictAssertions, lint: lintRequest(), minLevel: minLevel(), proofMatchesBase, tagScope: tagScope(), allowQuarantined, json: jsonFlag, checks: checksFlag });
   }
-  if (cmd === 'lint') {
-    const result = await lintTests({ dir: args[1] ?? '.', tests, strictRelevance, maxClaims, tagScope: tagScope() });
-    if (jsonFlag) {
-      const { lines: _lines, ...rest } = result;
-      console.log(JSON.stringify({ schemaVersion: 1, command: 'lint', ...rest }));
-    } else for (const line of result.lines) console.log(line);
-    return result.ok ? 0 : 1;
-  }
+  if (cmd === 'lint') return runLintCommand(argv.filter((_, i) => i !== commandArg));
   if (cmd === 'explain') return runExplain(args.slice(1), { format, strictAssertions, lint: lintRequest(), tagScope: tagScope(), allowQuarantined, minLevel: minLevel(), json: jsonFlag });
   if (cmd === 'suggest') {
     const r = takeValues(args.slice(1), 'results');

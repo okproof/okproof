@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { draft, draftCriteriaBody, testStubs } from '../src/draft.js';
 import { parseProof } from '../src/proof.js';
 import { claimedCriteria } from '../src/proof.js';
@@ -48,6 +50,46 @@ test('draft writes the proof file and stubs, and never overwrites either', async
   await writeFile(testsOut, 'mine');
   await assert.rejects(draft({ issue: 9, title: 'Theme', body: '- [ ] x', dir, runner: 'vitest', testsOut }), /already exists/);
   assert.equal(await readFile(testsOut, 'utf8'), 'mine');
+});
+
+test('draft uses a native Node module by default and keeps runner paths and explicit overrides', async () => {
+  const options = { issue: 9, title: 'Shape checks', body: '- [ ] A circle is recognized', dir: '.okproof', dryRun: true };
+  const paths = [
+    ['node', 'okproof-9.test.mjs'],
+    ['vitest', 'okproof-9.test.ts'],
+    ['jest', 'okproof-9.test.ts'],
+    ['playwright', 'okproof-9.test.ts'],
+    ['pytest', 'test_okproof_9.py'],
+  ] as const;
+  for (const [runner, filename] of paths) {
+    assert.equal((await draft({ ...options, runner })).testsPath, join('tests', filename));
+  }
+  const testsOut = join('custom', 'explicit.test.ts');
+  assert.equal((await draft({ ...options, runner: 'node', testsOut })).testsPath, testsOut);
+});
+
+test('node --test discovers the generated tagged failure without an explicit test path', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-native-node-draft-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+  await writeFile(join(cwd, 'issue.md'), '- [ ] {#shape-ready} Recognizes a square\n');
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^(NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT)$/i.test(key)) delete env[key];
+  }
+  const options = { cwd, encoding: 'utf8', env } as const;
+  const draftResult = spawnSync(process.execPath, [
+    cli, 'draft', '--issue', '9', '--issue-body', 'issue.md', '--runner', 'node',
+  ], options);
+  assert.ifError(draftResult.error);
+  assert.equal(draftResult.status, 0, draftResult.stderr);
+
+  const native = spawnSync(process.execPath, ['--test', '--test-reporter=tap'], options);
+  assert.ifError(native.error);
+  assert.equal(native.status, 1, native.stdout + native.stderr);
+  assert.match(native.stdout, /^not ok 1 - Recognizes a square \[okproof:9\.shape-ready\]\r?$/m);
+  assert.match(native.stdout, /not written yet: replace this stub with a test that proves the criterion/);
+  assert.match(native.stdout, /^# tests 1\r?$/m);
 });
 
 test('draft refuses an issue with no criteria', async () => {

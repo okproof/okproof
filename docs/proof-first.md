@@ -96,7 +96,7 @@ See [review-findings.md](review-findings.md) for `okproof verify-findings`.
 
 - **rules** are sentences with `must`, `never`, `always`, `shall`, `cannot` or `may not` (outside code fences), with their heading as context;
 - an **uncovered** rule has no criterion sharing enough of its keywords (a warning, an error with `--strict`);
-- a **contradiction** is a criterion about the same thing as a rule that disagrees: opposite polarity ("never charged twice" against "is charged twice"), or a different number for the same unit ("5 attempts" against "3 attempts"). Exit code 1;
+- a **contradiction** is a criterion about the same thing as a rule that disagrees: opposite polarity ("a token is never duplicated" against "a token is duplicated"), or a different number for the same unit ("5 attempts" against "3 attempts"). Exit code 1;
 - an **ungrounded** criterion matches no sentence of the brief (a warning).
 
 Limits, stated plainly: it is keyword overlap on English text. It does not understand synonyms, negation scope, scope of a rule, or arithmetic ("1 hour" against "60 minutes" is a mismatch for the word "hour" only if both say hours). A contradiction is a pointer to read two lines, and an uncovered rule may only mean the criterion uses other words. The Action input `brief` runs it.

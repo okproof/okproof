@@ -4,8 +4,9 @@
 // a repository name, reads branch protection through the GitHub API (GET only; a
 // token is optional and is never printed or written anywhere).
 import { errorMessage } from './errors.js';
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { constants } from 'node:fs';
+import { access, lstat, readFile, readdir } from 'node:fs/promises';
+import { join, parse, resolve, sep } from 'node:path';
 import { apiBase } from './github.js';
 import { globMatch } from './lint.js';
 
@@ -13,7 +14,7 @@ export type Level = 'pass' | 'warn' | 'fail';
 type DoctorStatus = 'passed' | 'failed' | 'skipped' | 'unavailable';
 type DoctorCategory = 'configuration' | 'permissions' | 'network';
 type DoctorCheckId = 'codeowners' | 'gitignore' | 'workflow' | 'workflow-checks' | 'workflow-labeled'
-  | 'base' | 'shallow-guards' | 'fetch-depth' | 'github' | 'required-check' | 'codeowner-review';
+  | 'base' | 'shallow-guards' | 'fetch-depth' | 'github' | 'required-check' | 'codeowner-review' | 'browser-path';
 
 const SEVERITY = { pass: 'info', warn: 'warning', fail: 'error' } as const;
 
@@ -51,6 +52,8 @@ export interface DoctorOptions {
   check?: string;
   apiUrl?: string;
   fetchImpl?: typeof fetch;
+  /** Explicit browser setting to inspect as metadata only. Does not start the browser. */
+  browserPath?: string;
 }
 
 export interface DoctorResult {
@@ -458,6 +461,66 @@ export function repoFromRemote(url: string): string | undefined {
   return undefined;
 }
 
+async function checkBrowserPath(cwd: string, configured: string, out: DoctorCheck[]): Promise<void> {
+  const path = resolve(cwd, configured);
+  const choose = 'Set OKPROOF_CHROME to the absolute path of a trusted Chrome, Chromium, or Edge executable.';
+  const verify = 'If the launcher exits early, repair the browser installation or point OKPROOF_CHROME to a working executable.';
+  const warn = (message: string, remediation: string, status: DoctorStatus = 'failed'): void => {
+    out.push(check('browser-path', 'warn', message, remediation, 'configuration', status));
+  };
+  // Do not probe UNC paths or Windows device namespaces as part of a local diagnostic.
+  if (process.platform === 'win32' && (path.startsWith('\\\\') || path.startsWith('//'))) {
+    warn('OKPROOF_CHROME is not a local browser path that doctor can inspect. Launch not verified.', choose, 'skipped');
+    return;
+  }
+  // resolve() can erase a linked or missing intermediate directory before '..',
+  // or remove a trailing directory marker. Do not inspect a different file.
+  const configuredParts = configured.slice(parse(configured).root.length)
+    .split(process.platform === 'win32' ? /[\\/]/ : '/');
+  const finalPart = configuredParts.at(-1);
+  if (configuredParts.includes('..') || finalPart === '.' || finalPart === '') {
+    warn('OKPROOF_CHROME is not a direct browser file path that doctor can inspect. Launch not verified.', choose, 'skipped');
+    return;
+  }
+  try {
+    const { root } = parse(path);
+    let prefix = root;
+    let regularFile = false;
+    // lstat checks the final component only. Check each prefix before looking
+    // at its children so a linked installation directory is left unverified too.
+    for (const part of path.slice(root.length).split(sep).filter(Boolean)) {
+      prefix = join(prefix, part);
+      const entry = await lstat(prefix);
+      if (entry.isSymbolicLink()) {
+        warn('OKPROOF_CHROME includes a symbolic link or junction. Launch not verified.', choose, 'skipped');
+        return;
+      }
+      regularFile = entry.isFile();
+    }
+    if (!regularFile) {
+      warn('OKPROOF_CHROME is not a regular file.', choose);
+      return;
+    }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    warn(code === 'ENOENT' || code === 'ENOTDIR'
+      ? 'The file configured in OKPROOF_CHROME does not exist.'
+      : 'Doctor could not inspect the file configured in OKPROOF_CHROME.', choose);
+    return;
+  }
+  // Windows does not have POSIX executable permission bits. A regular file
+  // on either platform can still be a launcher whose browser is missing.
+  if (process.platform !== 'win32') {
+    try {
+      await access(path, constants.X_OK);
+    } catch {
+      warn('The file configured in OKPROOF_CHROME is not executable or cannot be accessed.', choose);
+      return;
+    }
+  }
+  warn('OKPROOF_CHROME points to a browser candidate. Launch not verified.', verify, 'skipped');
+}
+
 export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResult> {
   const cwd = options.cwd ?? '.';
   const dir = (options.dir ?? '.okproof').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
@@ -465,6 +528,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
   await checkCodeowners(cwd, dir, checks);
   await checkGitignore(cwd, dir, checks);
   await checkWorkflows(cwd, checks);
+  if (options.browserPath) await checkBrowserPath(cwd, options.browserPath, checks);
   await checkGitHub({ ...options, dir }, checks);
   // API errors can be supplied by a custom transport; do not expose the token
   // even if it was included in an exception message.

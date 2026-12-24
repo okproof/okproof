@@ -14,32 +14,42 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
   The tag is added to the matching test's title when the results are read (ingest, gate, review). Entries that match
   no test are listed, and the file is under the same CODEOWNERS rule as the proof files. With `--base`, the gate lists
   each entry added since the base, and `--require-new-tests-for-new-claims` fails it (see [trust.md](trust.md)).
-- **pytest marker.** `@pytest.mark.okproof("7.1")` (several ids: `@pytest.mark.okproof("7.1", "7.2")`) claims criterion
-  `7.1`. pytest does not write markers to JUnit XML, so add this to `conftest.py`, which records each marker as a
-  testcase property that pytest does write:
+- **pytest marker.** `@pytest.mark.okproof("7.1")` claims criterion `7.1`.
+  pytest does not add marks to JUnit by default. Opt in to the module
+  `okproof_pytest` from the installed npm package's
+  `integrations/pytest` directory. Nothing is loaded automatically. Install a
+  version that includes the adapter as a local project dev dependency first;
+  running only `npx okproof` does not put the module in local `node_modules`.
 
-  ```python
-  import pytest
-
-
-  def pytest_configure(config):
-      config.addinivalue_line("markers", "okproof(*ids): claim okproof criteria for this test")
-
-
-  @pytest.fixture(autouse=True)
-  def _okproof_marker(request, record_property):
-      for mark in request.node.iter_markers("okproof"):
-          for criterion in mark.args:
-              record_property("okproof", str(criterion))
+  ```sh
+  npm install --save-dev okproof
+  PYTHONPATH="$(npm root)/okproof/integrations/pytest${PYTHONPATH:+:$PYTHONPATH}" \
+    python -m pytest -p okproof_pytest -o junit_family=xunit1 --junitxml=junit.xml
+  npx okproof gate --results junit.xml
   ```
 
-  Then run `python -m pytest --junitxml=junit.xml` (the default `junit_family=xunit2` writes the properties) and ingest
-  `junit.xml`. okproof reads a testcase property named `okproof` (also `okproof.id`, `okproof_id`,
-  `pytest.mark.okproof`, `mark.okproof`, `marker.okproof`; the value is one or more ids separated by commas or spaces,
-  or a printed marker such as `Mark(name='okproof', args=('7.1',), kwargs={})`) and adds the tag to the test's title
-  when the results are read, exactly as if the title carried it. `okproof lint` reads the decorator in the test source,
-  so a marked test with no assertion is still reported weak. A marker on a class or `pytestmark` at module level is
-  applied by pytest to each test, so the fixture records it for every test; lint reads only decorators on test functions.
+  On Windows, add the same directory to `PYTHONPATH` using your shell and
+  the Windows path separator. With an older package, the equivalent
+  [pytest marker fixture](https://github.com/okproof/okproof/blob/main/test/pytest-marker.test.ts) can be used instead.
+
+  Use `pytest.param(value, marks=pytest.mark.okproof("7.1"))` to mark just
+  one parameter case. A mark on a function, class, or module applies to
+  every test to which pytest attaches it. Duplicate IDs on the same case
+  are written once. Each case carries its own `okproof` JUnit property;
+  when running separate jobs, write a separate results file per job.
+
+  If the runner verified the tested commit or deployment, pass
+  `--okproof-tested-commit <sha>` or `--okproof-tested-origin <http(s)-origin>`
+  to pytest. The adapter does not infer build identity from the checkout
+  or CI environment. It does not contact the deployment.
+
+  `xunit1` is recommended for consumers that validate JUnit against a
+  schema. pytest also emits testcase properties in `xunit2`, and okproof
+  reads them, but not all other xunit2 consumers accept those extensions.
+  The adapter does not count assertions. With strict assertions, an absent
+  count stays unproven unless supported, explicitly enabled source lint
+  supplies evidence. A marker applied only to a parameter case may not be
+  recognized by source lint.
 
 # Sharded Playwright runs
 

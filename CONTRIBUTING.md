@@ -28,8 +28,19 @@ request.
 ## Development setup
 
 Requirements: Node 20 or later for the core, **Node 22 or later** for the browser
-driver, the verifier and the probes. A local Chrome, Chromium or Edge is needed
-only for the browser tests (they skip themselves when none is found).
+driver, the verifier and the probes. Browser tests need a local Chrome, Chromium,
+or Edge; they skip when no browser candidate is found. A discovered launcher is
+not proof that the browser can start.
+
+If a browser test reports that the launcher exited early, check the browser
+installation and its runtime dependencies. If needed, set `OKPROOF_CHROME`
+to the absolute path of a trusted installed browser. After building the
+checkout, run `node dist/src/cli.js doctor --no-network`. Doctor checks the
+configured path without starting the program. Doctor leaves symbolic links,
+junctions, paths containing `..`, and paths ending with a directory separator
+or `/.` unverified. Use a direct path to the installed executable. A candidate
+can still fail to launch;
+this diagnostic does not skip tests or replace required CI checks.
 
 Replace `YOUR-USERNAME` with your GitHub username after forking the repository.
 
@@ -174,11 +185,10 @@ people are welcome and are what the project is looking for.
 
 ## Reviews and decisions
 
-The maintainer reviews every PR. Expect questions about edge cases and about how
-a heuristic could be evaded: okproof is built for a world where an AI agent may be
-trying to make the gate pass without doing the work. Reviewers who are not the
-maintainer are welcome; an approving review from another contributor is
-appreciated and counts toward the project's code-review practice.
+Maintainers review every PR. Outside reviewers are welcome to share what
+they checked, raise concerns, and suggest improvements. Their feedback does
+not replace the eligible maintainer code-owner approval required to merge.
+See the [maintainer and review policy](docs/maintainers.md#who-may-approve-a-merge).
 
 Want to review? See [docs/reviewers-wanted.md](docs/reviewers-wanted.md) for what helps most and a
 checklist, and [docs/maintainers.md](docs/maintainers.md) for the current review policy.

@@ -33,3 +33,28 @@ test('check-server-json rejects a mismatched name or version', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('check-server-json requires a matching HTTPS project website in the manifest', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'okproof-sj-website-'));
+  try {
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+    const server = JSON.parse(await readFile('server.json', 'utf8'));
+    const cases = [
+      { name: 'missing registry URL', websiteUrl: undefined, homepage: pkg.homepage },
+      { name: 'missing package homepage', websiteUrl: pkg.homepage, homepage: undefined },
+      { name: 'different URL', websiteUrl: 'https://example.invalid/docs/', homepage: pkg.homepage },
+      { name: 'insecure scheme', websiteUrl: 'http://example.invalid/docs/', homepage: 'http://example.invalid/docs/' },
+      { name: 'matching canonical HTTPS URL', websiteUrl: pkg.homepage, homepage: pkg.homepage },
+    ];
+    for (const { name, websiteUrl, homepage } of cases) {
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ ...pkg, homepage }));
+      await writeFile(join(dir, 'server.json'), JSON.stringify({ ...server, websiteUrl }));
+      const r = check(dir);
+      const valid = name === 'matching canonical HTTPS URL';
+      assert.equal(r.status, valid ? 0 : 1, name);
+      if (!valid) assert.match(r.stderr, /websiteUrl.*HTTPS.*homepage/, name);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

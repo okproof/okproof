@@ -4,7 +4,9 @@
 // ones whose body contains no assertion. Heuristic and runner-neutral: no
 // parser, just a bracket/string/comment-aware scanner (JS, TS, Go) and an
 // indentation block reader (Python). Every pass over the text is linear.
-import { open, readdir } from 'node:fs/promises';
+import { errorMessage } from './errors.js';
+import { constants } from 'node:fs';
+import { access, open, readdir, stat } from 'node:fs/promises';
 import { join, resolve, relative, sep } from 'node:path';
 import { claimedCriteria, parseProof, readProofFileSafe, readRegularFileCapped } from './proof.js';
 import { staleSourceTags, staleTagMessage, type StaleTag } from './taghash.js';
@@ -710,12 +712,15 @@ function segmentMatch(p: string, s: string): boolean {
  */
 export function globMatch(glob: string, path: string): boolean {
   if (glob.length > MAX_GLOB_CHARS) throw new Error(`--tests pattern is longer than ${MAX_GLOB_CHARS} characters`);
-  const ps = glob.split('/');
-  const ss = path.split('/');
+  return matchGlobSegments(glob.split('/'), path.split('/'));
+}
+
+/** With descendants enabled, ask whether at least one more path segment could complete the match. */
+function matchGlobSegments(ps: string[], ss: string[], descendants = false): boolean {
   // row[j]: pattern segments consumed so far match the first j path segments
   let row = new Array<boolean>(ss.length + 1).fill(false);
   row[0] = true;
-  for (const p of ps) {
+  for (const [i, p] of ps.entries()) {
     const next = new Array<boolean>(ss.length + 1).fill(false);
     if (p === '**') {
       let any = false;
@@ -727,8 +732,9 @@ export function globMatch(glob: string, path: string): boolean {
       for (let j = 1; j <= ss.length; j++) next[j] = row[j - 1]! && segmentMatch(p, ss[j - 1]!);
     }
     row = next;
+    if (descendants && row[ss.length] && (i < ps.length - 1 || p === '**')) return true;
   }
-  return row[ss.length]!;
+  return !descendants && row[ss.length]!;
 }
 
 /** Text of a regular file of at most MAX_FILE_BYTES; undefined for a symlink, a special file or one over the cap (counted on the bytes actually read). */
@@ -742,7 +748,13 @@ interface Walk {
   truncated: boolean;
 }
 
-async function walk(base: string, root: string, filter: ((rel: string) => boolean) | undefined): Promise<Walk> {
+async function walk(
+  base: string,
+  root: string,
+  filter: ((rel: string) => boolean) | undefined,
+  validate: 'base' | 'all' | undefined,
+  descendantsCanMatch?: (rel: string) => boolean,
+): Promise<Walk> {
   const files: string[] = [];
   const stack = [base];
   let visited = 0;
@@ -752,7 +764,10 @@ async function walk(base: string, root: string, filter: ((rel: string) => boolea
     let entries;
     try {
       entries = await readdir(d, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      if (validate === 'all' || (validate === 'base' && d === base)) {
+        throw new Error(`Cannot read test search directory "${d}": ${errorMessage(err)}`);
+      }
       continue;
     }
     entries.sort((a, b) => (a.name < b.name ? 1 : -1)); // popped in ascending order
@@ -763,7 +778,9 @@ async function walk(base: string, root: string, filter: ((rel: string) => boolea
       }
       const full = join(d, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) stack.push(full);
+        if (!SKIP_DIRS.has(e.name) && (!descendantsCanMatch || descendantsCanMatch(relative(root, full).split(sep).join('/')))) {
+          stack.push(full);
+        }
       } else if (e.isFile()) {
         const rel = relative(root, full).split(sep).join('/');
         const ext = e.name.slice(e.name.lastIndexOf('.') + 1);
@@ -804,10 +821,13 @@ async function loadCriteria(proofDir: string): Promise<{ id: string; text: strin
 // ---------------------------------------------------------------------------
 
 /** Test files under `root`: every test file, or the ones a directory, file or glob names. Notes say when the scan stopped early. */
-export async function discoverTestFiles(root: string, tests?: string): Promise<{ files: string[]; notes: string[] }> {
+export async function discoverTestFiles(
+  root: string, tests?: string, validateInputs = false,
+): Promise<{ files: string[]; notes: string[] }> {
   const notes: string[] = [];
   let base = root;
   let filter: ((rel: string) => boolean) | undefined;
+  let descendantsCanMatch: ((rel: string) => boolean) | undefined;
   let single: string | undefined;
   if (tests !== undefined && tests !== '') {
     const spec = tests.split(sep).join('/').replace(/^\.\//, '');
@@ -816,15 +836,25 @@ export async function discoverTestFiles(root: string, tests?: string): Promise<{
       const firstGlob = segs.findIndex((s) => /[*?]/.test(s));
       base = resolve(root, segs.slice(0, firstGlob).join('/'));
       if (spec.length > MAX_GLOB_CHARS) throw new Error(`--tests pattern is longer than ${MAX_GLOB_CHARS} characters`);
-      filter = (rel) => globMatch(spec, rel);
+      filter = (rel) => matchGlobSegments(segs, rel.split('/'));
+      if (validateInputs) descendantsCanMatch = (rel) => matchGlobSegments(segs, rel.split('/'), true);
     } else {
       base = resolve(root, spec);
-      const fh = await open(base, 'r').catch(() => undefined);
-      if (!fh) throw new Error(`No such test path: ${tests}`);
-      try {
-        if ((await fh.stat()).isFile()) single = base;
-      } finally {
-        await fh.close();
+      if (validateInputs) {
+        const target = await stat(base).catch((err: NodeJS.ErrnoException) => {
+          if (err.code === 'ENOENT' || err.code === 'ENOTDIR') throw new Error(`No such test path: ${tests}`);
+          throw new Error(`Cannot inspect test path "${tests}": ${errorMessage(err)}`);
+        });
+        if (target.isFile()) single = base;
+        else if (!target.isDirectory()) throw new Error(`--tests must name a regular file, directory, or glob: "${tests}".`);
+      } else {
+        const fh = await open(base, 'r').catch(() => undefined);
+        if (!fh) throw new Error(`No such test path: ${tests}`);
+        try {
+          if ((await fh.stat()).isFile()) single = base;
+        } finally {
+          await fh.close();
+        }
       }
     }
   }
@@ -832,9 +862,10 @@ export async function discoverTestFiles(root: string, tests?: string): Promise<{
   let files: string[];
   if (single) files = [single];
   else {
-    const w = await walk(base, root, filter);
+    const w = await walk(base, root, filter, validateInputs ? (tests ? 'all' : 'base') : undefined, descendantsCanMatch);
     files = w.files;
     if (w.truncated) notes.push(`scan stopped early: more than ${MAX_FILES} test files or ${MAX_ENTRIES} entries`);
+    else if (validateInputs && tests && files.length === 0) notes.push(`no test files matched --tests "${tests}"`);
   }
   return { files, notes };
 }
@@ -846,8 +877,25 @@ export function analyzeFile(path: string, src: string) {
 }
 
 export async function lintTests(options: LintOptions = {}): Promise<LintResult> {
+  return scanLintTests(options, false);
+}
+
+/** Input validation is for the standalone CLI, not a change to evidence or SDK scan policy. */
+export async function lintCommandTests(options: LintOptions): Promise<LintResult> {
+  const dir = options.dir ?? '.';
+  const root = resolve(dir);
+  const invalid = (err: unknown): never => {
+    throw new Error(`Cannot read lint scan directory "${dir}": ${errorMessage(err)}`);
+  };
+  const target = await stat(root).catch(invalid);
+  if (!target.isDirectory()) throw new Error(`Lint scan directory "${dir}" is not a directory.`);
+  await access(root, constants.R_OK | constants.X_OK).catch(invalid);
+  return scanLintTests({ ...options, dir: root }, true);
+}
+
+async function scanLintTests(options: LintOptions, validateInputs: boolean): Promise<LintResult> {
   const root = resolve(options.dir ?? '.');
-  const { files, notes } = await discoverTestFiles(root, options.tests);
+  const { files, notes } = await discoverTestFiles(root, options.tests, validateInputs);
 
   const criteria = await loadCriteria(options.proofDir ? resolve(root, options.proofDir) : join(root, '.okproof'));
   const textOf = new Map<string, string>();
@@ -868,7 +916,8 @@ export async function lintTests(options: LintOptions = {}): Promise<LintResult> 
     let src: string | undefined;
     try {
       src = await readCapped(f);
-    } catch {
+    } catch (err) {
+      if (validateInputs && options.tests) throw new Error(`Cannot read test file "${rel}": ${errorMessage(err)}`);
       continue;
     }
     if (src === undefined) {

@@ -63,23 +63,27 @@ list with the next step for each criterion.
 proof file `<n>.md`:
 
 - `verify-<n>.json`, written by `okproof verify`: a result with verdict `held`.
-- `diff-<n>.json` and `revert-<n>.json`: `{"criteriaHash"?: "...", "results": [{"criterionId": "142.1", "verdict": "proven-by-change"}]}`, or `"results": {"142.1": "covered"}`. The verdicts `proven-by-change` and `covered` count. This format is provisional until the commands that write these files ship.
+- `diff-<n>.json`, written by `okproof diff`: a criterion with status `proven-by-change`.
+- `revert-<n>.json`, written by `okproof revert-check`: a criterion with status `covered`.
 
-A file whose `criteriaHash` does not match the proof file's criteria is stale and
-ignored. A malformed file supplies no evidence.
+[The differential and revert checks](differential-and-revert.md) do not use a
+model. Each file must have a `criteriaHash` matching the current proof criteria.
+In GitHub Actions, it must also carry the current run ID and attempt. Missing,
+malformed, stale or mismatched files supply no adversarial evidence. Generate
+the evidence in the same workflow run rather than committing these files.
 
-**E4 and the Action.** Only the gate can attest E4, and only for a ledger it
-rebuilds in memory from `--results`; a ledger read from disk is credited with at
-most E3, so committing one never counts. The GitHub Action compares `.okproof/`
+**E4 and the Action.** The gate credits E4 only when it rebuilds a ledger in memory
+from the job's `--results`. A ledger read from disk is credited with at most E3, so
+committing one does not create E4 evidence. The GitHub Action compares `.okproof/`
 with the base branch (`base-ref` input, default the pull request base) and passes
 `--proof-matches-base` when it is identical; outside the Action pass the flag
 yourself, or set `OKPROOF_PROOF_MATCHES_BASE=1`. Because the whole folder must
 match, a pull request that adds or edits proof or verifier files cannot reach E4:
-land them first, then later pull requests can. A ledger written before evidence
-levels counts as E2.
+land them first, then later pull requests can. For older ledger entries without
+a level, only `met` or `insufficient` entries get the legacy E2 credit.
 
-Limits: levels are only as good as their inputs. E2 trusts the runner's assertion
-counts and lint's heuristics, E3 trusts committed `verify`, `diff` and `revert`
-files (CODEOWNERS protects them, see above), and with `--lint` a test it flags as
-unrelated now holds its criterion at E1, which fails the default E2 until the test
-is fixed or the line says `{E1}`.
+Levels are only as good as their inputs. E2 relies on the runner's assertion
+counts or lint's static heuristics. Qualifying E3 records must satisfy the binding
+checks above; they still do not establish that a test adequately checks the
+requirement. If `--lint` marks the only otherwise qualifying test unrelated, it
+cannot supply E2 evidence for that criterion. See the [known limits](known-limits.md).

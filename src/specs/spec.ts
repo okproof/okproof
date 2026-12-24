@@ -9,7 +9,7 @@
 // An id in square brackets at the start of the item (an optional colon after it) is the stable id, lower-cased
 // (`login-1`). Without one the id is a slug of the text, cut at 48 characters; give an item a bracketed id when its
 // wording may change, because the slug follows the wording. Plain lines and prose outside list items are never requirements.
-import { blocks, hasWord, idFrom, slug, withLetter, type SpecCriterion } from './common.js';
+import { blocks, idFrom, isNormative, slug, withLetter, type SpecCriterion, type SpecOmission } from './common.js';
 
 /** `[ID] text`, `[ID]: text`; a task-list box (`[ ]`, `[x]`) in front is dropped first. */
 function split(text: string): { id?: string; text: string } {
@@ -25,12 +25,19 @@ function split(text: string): { id?: string; text: string } {
   return { id, text: rest.trim() };
 }
 
-export function parseSpec(text: string): SpecCriterion[] {
+export function parseSpec(text: string, omissions?: SpecOmission[]): SpecCriterion[] {
   const out: SpecCriterion[] = [];
   for (const b of blocks(text)) {
-    if (b.kind !== 'item' || !(hasWord(b.text, 'MUST') || hasWord(b.text, 'SHALL'))) continue;
+    if (b.kind === 'heading' || !isNormative(b.text)) continue;
+    if (b.kind !== 'item') {
+      omissions?.push({ line: b.line, kind: 'unrecognized', reason: 'MUST or SHALL requirement must be a list item' });
+      continue;
+    }
     const { id, text: body } = split(b.text);
-    if (body === '') continue;
+    if (body === '') {
+      omissions?.push({ line: b.line, kind: 'unrecognized', reason: 'requirement list item has an identifier but no text' });
+      continue;
+    }
     out.push({ id: id ?? withLetter(slug(body), 'req'), text: body });
   }
   return out;
