@@ -20,9 +20,9 @@ a criterion needs.
 criterion line, separated by spaces:
 
 ```
-- [ ] {E3} Payments are charged once
-- [ ] {#pay E3} Payments are charged once         (stable id "pay" and a required level)
-- [ ] {#pay E3 pre} Existing payments still work  (all three)
+- [ ] {E3} The counter advances once
+- [ ] {#counter E3} The counter advances once         (stable id "counter" and a required level)
+- [ ] {#counter E3 pre} Existing shortcuts still work  (all three)
 ```
 
 | Token | Meaning |
@@ -34,7 +34,7 @@ criterion line, separated by spaces:
 The tokens may come in any order, each at most once (one id, one level). A block
 with no recognised token, such as `{JSON} responses are valid`, is ordinary text.
 Once a block has a recognised token, an unknown or malformed one (`{E5}`, `{e3}`,
-`{#pay urgent}`) is an error, so a typo never silently weakens a criterion.
+`{#counter urgent}`) is an error, so a typo never silently weakens a criterion.
 
 **Default level.** A criterion that names no level needs **E2**. Change it with
 `--min-level E3` (on `ingest`, `gate`, or the Action's `min-level` input) or
@@ -51,8 +51,8 @@ little evidence has the verdict `INSUFFICIENT EVIDENCE`, and the gate says exact
 what is missing:
 
 ```
-#142 criterion 142.pay has E2 evidence but requires E3: survive adversarial
-verification: run okproof verify until it holds for 142.pay, or add
+#142 criterion 142.counter has E2 evidence but requires E3: survive adversarial
+verification: run okproof verify until it holds for 142.counter, or add
 .okproof/diff-142.json or revert-142.json marking it proven-by-change or covered.
 ```
 

@@ -172,8 +172,8 @@ ${init.stdout}${init.stderr}`);
   if (process.argv.includes('--runner-matrix')) {
     const fixtures = join(root, 'test', 'fixtures', 'pack-runners');
     const runners = [
-      { name: 'node-junit', file: 'basket.test.mjs', cmd: process.execPath, args: ['--test', '--test-reporter=junit'], results: 'results.xml' },
-      { name: 'perl-tap', file: 'basket.t', cmd: 'perl', args: [], results: 'results.tap' },
+      { name: 'node-junit', file: 'signal.test.mjs', cmd: process.execPath, args: ['--test', '--test-reporter=junit'], results: 'results.xml' },
+      { name: 'perl-tap', file: 'signal.t', cmd: 'perl', args: [], results: 'results.tap' },
     ];
     for (const { name, file, cmd, args, results } of runners) {
       const cwd = join(work, name);
@@ -198,7 +198,7 @@ ${init.stdout}${init.stderr}`);
       const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', 'okproof', 'package.json'), 'utf8'));
       assert.equal(installed.version, pkg.version, `${name}: npm installed the wrong package version`);
       const consumerCli = (...args) => run('npm', ['run', '--silent', 'okproof', '--', ...args], { cwd, env: clean });
-      requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Basket totals', '--body-file', 'issue.md', '--positional-ids'));
+      requireExit('import issue criteria', consumerCli('sync', '--issue', '1', '--title', 'Signal adjustment', '--body-file', 'issue.md', '--positional-ids'));
 
       for (const partial of [false, true]) {
         const runnerEnv = partial ? { ...env, OKPROOF_SMOKE_PARTIAL: '1' } : env;

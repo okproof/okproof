@@ -2,8 +2,8 @@
 
 A `[okproof:<id>]` tag in the test title is the default. Three more ways, for tests whose titles you cannot edit:
 
-- **Playwright annotation.** With the okproof reporter, `test('pays', { annotation: { type: 'okproof', description: '7.card' } }, ...)`
-  (or `test.info().annotations.push(...)`) claims criterion `7.card`. Several ids may be comma or space separated.
+- **Playwright annotation.** With the okproof reporter, `test('plays', { annotation: { type: 'okproof', description: '7.play' } }, ...)`
+  (or `test.info().annotations.push(...)`) claims criterion `7.play`. Several ids may be comma or space separated.
   Lint does not see annotations in source, only the reporter does, so run the gate with the reporter's results.
 - **Mapping file.** `.okproof/mapping.json` maps a criterion to tests by their exact reported title:
 

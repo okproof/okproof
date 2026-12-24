@@ -2,12 +2,12 @@
 
 Open or download [walkthrough.html](walkthrough.html) and open it in a browser.
 It's one static HTML file with no scripts or remote assets. A fictional
-checkout PR claims that all three criteria are done. The artifact shows the
+audio clip rendering PR claims that all three criteria are done. The artifact shows the
 actual fixture inputs, the ledger and the gate decision, not a mock CI result.
 
-- **Met:** the tagged subtotal assertion passes.
-- **Failed:** the tagged free-shipping assertion expected 0 cents and got 200.
-- **Untested:** no result claims the zero-quantity criterion.
+- **Met:** the tagged frame-count assertion passes.
+- **Failed:** the tagged padding assertion expected 0 frames and got 200.
+- **Untested:** no result claims the zero-duration criterion.
 
 The gate exits 1. As a required check, that would block the merge. This is a
 local teaching example, not a claim about real deployments or CI provenance.

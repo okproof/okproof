@@ -4,12 +4,12 @@
   "title": "Sample mismatched build",
   "entries": [
     {
-      "id": "44.receipt",
-      "text": "Generate a receipt after payment",
+      "id": "44.preview",
+      "text": "Show a preview after selecting a track",
       "verdict": "wrong-build",
       "tests": [
         {
-          "title": "Checkout behavior [okproof:44.receipt]",
+          "title": "Playlist behavior [okproof:44.preview]",
           "status": "passed",
           "assertions": 1
         }

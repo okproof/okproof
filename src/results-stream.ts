@@ -18,6 +18,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { MAX_RESULTS_BYTES, parseJUnit, readTag, skipDeclaration } from './junit.js';
 import { parseCTRF } from './ctrf.js';
 import type { TestOutcome } from './ledger.js';
+import type { CheckResultBytes } from './results-file.js';
 import { inspectCtrf, inspectJUnit, type ResultsMeta } from './results-meta.js';
 
 /** Largest file read as a stream. */
@@ -382,14 +383,18 @@ export function streamKind(file: string, head: string, format?: string): 'junit'
 }
 
 /** Reads `path` in chunks with the reader for `kind`. */
-export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', chunkBytes: number = DEFAULT_CHUNK): Promise<StreamedResults> {
+export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', chunkBytes: number = DEFAULT_CHUNK, checkBytes?: CheckResultBytes): Promise<StreamedResults> {
   const fh = await open(path, 'r');
   try {
     const st = await fh.stat();
     if (!st.isFile()) throw new Error(`${path} is not a regular file.`);
-    if (st.size > MAX_STREAM_BYTES) {
-      throw new Error(`${path} is ${st.size} bytes, larger than the ${MAX_STREAM_BYTES / (1024 * 1024 * 1024)} GB limit for test results. Split the report or drop noisy output (system-out).`);
-    }
+    const checkSize = (bytes: number): void => {
+      if (bytes > MAX_STREAM_BYTES) {
+        throw new Error(`${path} is ${bytes} bytes, larger than the ${MAX_STREAM_BYTES / (1024 * 1024 * 1024)} GB limit for test results. Split the report or drop noisy output (system-out).`);
+      }
+      checkBytes?.(bytes);
+    };
+    checkSize(st.size);
     const hash = createHash('sha256');
     const decoder = new StringDecoder('utf8');
     const buf = Buffer.allocUnsafe(Math.max(1, chunkBytes));
@@ -402,6 +407,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
       const { bytesRead } = await fh.read(buf, 0, buf.length, null);
       if (bytesRead === 0) break;
       total += bytesRead;
+      checkSize(total);
       const piece = buf.subarray(0, bytesRead);
       hash.update(piece);
       const text = decoder.write(piece);
@@ -432,7 +438,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
  * Undefined for a file within the cap (the caller reads it whole) and for a format that cannot be streamed (the caller
  * keeps its "larger than the limit" error).
  */
-export async function streamResultsIfLarge(path: string, format?: string, cap: number = MAX_RESULTS_BYTES): Promise<StreamedResults | undefined> {
+export async function streamResultsIfLarge(path: string, format?: string, cap: number = MAX_RESULTS_BYTES, checkBytes?: CheckResultBytes): Promise<StreamedResults | undefined> {
   const fh = await open(path, 'r');
   let head: string;
   try {
@@ -445,5 +451,5 @@ export async function streamResultsIfLarge(path: string, format?: string, cap: n
     await fh.close();
   }
   const kind = streamKind(path, head, format);
-  return kind === undefined ? undefined : streamResultsFile(path, kind);
+  return kind === undefined ? undefined : streamResultsFile(path, kind, DEFAULT_CHUNK, checkBytes);
 }
