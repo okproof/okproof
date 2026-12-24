@@ -22,7 +22,7 @@ criteria with one id are an error naming both. A file with no recognisable crite
 says what the format looks like. The parsers are plain string code and read the file in linear time.
 
 An id comes from the spec's structure or wording, so it moves when that does, and `okproof sync`
-keeps the id a proof file already has for a criterion with the same text. Two consequences:
+keeps the stable ID already recorded in a proof file for a criterion with the same text. Two consequences:
 
 - Insert a criterion in the middle of a requirement and the later ones shift (`r3-2` becomes `r3-3`). The new item then collides with an id the proof file kept, and `sync --from` stops with an error saying the spec's ids shifted.
 - Delete the first criterion and the one after it keeps its old id (`r3-2`) although the spec now implies `r3-1`. `sync --from` prints a warning for each such criterion; tests keep using the old id.

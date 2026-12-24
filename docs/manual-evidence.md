@@ -1,11 +1,11 @@
 # Manual tester evidence
 
-Some criteria cannot be automated ("the printed invoice looks right"). A named person tests them and leaves a record
+Some criteria cannot be automated ("the chart’s colors remain distinguishable by eye"). A named person tests them and leaves a record
 that okproof can bind to the criterion, the criteria text, the commit and the person.
 
 ```sh
 npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
-  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+  --build "$(git rev-parse HEAD)" --notes "viewed on screen" --sign-key ~/.ssh/okproof_ed25519
 npx okproof manual check
 npx okproof gate --results junit.xml --accept-manual
 ```
@@ -27,9 +27,35 @@ npx okproof gate --results junit.xml --accept-manual
   test again and re-record.
 - `build` is the commit tested. When the commit under test is known (`--expect-commit`, `OKPROOF_EXPECT_COMMIT`, which
   the Action sets) a record for another commit is ignored.
-- `expires` (optional) ends the record's life. After that day it is ignored.
+- `expires` (optional) is the last UTC calendar day on which the record can count. After that day it is ignored.
 - The tester is an id or an email (letters, digits, `. _ @ + -`).
 - The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## History limit
+
+Each issue's manual evidence file can hold up to 1,000 records for the current criteria. At the
+limit, `manual add` can replace a record with the same criterion, tester and date, but it cannot
+append a new record. A rejected append leaves the file unchanged.
+
+If the history for the current criteria has more than 1,000 records, `manual check` and gates that
+accept manual evidence report a validation error rather than use a partial history. To make room or
+recover an oversized history, archive older records separately and remove them from the active file
+before retrying. Do not edit the contents of records you keep.
+
+A file tied to earlier criteria is ignored regardless of record count. After retesting updated
+criteria, `manual add` starts a new history for them.
+
+## Renewal reminders
+
+`okproof manual check` lists the expiry date of each selected record or says it has no expiry.
+Expired records are still reported as ignored. A selected record expiring within 14 UTC calendar
+days gets an advisory note naming its criterion and exact expiry date. When manual evidence is
+accepted, the gate prints the same notes and includes them in its existing JSON `notes`.
+
+Set `OKPROOF_MANUAL_WARN_DAYS` to a whole number from 0 to 3650 to change the look-ahead
+window (0 limits reminders to records expiring today). Invalid values use the default.
+A reminder never changes an evidence level, verdict or exit status; renew by testing again and
+recording the new result before the old record expires.
 
 ## Signatures
 

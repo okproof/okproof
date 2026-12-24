@@ -23,7 +23,7 @@ class ScriptedPage {
   async back(): Promise<boolean> { return false; }
   async setViewport(): Promise<void> {}
   async setOffline(): Promise<void> {}
-  async snapshot(): Promise<{ text: string; refs: Map<string, number> }> { return { text: '- heading "Billing"', refs: new Map() }; }
+  async snapshot(): Promise<{ text: string; refs: Map<string, number> }> { return { text: '- heading "Palette"', refs: new Map() }; }
   async click(): Promise<void> {}
   async type(): Promise<void> {}
   async press(): Promise<void> {}
@@ -35,8 +35,8 @@ class ScriptedPage {
     return this.shown as T;
   }
   async screenshot(): Promise<Buffer> { return Buffer.from('png'); }
-  async url(): Promise<string> { return 'http://app.test/billing'; }
-  async title(): Promise<string> { return 'Billing'; }
+  async url(): Promise<string> { return 'http://app.test/palette'; }
+  async title(): Promise<string> { return 'Palette'; }
   problems(): { console: string[]; network: string[] } { return { console: [], network: [] }; }
   async close(): Promise<void> {}
 }
@@ -46,9 +46,9 @@ const repro: ReproFile = {
   criterionId: '7.1',
   baseUrl: 'http://app.test',
   actions: [
-    { type: 'goto', url: 'http://app.test/billing' },
+    { type: 'goto', url: 'http://app.test/palette' },
     { type: 'assertText', text: 'Pro plan', present: true },
-    { type: 'assertUrl', includes: '/billing' },
+    { type: 'assertUrl', includes: '/palette' },
   ],
   violations: [{ title: 'Pro plan is missing', expected: 'x', actual: 'y', assertIndex: 1 }],
   detectors: [],
@@ -120,7 +120,7 @@ test('harden --replay refuses an incomplete replay and a refused origin', async 
 });
 
 test('a loopback base URL taken from the repro file is refused; --url may name one', async () => {
-  const local = { ...repro, baseUrl: 'http://localhost:3000', actions: [{ type: 'goto' as const, url: 'http://localhost:3000/billing' }, ...repro.actions.slice(1)] };
+  const local = { ...repro, baseUrl: 'http://localhost:3000', actions: [{ type: 'goto' as const, url: 'http://localhost:3000/palette' }, ...repro.actions.slice(1)] };
   await assert.rejects(liveReplayRefusal(local, { driver: driverFor('Pro plan') }));
   assert.equal(await liveReplayRefusal(local, { url: 'http://localhost:3000', driver: driverFor('Pro plan') }), undefined);
 });
@@ -137,10 +137,10 @@ test('the node-test runner writes a plain node:test file that passes against a f
   const node: ReproFile = {
     ...repro,
     actions: [
-      { type: 'goto', url: 'http://app.test/billing?x=1' },
+      { type: 'goto', url: 'http://app.test/palette?x=1' },
       { type: 'assertText', text: 'Pro plan', present: true },
       { type: 'assertText', text: 'Error 500', present: false },
-      { type: 'assertUrl', includes: '/billing' },
+      { type: 'assertUrl', includes: '/palette' },
     ],
   };
   const gen = hardenReproNodeTest(node);

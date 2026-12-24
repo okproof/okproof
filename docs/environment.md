@@ -14,6 +14,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_HOLDOUT_FILE` | CLI | Path of the hidden holdout criteria file, read only at gate time (docs/holdout-criteria.md). |
 | `OKPROOF_BASE_URL` | generated tests | Base URL the tests written by `okproof harden` use; the recorded origin is the default (docs/harden.md). |
 | `OKPROOF_ACCEPT_MANUAL` | CLI, MCP | `1`: manual tester records (`.okproof/manual-<issue>.json`) count for criteria with no tagged test; the same as `gate --accept-manual` (docs/manual-evidence.md). |
+| `OKPROOF_MANUAL_WARN_DAYS` | CLI | Advisory look-ahead for manual evidence expiry, in whole UTC days from 0 (today only) to 3650. The default is 14; invalid values use the default. Applies to `manual check` and gates that accept manual evidence. Does not change evidence or gate verdicts. |
 | `OKPROOF_CHECKS` | CLI, Action | `1`: publish the result as a check run (needs `checks: write`). |
 | `OKPROOF_TAG_SCOPE` | CLI, Action | Where a test tag may be claimed from (see `--tag-scope`). |
 | `OKPROOF_REQUIRE_ISSUES` | CLI, MCP, Action | Comma-separated issue numbers the proof folder must cover (the pull request's linked issues). |

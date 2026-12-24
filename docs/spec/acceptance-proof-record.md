@@ -16,7 +16,7 @@ A Markdown file, normally `.okproof/<issue>.md`, committed to the repository.
 
 - A heading `## #<id> <title>` opens the record for issue `<id>`. A file has exactly one such heading.
 - Criteria are Markdown checkboxes under it: `- [ ] <text>`. A criterion id is `<id>.<n>` (positional) or a stable id derived from the text (see [stable ids](../stable-ids.md)).
-- A criterion line MAY carry a stable id and a required evidence level in a brace block at the start: `- [ ] {#pay E3} Payments are charged once`. The default level is E2.
+- A criterion line MAY carry a stable id and a required evidence level in a brace block at the start: `- [ ] {#counter E3} The counter advances once`. The default level is E2.
 - A hand-ticked `[x]` has no meaning. Only evidence changes a verdict.
 - Fenced code blocks are ignored.
 

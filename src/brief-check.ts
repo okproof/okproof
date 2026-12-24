@@ -1,7 +1,7 @@
 // okproof brief-check: keep the acceptance criteria honest against the product brief.
 //
-// A brief or spec says "users must never be charged twice" and "sessions expire
-// after 30 minutes". The proof files say what will be proven. This compares the
+// A brief or spec says "a token must never be duplicated" and "rounds must last
+// 30 seconds". The proof files say what will be proven. This compares the
 // two, deterministically and without a model:
 //
 //   uncovered      a brief rule with no criterion that shares enough of its words

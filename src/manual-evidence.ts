@@ -12,6 +12,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitMatches, resolveExpectation } from './build-identity.js';
+import { isIsoCalendarDay as validDay } from './iso-date.js';
 import { readJsonFileSafe, type ProofFile } from './proof.js';
 import { safeWriteFile } from './safe-write.js';
 import { criteriaHash } from './verify/ledger.js';
@@ -57,11 +58,18 @@ export interface ManualEvidence {
 }
 
 const TESTER = /^[A-Za-z0-9._@+-]{1,64}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_SHA = /^[0-9a-f]{7,64}$/;
 const MAX_NOTES = 500;
+const MAX_MANUAL_RECORDS = 1000;
+const DAY_MS = 86_400_000;
+const DEFAULT_WARN_DAYS = 14;
 
-const validDay = (s: string): boolean => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+/** Advisory only: invalid environment configuration keeps the default instead of failing the gate. */
+export function manualExpiryWarningDays(value = process.env.OKPROOF_MANUAL_WARN_DAYS): number {
+  if (value === undefined || !/^\d{1,4}$/.test(value)) return DEFAULT_WARN_DAYS;
+  const days = Number(value);
+  return days <= 3650 ? days : DEFAULT_WARN_DAYS;
+}
 
 /** The digest a record commits to: every field but the digest and the signature, plus the proof file's criteria hash. */
 export function recordDigest(r: Omit<ManualRecord, 'sha256' | 'signature'>, hash: string): string {
@@ -150,7 +158,9 @@ export async function signDigest(keyPath: string, digest: string, tools: ToolOpt
 export interface ManualRead {
   /** The record that counts for each criterion id. */
   evidence: Map<string, ManualEvidence>;
-  /** Why the gate must fail: a record whose digest or signature is wrong, or that is for another build. */
+  /** Expiration dates for selected records only; kept out of the ledger format. */
+  expiryDates: Map<string, string>;
+  /** Manual evidence validation errors reported by checks and gates that accept it. */
   problems: string[];
   /** Records or files set aside, and why. */
   notes: string[];
@@ -161,11 +171,17 @@ export interface ManualRead {
 export interface ReadOptions extends ToolOptions {
   /** Today, for `expires`. Default now. */
   now?: Date;
+  /** Include advisory expiry notes within this many UTC calendar days; omitted means no advisory. */
+  warnExpiryDays?: number;
   /** Commits the tested build may be. Default: OKPROOF_EXPECT_COMMIT. */
   commits?: string[];
 }
 
-const empty = (): ManualRead => ({ evidence: new Map(), problems: [], notes: [], present: false });
+const empty = (): ManualRead => ({ evidence: new Map(), expiryDates: new Map(), problems: [], notes: [], present: false });
+
+function oversizedHistory(name: string, count: number): string {
+  return `${name} has ${count} records; the limit is ${MAX_MANUAL_RECORDS}. Archive older records separately and reduce the active file to at most ${MAX_MANUAL_RECORDS} records.`;
+}
 
 /** Reads and judges `.okproof/manual-<issue>.json` for one proof file. A missing file is no evidence and no problem. */
 export async function readManualEvidence(dir: string, proof: ProofFile, options: ReadOptions = {}): Promise<ManualRead> {
@@ -200,11 +216,15 @@ export async function readManualEvidence(dir: string, proof: ProofFile, options:
     out.notes.push(`${name} ignored: its criteriaHash does not match the proof file, so the criteria changed since the testing. Test again and re-record (okproof manual add).`);
     return out;
   }
+  if (doc.records.length > MAX_MANUAL_RECORDS) {
+    out.problems.push(oversizedHistory(name, doc.records.length));
+    return out;
+  }
   const ids = new Set(proof.criteria.map((c) => c.id));
   const commits = options.commits ?? resolveExpectation()?.commits ?? [];
   const today = (options.now ?? new Date()).toISOString().slice(0, 10);
-  const candidates = new Map<string, ManualEvidence & { at: string }>();
-  for (const [i, raw] of doc.records.slice(0, 1000).entries()) {
+  const candidates = new Map<string, { evidence: ManualEvidence; expires?: string }>();
+  for (const [i, raw] of doc.records.entries()) {
     const r = raw as Partial<ManualRecord> | null;
     const at = `${name} record ${i + 1}`;
     if (!r || typeof r !== 'object' || typeof r.criterion !== 'string' || typeof r.tester !== 'string' || typeof r.date !== 'string' || typeof r.build !== 'string' || (r.result !== 'pass' && r.result !== 'fail') || typeof r.sha256 !== 'string') {
@@ -242,15 +262,23 @@ export async function readManualEvidence(dir: string, proof: ProofFile, options:
       if (check.state === 'verified') signed = true;
       else out.notes.push(`${at} (${rec.criterion}) counts as unsigned: ${check.why}.`);
     }
-    const evidence: ManualEvidence & { at: string } = { tester: rec.tester, date: rec.date, result: rec.result, signed, ...(rec.notes ? { notes: rec.notes } : {}), at: rec.date };
-    const have = candidates.get(rec.criterion);
+    const evidence: ManualEvidence = { tester: rec.tester, date: rec.date, result: rec.result, signed, ...(rec.notes ? { notes: rec.notes } : {}) };
+    const have = candidates.get(rec.criterion)?.evidence;
     // The latest record wins; on the same day a failure wins over a pass.
-    if (!have || evidence.at > have.at || (evidence.at === have.at && evidence.result === 'fail')) candidates.set(rec.criterion, evidence);
+    if (!have || evidence.date > have.date || (evidence.date === have.date && evidence.result === 'fail')) {
+      candidates.set(rec.criterion, { evidence, expires: rec.expires });
+    }
   }
-  for (const [id, e] of candidates) {
-    const { at: _at, ...rest } = e;
-    void _at;
-    out.evidence.set(id, rest);
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+  for (const [id, { evidence, expires }] of candidates) {
+    out.evidence.set(id, evidence);
+    if (expires === undefined) continue;
+    out.expiryDates.set(id, expires);
+    if (options.warnExpiryDays === undefined) continue;
+    const days = (Date.parse(`${expires}T00:00:00Z`) - todayMs) / DAY_MS;
+    if (days <= options.warnExpiryDays) {
+      out.notes.push(`Manual evidence for ${id} expires on ${expires} (${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}, UTC); test again and re-record (okproof manual add).`);
+    }
   }
   return out;
 }
@@ -283,16 +311,27 @@ export async function addManualRecord(o: AddOptions): Promise<ManualRecord> {
   const sha256 = recordDigest(base, hash);
   const signature = o.signKey ? await signDigest(o.signKey, sha256, o) : undefined;
   const record: ManualRecord = { ...base, sha256, ...(signature ? { signature } : {}) };
-  const path = join(o.dir, `manual-${o.proof.issue}.json`);
-  let file: ManualFile = { schemaVersion: 1, issue: o.proof.issue, criteriaHash: hash, records: [] };
+  const name = `manual-${o.proof.issue}.json`;
+  const path = join(o.dir, name);
+  let existing: ManualFile | undefined;
   try {
-    const existing = JSON.parse(await readFile(path, 'utf8')) as ManualFile;
-    // Records for other criteria text are void; keep the file for the current criteria only.
-    if (existing.criteriaHash === hash && Array.isArray(existing.records)) file = existing;
+    existing = JSON.parse(await readFile(path, 'utf8')) as ManualFile;
   } catch {
     /* new file */
   }
-  file.records = [...file.records.filter((r) => !(r.criterion === record.criterion && r.tester === record.tester && r.date === record.date)), record];
+  let file: ManualFile = { schemaVersion: 1, issue: o.proof.issue, criteriaHash: hash, records: [] };
+  // Records for other criteria text are void; keep the file for the current criteria only.
+  if (existing?.criteriaHash === hash && Array.isArray(existing.records)) {
+    if (existing.records.length > MAX_MANUAL_RECORDS) {
+      throw new Error(oversizedHistory(name, existing.records.length));
+    }
+    file = existing;
+  }
+  const otherRecords = file.records.filter((r) => !(r.criterion === record.criterion && r.tester === record.tester && r.date === record.date));
+  if (otherRecords.length >= MAX_MANUAL_RECORDS) {
+    throw new Error(`${name} is at its limit of ${MAX_MANUAL_RECORDS} records. Archive older records separately and remove them from the active file, or replace a record with the same criterion, tester and date.`);
+  }
+  file.records = [...otherRecords, record];
   await safeWriteFile(path, JSON.stringify(file, null, 2) + '\n');
   return record;
 }

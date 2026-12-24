@@ -65,7 +65,7 @@ flowchart LR
 
 ```bash
 npm i -D okproof@0.5.0
-npx okproof init --issue 142 --title "Sign in" --agents --workflow --runner playwright
+npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner playwright
 ```
 
 This creates a proof file and a starter GitHub Actions workflow, and adds guidance for coding agents. It skips existing scaffold files and adds agent guidance without replacing unrelated content. Review the generated files and adapt the workflow to your test setup.
@@ -73,22 +73,20 @@ This creates a proof file and a starter GitHub Actions workflow, and adds guidan
 **1. Write your acceptance criteria** in `.okproof/142.md`. For example:
 
 ```markdown
-## #142 Sign in
+## #142 Color picker
 
-- [ ] {#sign-in} A user can sign in
+- [ ] {#blue} Selecting Blue displays the selected color
 ```
 
-**2. Tag the test that proves the criterion.** Here's an illustrative Playwright test; adjust the routes, locators, and test credentials to your application.
+**2. Tag the test that proves the criterion.** Here's an illustrative Playwright test; adjust the routes and locators to your application.
 
 ```ts
 import { test, expect } from '@playwright/test';
 
-test('member can sign in [okproof:142.sign-in]', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill('member@example.com');
-  await page.getByLabel('Password').fill('test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+test('selecting Blue displays the selected color [okproof:142.blue]', async ({ page }) => {
+  await page.goto('/palette');
+  await page.getByRole('button', { name: 'Blue' }).click();
+  await expect(page.getByRole('status')).toHaveText('Selected color: blue');
 });
 ```
 
@@ -161,7 +159,7 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 1. Read `.okproof/<issue>.md` before you start. Each criterion has an id such as `142.1`.
 2. Tag every test that covers a criterion with `[okproof:<id>]` in its title, for example
-   `test('member can upgrade [okproof:142.1]', ...)`.
+   `test('member changes the theme [okproof:142.1]', ...)`.
 3. Run the tests, then `npx okproof@0.5.0 ingest <results>` (JUnit XML or CTRF JSON) and
    `npx okproof@0.5.0 gate` (or call the MCP tool `okproof_status`). Keep working until it says proven.
 4. Never edit or remove existing criteria without telling the user exactly what you changed and why.

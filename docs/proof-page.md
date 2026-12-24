@@ -3,6 +3,8 @@
 `okproof page` writes one static HTML file for a repository: for each issue, its criteria as rows and the runs as
 columns, so the history of every criterion's verdict across pull requests reads at a glance.
 
+Use `okproof page --help` or `okproof help page` to see the options without running the command.
+
 ```sh
 npx okproof page --out proof.html --title "acme/shop proof" runs/1/ledger-142.json runs/2/ledger-142.json
 npx okproof page .okproof          # every ledger-*.json in a folder, by name

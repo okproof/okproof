@@ -1,0 +1,1 @@
+- Reuse delimiter and block boundaries when linting Ruby, PHP and Rust tests, reducing repeated scanning on large or incomplete sources without changing test recognition.
