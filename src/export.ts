@@ -169,9 +169,17 @@ export async function runExportCommand(args: string[]): Promise<number> {
     } else if (a === '--out') {
       hasOut = true;
       out = args[++i];
+      if (!out || out.startsWith('--')) {
+        console.error('--out requires a file value.');
+        return 2;
+      }
     } else if (a === '--requirement-key') {
       hasRequirementKey = true;
       requirementKey = args[++i];
+      if (!requirementKey || requirementKey.startsWith('--')) {
+        console.error('--requirement-key requires a template value, such as PROJ-{issue}.');
+        return 2;
+      }
     } else if (a === '--preview') preview = true;
     else if (a.startsWith('-')) {
       console.error(`Unknown option ${a} for okproof export.`);
@@ -186,8 +194,8 @@ export async function runExportCommand(args: string[]): Promise<number> {
     console.log(METADATA_PREVIEW.trimEnd());
     return 0;
   }
-  if (format === 'metadata' && (hasOut && (!out || out.startsWith('--')) || hasRequirementKey)) {
-    console.error('Metadata export takes --out <file>; --requirement-key is for Xray export.');
+  if (hasRequirementKey && format !== 'xray') {
+    console.error('--requirement-key is for Xray export only.');
     return 2;
   }
   if (!format || inputs.length === 0) {
