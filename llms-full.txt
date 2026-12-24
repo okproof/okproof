@@ -1257,13 +1257,28 @@ Changed code that no test ran is not proven by any criterion. Add a tagged test 
   executable (a comment, a blank line, a type) and is ignored. A changed source file the report does not list at all was
   never loaded by the tests, and all of its changed lines count as not run.
 - **Exit code.** 0 when at least `--min` percent (default 100) of the changed executable lines ran, 1 when fewer did,
-  2 for a usage or read error. `--report-only` always exits 0. `--json` prints
+  2 for a usage or read error. `--report-only` exits 0 even if a coverage threshold is missed. `--json` prints
   `{ schema, schemaVersion, ok, percent, min, changed, covered, files: [{ file, lines, changed, notLoaded }] }`.
 - **For the strongest reading,** collect the coverage from the criterion-tagged tests only (for example
   `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a test that proves a criterion".
 
 Line coverage says a line ran, not that a test checked what it did; [weak-tests.md](weak-tests.md) and the
 [revert check](differential-and-revert.md) cover that part.
+
+## Report or require changed branch coverage
+
+A test can execute the line of a conditional without exercising all its outcomes. Use an LCOV export with branch records to see which reported outcomes on changed lines were taken:
+
+```sh
+npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info --branches
+npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info --min-branches 100
+```
+
+`--branches` reports outcomes without enforcing a branch threshold. `--min-branches` also reports them and requires the stated percentage (0–100) in addition to the existing line minimum. A recorded outcome with zero hits or a `-` count was not taken. The changed line is the statement line reported by LCOV. Outcomes on unchanged lines and outcomes explicitly marked unreachable by LCOV don't count. Repeated LCOV records count an outcome once only when its block layout agrees. Conflicting layouts for the same block across repeated records are reported as incompatible, rather than merged by positional IDs that different compiler expansions can reuse. Conflicting flags for one outcome within a single record are invalid. Branch totals describe only what the instrumenter reported, not the branches it omitted or whether a test asserted the right behavior.
+
+Missing, malformed, or incompatible branch records for changed files are listed explicitly. Every source record for a changed file must supply branch data: a valid repeated record cannot replace a line-only or unfinished record. If some changed files have usable data, their counts are marked partial; a branch minimum still fails. An explicit `BRF:0` is usable data, unlike a line-only record. If no source lines changed, or every changed file supplied usable branch data but no outcome was reported on a changed line, the branch check is not applicable, rather than 100% covered. A coverage threshold never changes an acceptance verdict.
+
+With `--json`, either branch option adds a separate `branches` object. Its `status` is `available`, `partial`, `unavailable` or `not-applicable`. The fields `changed` and `covered` count branch outcomes, `percent` is `null` if no outcomes were counted, and `min` and `ok` are `null` for advisory reporting. `unavailable` lists files with missing, invalid, or incompatible branch records and `files` lists the missed outcomes by line, block and branch. With a branch minimum, the top-level `ok` requires both line and branch checks; `--report-only` leaves these verdicts intact but exits 0 after a successful read. JSON and behavior without either branch option are unchanged.
 
 ---
 
@@ -2192,6 +2207,9 @@ Source file: docs/json-output.md
 
 `okproof check`, `gate`, `lint`, `explain`, `suggest`, `matrix` and `doctor` print one JSON document on stdout with `--json`. Notes, warnings and lint lines go to stderr. Every document has `"schemaVersion": 1` and `"command"`. Within a schema version fields are only added, never renamed or removed.
 
+When piping output to another tool, read stdout through EOF before parsing the JSON, and check the CLI exit code separately.
+A command that reports findings can return exit 1 and still provide a complete JSON document.
+
 ## check
 
 `{ schemaVersion, command: "check", ok, dirs: [{ dir, proofs: [{ issue, title, criteria: [{ id, text, level? }] }] }], drift? }`
@@ -2301,7 +2319,7 @@ that okproof can bind to the criterion, the criteria text, the commit and the pe
 
 ```sh
 npx okproof manual add --issue 142 --criterion look --tester alice@example.com --result pass \
-  --build "$(git rev-parse HEAD)" --notes "printed on A4" --sign-key ~/.ssh/okproof_ed25519
+  --build "$(git rev-parse HEAD)" --notes "viewed on screen" --sign-key ~/.ssh/okproof_ed25519
 npx okproof manual check
 npx okproof gate --results junit.xml --accept-manual
 ```
@@ -2326,6 +2344,20 @@ npx okproof gate --results junit.xml --accept-manual
 - `expires` (optional) is the last UTC calendar day on which the record can count. After that day it is ignored.
 - The tester is an id or an email (letters, digits, `. _ @ + -`).
 - The latest record for a criterion counts; on the same day a `fail` beats a `pass`.
+
+## History limit
+
+Each issue's manual evidence file can hold up to 1,000 records for the current criteria. At the
+limit, `manual add` can replace a record with the same criterion, tester and date, but it cannot
+append a new record. A rejected append leaves the file unchanged.
+
+If the history for the current criteria has more than 1,000 records, `manual check` and gates that
+accept manual evidence report a validation error rather than use a partial history. To make room or
+recover an oversized history, archive older records separately and remove them from the active file
+before retrying. Do not edit the contents of records you keep.
+
+A file tied to earlier criteria is ignored regardless of record count. After retesting updated
+criteria, `manual add` starts a new history for them.
 
 ## Renewal reminders
 
@@ -3140,10 +3172,13 @@ To keep a known flaky test from blocking merges while it is fixed, list it in `<
 [{ "test": "theme preview [okproof:142.2]", "owner": "ui-team", "expires": "2026-12-31" }]
 ```
 
-- `test` is the exact title the runner reports. `owner` and `expires` (an ISO date or datetime) are both required.
+- `test` is the exact title the runner reports. `owner` and `expires` are both required.
+- `expires` accepts a valid calendar date (`YYYY-MM-DD`), active through 23:59:59.999 UTC that day, or an ISO datetime
+  with an explicit time zone, such as `2028-02-29T18:30Z` or `2028-03-01T00:00+05:30`. Offsets without a colon are
+  accepted as well. A datetime without a time zone is invalid; the runner's local clock settings never set the zone.
 - Quarantine applies only with `--allow-quarantined` (Action input `allow-quarantined`), on both `ingest` and `gate --results`, so the comment and the gate always agree.
 - Only flaky tests can be quarantined. A quarantined test is set aside: it never counts as evidence, so a criterion still needs another clean, asserting passing test. It stays listed in the ledger and the comment with its owner and expiry.
-- Entries that are past their date, or whose date does not parse, are ignored and reported.
+- Past expiry times and invalid dates are ignored and reported separately.
 - **Protect this file with CODEOWNERS**, like the proof files. It decides what the gate may ignore; if a pull request can edit it, the pull request can quarantine its own flaky failures.
 
 A skipped test is still "not met". If a test is legitimately skipped on one platform, tag a different test for that criterion rather than expecting the skip to count.
@@ -3228,6 +3263,12 @@ a run with a lot of `system-out` no longer has to be split:
   check. The brackets of the whole file are checked; the contents of the parts that are not read are not.
 - TRX, TAP, Cucumber JSON and Jest JSON are converted from a whole document, so above 50 MB they are still refused
   with the "larger than the 50 MB limit" message. Split them or drop noisy output.
+
+Across one run, all result files together can contain up to 2 GiB, including streamed files.
+Files read whole also count toward a separate 200 MiB buffered total. Both totals use the
+input bytes, including non-ASCII text and any UTF-8 byte-order mark. A single streamed
+JUnit or CTRF file can still use the full 2 GiB. If a run exceeds a limit, split it into
+separate runs or omit noisy output such as `system-out` from its reports.
 
 The digest recorded in the ledger is the SHA-256 of the file's bytes in both cases.
 
@@ -3365,6 +3406,13 @@ something to read. None of them runs your tests.
 - **`okproof review --results <junit.xml|ctrf.json> --base origin/main`** prints one table: each criterion, what
   changed in it, its result and evidence level, the tests that claim it (file and line, and whether that test
   file changed in this pull request) and any weak or quarantined tests. `--json` is available.
+  A known checkout path is shown relative to the repository. A source line is shown for a unique best
+  title match among the criterion's source claims, restricted to the reported file when it resolves to
+  a known checkout path. If the report omits the file, the title match may infer a source file and line.
+  With a base, test file change status is unavailable when a tracked file cannot be identified
+  (the test's `changed` field is omitted in JSON).
+  The JavaScript API's `buildReview({ cwd, ... })` resolves relative proof directories, results and test globs
+  from `cwd` without changing the caller's working directory.
 
 - **`okproof matrix --results <junit.xml|ctrf.json> [--dir d]...`** answers a repository-wide question: which criteria, across every issue
   and every proof folder, have no linked passing test right now? It prints a summary line, then each issue with its unmet

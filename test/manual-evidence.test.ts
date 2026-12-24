@@ -39,6 +39,137 @@ async function keypair(dir: string, name: string): Promise<{ key: string; pub: s
 const base = (dir: string, proof: ReturnType<typeof parseProof>) => ({ dir, proof, criterion: '9.look', tester: 'alice@example.com', result: 'pass' as const, build: BUILD, date: '2026-12-01' });
 const read = (dir: string, proof: ReturnType<typeof parseProof>, extra: object = {}) => readManualEvidence(dir, proof, { commits: [], now: new Date('2026-12-10T00:00:00Z'), ...extra });
 
+// Use the documented limit rather than the implementation constant so a changed cap cannot
+// silently change these contract tests.
+const HISTORY_CAPACITY = 1000;
+
+async function writeHistory(dir: string, proof: ReturnType<typeof parseProof>, count: number): Promise<string> {
+  const hash = criteriaHash(proof);
+  const records = Array.from({ length: count }, (_, i) => {
+    const record = { criterion: '9.look', tester: `tester-${i}`, date: '2026-12-01', build: BUILD, result: 'pass' as const };
+    return { ...record, sha256: recordDigest(record, hash) };
+  });
+  const path = join(dir, 'manual-9.json');
+  const doc: ManualFile = { schemaVersion: 1, issue: '9', criteriaHash: hash, records };
+  await writeFile(path, JSON.stringify(doc, null, 2) + '\n');
+  return path;
+}
+
+test('manual history accepts an append to capacity and rejects the next append without writing', async () => {
+  const { dir, proof } = await setup();
+  try {
+    const path = await writeHistory(dir, proof, HISTORY_CAPACITY - 1);
+    await addManualRecord({ ...base(dir, proof), date: '2026-12-09' });
+    const before = await readFile(path);
+    assert.equal((JSON.parse(before.toString()) as ManualFile).records.length, HISTORY_CAPACITY);
+    const atCapacity = await read(dir, proof);
+    assert.deepEqual(atCapacity.problems, []);
+    assert.equal(atCapacity.evidence.get('9.look')?.tester, 'alice@example.com');
+
+    await assert.rejects(
+      addManualRecord({ ...base(dir, proof), tester: 'another-tester' }),
+      /manual-9\.json.*1000.*archive/i,
+    );
+    assert.deepEqual(await readFile(path), before);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('manual history still permits a replacement and its expiry advisory at capacity', async () => {
+  const { dir, proof } = await setup();
+  try {
+    const path = await writeHistory(dir, proof, HISTORY_CAPACITY);
+    await addManualRecord({ ...base(dir, proof), tester: 'tester-0', result: 'fail', expires: '2026-12-11' });
+    const doc = JSON.parse(await readFile(path, 'utf8')) as ManualFile;
+    assert.equal(doc.records.length, HISTORY_CAPACITY);
+    assert.equal(doc.records.filter((r) => r.tester === 'tester-0').length, 1);
+
+    const checked = await read(dir, proof, { warnExpiryDays: 1 });
+    assert.deepEqual(checked.problems, []);
+    assert.equal(checked.evidence.get('9.look')?.result, 'fail');
+    assert.equal(checked.evidence.get('9.look')?.signed, false);
+    assert.equal(checked.expiryDates.get('9.look'), '2026-12-11');
+    assert.match(checked.notes.join('\n'), /9\.look expires on 2026-12-11 \(in 1 day, UTC\)/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('an oversized legacy manual history is diagnosed without selecting or rewriting records', async () => {
+  const { dir, proof } = await setup();
+  try {
+    const path = await writeHistory(dir, proof, HISTORY_CAPACITY + 1);
+    const before = await readFile(path);
+    const checked = await read(dir, proof);
+    assert.equal(checked.present, true);
+    assert.equal(checked.evidence.size, 0);
+    assert.equal(checked.expiryDates.size, 0);
+    assert.equal(checked.problems.length, 1);
+    assert.match(checked.problems[0]!, /manual-9\.json.*1001.*1000.*archive/i);
+
+    const cliCheck = spawnSync(process.execPath, [cli, 'manual', 'check', dir], { encoding: 'utf8', env: cleanEnv({}) });
+    assert.equal(cliCheck.status, 1, cliCheck.stderr);
+    assert.match(cliCheck.stdout, /PROBLEM: manual-9\.json.*1001.*1000.*archive/i);
+
+    const outcomes: TestOutcome[] = ['look', 'api'].map((id) => ({ title: `passed [okproof:9.${id}]`, status: 'passed', assertions: 2 }));
+    const ledgers = [buildLedger(proof, outcomes)];
+    assert.equal((await evaluateGate(dir, { ledgers })).ok, true);
+    const accepting = await evaluateGate(dir, { ledgers, acceptManual: true });
+    assert.equal(accepting.ok, false);
+    assert.match(accepting.problems.join('\n'), /manual-9\.json.*1001.*1000.*archive/i);
+
+    await assert.rejects(
+      addManualRecord({ ...base(dir, proof), tester: 'tester-0' }),
+      /manual-9\.json.*1001.*1000.*archive/i,
+    );
+    assert.deepEqual(await readFile(path), before);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a stale oversized history is ignored when a gate accepts manual evidence', async () => {
+  const { dir, proof } = await setup();
+  try {
+    await writeHistory(dir, proof, HISTORY_CAPACITY + 1);
+    const current = PROOF.replace('The blue swatch is visible', 'The blue swatch is hidden');
+    await writeFile(join(dir, '9.md'), current);
+    const changed = parseProof(current);
+    assert.notEqual(criteriaHash(changed), criteriaHash(proof), 'the fixture must act on changed criteria');
+    const checked = await read(dir, changed);
+    assert.equal(checked.present, true);
+    assert.equal(checked.evidence.size, 0);
+    assert.deepEqual(checked.problems, []);
+    assert.match(checked.notes.join('\n'), /criteriaHash does not match/);
+
+    const outcomes: TestOutcome[] = ['look', 'api'].map((id) => ({ title: `passed [okproof:9.${id}]`, status: 'passed', assertions: 2 }));
+    const gate = await evaluateGate(dir, { ledgers: [buildLedger(changed, outcomes)], acceptManual: true });
+    assert.equal(gate.ok, true, gate.problems.join('\n'));
+    assert.match(gate.notes.join('\n'), /criteriaHash does not match/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('adding fresh manual evidence replaces a stale oversized history', async () => {
+  const { dir, proof } = await setup();
+  try {
+    const path = await writeHistory(dir, proof, HISTORY_CAPACITY + 1);
+    const changed = parseProof(PROOF.replace('The blue swatch is visible', 'The blue swatch is hidden'));
+    assert.notEqual(criteriaHash(changed), criteriaHash(proof), 'the fixture must act on changed criteria');
+    const added = await addManualRecord(base(dir, changed));
+    const doc = JSON.parse(await readFile(path, 'utf8')) as ManualFile;
+    assert.equal(doc.criteriaHash, criteriaHash(changed));
+    assert.deepEqual(doc.records, [added]);
+    const checked = await read(dir, changed);
+    assert.deepEqual(checked.problems, []);
+    assert.equal(checked.evidence.get('9.look')?.tester, added.tester);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('an unsigned record is read as E1 evidence bound to the criterion, tester and date', async () => {
   const { dir, proof } = await setup();
   try {
