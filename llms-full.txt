@@ -2558,9 +2558,12 @@ A `[okproof:<id>]` tag in the test title is the default. Three more ways, for te
 - **pytest marker.** `@pytest.mark.okproof("7.1")` claims criterion `7.1`.
   pytest does not add marks to JUnit by default. Opt in to the module
   `okproof_pytest` from the installed npm package's
-  `integrations/pytest` directory. Nothing is loaded automatically.
+  `integrations/pytest` directory. Nothing is loaded automatically. Install a
+  version that includes the adapter as a local project dev dependency first;
+  running only `npx okproof` does not put the module in local `node_modules`.
 
   ```sh
+  npm install --save-dev okproof
   PYTHONPATH="$(npm root)/okproof/integrations/pytest${PYTHONPATH:+:$PYTHONPATH}" \
     python -m pytest -p okproof_pytest -o junit_family=xunit1 --junitxml=junit.xml
   npx okproof gate --results junit.xml
