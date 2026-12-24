@@ -115,7 +115,7 @@ export function bodyWords(code: string, literals: string[]): Set<string> {
 
 /** Keywords of the criterion that the test body never mentions (all of them when the test is unrelated). */
 export function missingKeywords(keys: string[], words: Set<string>, lang?: Lang): string[] {
-  // English (lint and suggest pass the detected language): exact words and simple stems only, so "payment" never matches "paymentconfirmation".
+  // English (lint and suggest pass the detected language): exact words and simple stems only, so "marker" never matches "markerconfirmation".
   if (lang === 'en') return keys.filter((k) => !forms(k).some((f) => words.has(f)));
   // Language unknown: also accept compounds and inflected forms of long words (relatedWord).
   if (lang === undefined) {

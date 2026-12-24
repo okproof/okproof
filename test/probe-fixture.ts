@@ -9,7 +9,7 @@ export interface Bugs {
   dup?: boolean;
   /** A 640px-wide banner, so a phone scrolls sideways. */
   overflow?: boolean;
-  /** "Buy now" is a div with an onclick: Tab never reaches it. */
+  /** "Toggle theme" is a div with an onclick: Tab never reaches it. */
   unreachable?: boolean;
   /** Focus outlines removed, nothing in their place. */
   noFocus?: boolean;
@@ -23,7 +23,7 @@ export interface Bugs {
   backBug?: boolean;
   /** The server answers 500 to long notes. */
   error500?: boolean;
-  /** A "Pay now" button that collapses to nothing on a phone. */
+  /** A "Show colors" button that collapses to nothing on a phone. */
   collapse?: boolean;
 }
 
@@ -59,7 +59,7 @@ export async function startProbeApp(bugs: Bugs = {}): Promise<ProbeApp> {
     if (req.url === '/items.json') return send(JSON.stringify(items), 200, 'application/json');
     if (req.url === '/about') return send('<!doctype html><title>About</title><h1>About</h1><p>Plain page.</p><a href="/">Home</a>');
     const li = (i: string): string => `<li>${bugs.xss ? i : esc(i)}</li>`;
-    const css = `body{font-family:sans-serif;margin:16px}li{overflow-wrap:anywhere}input{max-width:100%}${bugs.noFocus ? 'button,input,a{outline:none}' : ''}${bugs.collapse ? '@media (max-width:400px){#pay{width:0;height:0;padding:0;border:0;overflow:hidden}}' : ''}`;
+    const css = `body{font-family:sans-serif;margin:16px}li{overflow-wrap:anywhere}input{max-width:100%}${bugs.noFocus ? 'button,input,a{outline:none}' : ''}${bugs.collapse ? '@media (max-width:400px){#colors{width:0;height:0;padding:0;border:0;overflow:hidden}}' : ''}`;
     const addLi = bugs.xss ? 'li.innerHTML=v' : 'li.textContent=v';
     const offlineHandler = bugs.blankOffline ? "document.body.innerHTML=''" : "status.textContent='You appear to be offline'";
     const guard = (expr: string): string => (bugs.crashOffline ? expr : `${expr}.catch(function(){ ${offlineHandler} })`);
@@ -69,8 +69,8 @@ export async function startProbeApp(bugs: Bugs = {}): Promise<ProbeApp> {
 ${bugs.overflow ? '<div style="width:640px;background:#eee">A wide banner</div>' : ''}
 <form id="f"><label>Note <input id="note" autocomplete="off"></label> <button type="submit" id="save">Save</button></form>
 <button type="button" id="refresh">Refresh</button>
-${bugs.collapse ? '<button type="button" id="pay">Pay now</button>' : ''}
-${bugs.unreachable ? '<div role="button" onclick="document.getElementById(\'status\').textContent=\'Bought\'">Buy now</div>' : '<button type="button" onclick="document.getElementById(\'status\').textContent=\'Bought\'">Buy now</button>'}
+${bugs.collapse ? '<button type="button" id="colors">Show colors</button>' : ''}
+${bugs.unreachable ? '<div role="button" onclick="document.getElementById(\'status\').textContent=\'Toggled\'">Toggle theme</div>' : '<button type="button" onclick="document.getElementById(\'status\').textContent=\'Toggled\'">Toggle theme</button>'}
 <p id="status"></p>
 <ul id="items">${items.map(li).join('')}</ul>
 <script>

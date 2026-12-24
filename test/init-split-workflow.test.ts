@@ -103,14 +103,14 @@ test('the generated Playwright results input cannot prove a criterion with a ret
   const cwd = await tmp();
   const dir = join(cwd, '.okproof');
   await mkdir(dir);
-  await writeFile(join(dir, '7.md'), '## #7 Checkout\n- [ ] {#card} Card payment works\n');
+  await writeFile(join(dir, '7.md'), '## #7 Playlist\n- [ ] {#play} Play starts the selected track\n');
   const workflow = workflowFor('playwright', ref);
   const resultName = /^ {10}results: \$\{\{ runner\.temp \}\}\/(.+)$/m.exec(workflow)?.[1];
   assert.ok(resultName, 'the gate has a fresh Playwright results input');
   const resultFile = join(cwd, resultName);
   const reporter = new Reporter({ dir, github: false, resultsFile: resultFile });
-  const title = 'card payment works [okproof:7.card]';
-  const testCase = { title, titlePath: () => ['', 'chromium', 'pay.spec.ts', title], id: 'payment' };
+  const title = 'play starts the selected track [okproof:7.play]';
+  const testCase = { title, titlePath: () => ['', 'chromium', 'playlist.spec.ts', title], id: 'track-play' };
   const result = { duration: 5, attachments: [], steps: [{ category: 'expect' }] };
   reporter.onBegin({});
   reporter.onTestEnd(testCase, { ...result, status: 'failed', retry: 0 });
@@ -125,7 +125,7 @@ test('the generated Playwright results input cannot prove a criterion with a ret
   const criteria = report.dirs.flatMap((dir: { ledgers: Array<{ criteria: unknown[] }> }) =>
     dir.ledgers.flatMap((ledger) => ledger.criteria));
   assert.deepEqual(criteria.map(({ id, verdict }: { id: string; verdict: string }) => ({ id, verdict })),
-    [{ id: '7.card', verdict: 'flaky' }]);
+    [{ id: '7.play', verdict: 'flaky' }]);
 });
 
 test('split gate validates every field of okproof-pr.json and binds it to the triggering run', () => {

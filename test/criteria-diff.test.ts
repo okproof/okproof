@@ -31,9 +31,9 @@ test('removing a criterion is a weakening and names it', () => {
 });
 
 test('rewording at the same position is an edit and shows the old text', () => {
-  const c = diffProof(P('- [ ] a user can pay by card\n'), P('- [ ] a user can pay\n'), '7');
+  const c = diffProof(P('- [ ] a user can start the selected track\n'), P('- [ ] a user can start a track\n'), '7');
   assert.deepEqual(c.map((x) => x.kind), ['edited']);
-  assert.equal(c[0]!.was, 'a user can pay by card');
+  assert.equal(c[0]!.was, 'a user can start the selected track');
 });
 
 test('deleting a middle criterion shifts positional ids: the survivor is renumbered and the deletion is reported', () => {
@@ -88,7 +88,7 @@ async function repoWithPr(headProof: string) {
   git(root, 'config', 'user.name', 't');
   git(root, 'config', 'commit.gpgsign', 'false');
   await mkdir(join(root, '.okproof'));
-  await writeFile(join(root, '.okproof', '7.md'), '## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund} refund works\n');
+  await writeFile(join(root, '.okproof', '7.md'), '## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip} skip advances to the next track\n');
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'base');
   git(root, 'checkout', '-q', '-b', 'pr');
@@ -98,10 +98,10 @@ async function repoWithPr(headProof: string) {
 }
 
 test('okproof criteria-diff: exits 1 and names the removed criterion; 0 with --allow-criteria-change', async () => {
-  const root = await repoWithPr('## #7 Pay\n- [ ] {#card} card payment works\n');
+  const root = await repoWithPr('## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
   const r = run(root, ['criteria-diff', '--base', 'main']);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /REMOVED: "refund works"/);
+  assert.match(r.stdout, /REMOVED: "skip advances to the next track"/);
   assert.equal(run(root, ['criteria-diff', '--base', 'main', '--allow-criteria-change']).status, 0);
   const j = JSON.parse(run(root, ['criteria-diff', '--base', 'main', '--json']).stdout);
   assert.equal(j.ok, false);
@@ -109,14 +109,14 @@ test('okproof criteria-diff: exits 1 and names the removed criterion; 0 with --a
 });
 
 test('okproof criteria-diff: an added criterion is fine; no --base is a usage error', async () => {
-  const root = await repoWithPr('## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund} refund works\n- [ ] {#void} void works\n');
+  const root = await repoWithPr('## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip} skip advances to the next track\n- [ ] {#pause} pause holds the current track\n');
   assert.equal(run(root, ['criteria-diff', '--base', 'main']).status, 0);
   assert.equal(run(root, ['criteria-diff']).status, 2);
 });
 
 test('okproof gate --base: a weakened criterion fails the gate even when every remaining test passes', async () => {
-  const root = await repoWithPr('## #7 Pay\n- [ ] {#card} card payment works\n');
-  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="pay" name="card [okproof:7.card]"/></testsuite>');
+  const root = await repoWithPr('## #7 Playlist\n- [ ] {#play} play starts the selected track\n');
+  await writeFile(join(root, 'junit.xml'), '<testsuite><testcase classname="playlist" name="play [okproof:7.play]"/></testsuite>');
   const weakened = run(root, ['gate', '--results', 'junit.xml', '--base', 'main', '--min-level', 'E0']);
   assert.equal(weakened.status, 1, weakened.stdout + weakened.stderr);
   assert.match(weakened.stdout + weakened.stderr, /weakens the acceptance criteria/);
@@ -139,7 +139,7 @@ test('a criterion with no level of its own is judged against the floor the gate 
 });
 
 test('okproof criteria-diff and gate --base honour --min-level', async () => {
-  const root = await repoWithPr('## #7 Pay\n- [ ] {#card} card payment works\n- [ ] {#refund E3} refund works\n');
+  const root = await repoWithPr('## #7 Playlist\n- [ ] {#play} play starts the selected track\n- [ ] {#skip E3} skip advances to the next track\n');
   assert.equal(run(root, ['criteria-diff', '--base', 'main']).status, 0, 'default floor: a pinned E3 is a raise');
   const strict = run(root, ['criteria-diff', '--base', 'main', '--min-level', 'E4']);
   assert.equal(strict.status, 1, strict.stdout + strict.stderr);

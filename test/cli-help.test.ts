@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
-const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: cleanEnv(), timeout: 15_000 });
 
 test('<command> --help and help <command> print only that command', () => {
   for (const r of [run('gate', '--help'), run('gate', '-h'), run('help', 'gate')]) {
@@ -26,4 +30,65 @@ test('--help alone still prints every command', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /okproof gate /);
   assert.match(r.stdout, /okproof mcp /);
+});
+
+// Read the shipped dispatcher, not the help text, to discover the command set.
+// This includes the help/version branches that run before regular dispatch.
+function supportedCommands(): string[] {
+  const compiled = readFileSync(cli, 'utf8');
+  const matches = compiled.matchAll(/(?:\bcmd|\bargv\[0\])\s*===\s*['"]([a-z][a-z0-9-]*)['"]/g);
+  return [...new Set([...matches].map((match) => match[1]!))].sort();
+}
+
+function usageCommands(usage: string): string[] {
+  return [...usage.matchAll(/^  okproof ([a-z][a-z0-9-]*)(?= |$)/gm)].map((match) => match[1]!);
+}
+
+test('global help matches the shipped dispatch branches [okproof:204.2]', () => {
+  const commands = supportedCommands();
+  assert.ok(commands.includes('page') && commands.includes('harden'), 'the dispatcher extractor must see feature routes');
+  const help = run('--help');
+  assert.equal(help.status, 0, help.stderr);
+  assert.deepEqual([...new Set(usageCommands(help.stdout))].sort(), commands);
+});
+
+test('both forms of help handle every public command [okproof:204.1] [okproof:204.4]', () => {
+  for (const command of supportedCommands()) {
+    const named = run('help', command);
+    const flagged = run(command, '--help');
+    for (const result of [named, flagged]) {
+      assert.equal(result.status, 0, `help for "${command}": ${result.stdout}${result.stderr}`);
+      assert.equal(result.stderr, '');
+      assert.deepEqual([...new Set(usageCommands(result.stdout))], [command]);
+    }
+    assert.equal(named.stdout, flagged.stdout, command);
+  }
+  assert.match(run('page', '--help').stdout, /--out.*--title.*ledger.*oldest first/);
+  assert.match(run('harden', '--help').stdout, /--runner playwright\|node-test.*--replays.*--replay.*--chrome/);
+  assert.match(run('manual', '--help').stdout, /^  okproof manual add\b/m);
+  assert.match(run('manual', '--help').stdout, /^  okproof manual check\b/m);
+});
+
+test('help handles unknown commands before any command side effects [okproof:204.3]', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'okproof-help-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const here = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], {
+    cwd, encoding: 'utf8', env: cleanEnv({ PATH: cwd }), timeout: 15_000,
+  });
+  for (const args of [
+    ['page', '--out', 'should-not-write.html', 'absent.json', '--help'],
+    ['harden', 'absent.json', '--replay', '--chrome', 'absent-browser', '--help'],
+    ['doctor', '--no-network', '--help'],
+    ['init', '--yes', '--workflow', '--hooks', '--help'],
+  ]) {
+    const result = here(...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(usageCommands(result.stdout), [args[0]]);
+  }
+  const missing = here('help', 'not-a-command');
+  assert.equal(missing.status, 2);
+  assert.match(missing.stdout, /Unknown command "not-a-command"/);
+  assert.match(missing.stdout, /^Usage:/m);
+  assert.deepEqual(readdirSync(cwd), []);
 });

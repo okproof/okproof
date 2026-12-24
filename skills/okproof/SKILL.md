@@ -10,7 +10,7 @@ is not finished until okproof says so.
 
 1. Call `okproof_criteria` to see the criteria and the tag for each, e.g. `[okproof:142.1]`.
 2. Write or update tests so each criterion has a test whose title contains its tag,
-   e.g. `test('member can upgrade [okproof:142.1]', ...)`.
+   e.g. `test('member changes the theme [okproof:142.1]', ...)`.
 3. Run the tests with the okproof reporter, or with a JUnit reporter and then call
    `okproof_ingest_junit`.
 4. **Before saying the task is done, call `okproof_status`.** If it says "Not done",
