@@ -13,11 +13,11 @@ import { cleanEnv } from './helpers/clean-env.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const raw = [
-  '## #1 Status indicator',
-  '- [ ] {#approved E1} The status indicator is visible',
-  '- [ ] {#rejected E1} The total is aligned',
-  '- [ ] {#strong E2} The item names are legible',
-  '- [ ] {#automated E1} PDF generation finishes',
+  '## #1 Color tokens',
+  '- [ ] {#approved E1} The blue token is visible',
+  '- [ ] {#rejected E1} The amber marker is aligned',
+  '- [ ] {#strong E2} The green label is legible',
+  '- [ ] {#automated E1} The violet marker renders',
   '',
 ].join('\n');
 const labels = [
@@ -31,7 +31,7 @@ const notes = 'fixture private note';
 const tag = (id: string) => `[okproof:${id}]`;
 const resultFile = 'results.xml';
 const anAutomatedFailure: TestOutcome = {
-  title: `PDF generation finishes ${tag('1.automated')}`,
+  title: `The violet marker renders ${tag('1.automated')}`,
   status: 'failed',
   assertions: 2,
 };
@@ -147,7 +147,9 @@ test('fresh CLI and MCP explanations honor manual opt-in without overriding a ta
 
 test('fresh CLI and MCP explanations do not count manual records for stale criteria', async () => {
   await withProject(async (cwd, dir) => {
-    await writeFile(join(dir, '1.md'), raw.replace('indicator is visible', 'indicator is hidden'));
+    const changed = raw.replace('The blue token is visible', 'The blue token is hidden');
+    assert.notEqual(changed, raw, 'the stale-criteria control must actually change the criterion text');
+    await writeFile(join(dir, '1.md'), changed);
     const answer = cliExplanation(cwd, 'approved', true, true);
     assert.equal(answer.verdict, 'untested');
     assert.equal(answer.source, 'results');
