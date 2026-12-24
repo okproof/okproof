@@ -282,3 +282,22 @@ test('runtime: source is refused on pull_request_target and workflow_run, allowe
   }
   assert.throws(() => runtime.main({ RUNTIME: 'source', GITHUB_EVENT_NAME: 'pull_request_target' }), /not allowed/, 'main refuses before it builds anything');
 });
+
+test('launcher CI: build and check the Python package from a hash-locked toolchain', async () => {
+  const ci = await readFile(join(root, '.github/workflows/ci.yml'), 'utf8');
+  const launcher = ci.slice(ci.indexOf('\n  launchers:'));
+  assert.match(launcher, /uses: actions\/setup-python@[0-9a-f]{40}\b/);
+  assert.match(launcher, /python-version: ['"]3\.12['"]/);
+  assert.match(launcher, /python -m venv /);
+  assert.match(launcher, /-m pip .*\binstall\b.*--require-hashes.*--only-binary=:all:.*-r requirements-ci\.txt/);
+  assert.match(launcher, /-m build --no-isolation/);
+  assert.match(launcher, /-m twine check dist\/\*/);
+  assert.match(launcher, /-m unittest -v/);
+  const lock = await readFile(join(root, 'packaging/pypi/requirements-ci.txt'), 'utf8');
+  for (const line of lock.split('\n').filter((l) => l.trim() && !l.startsWith('#'))) {
+    assert.match(line, /^[\w.-]+==[\w.+-]+ --hash=sha256:[0-9a-f]{64}$/);
+  }
+  for (const tool of ['build', 'setuptools', 'twine']) {
+    assert.match(lock, new RegExp(`^${tool}==`, 'm'));
+  }
+});

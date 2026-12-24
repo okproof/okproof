@@ -70,7 +70,7 @@ test('differential: the scans accept exactly what the old expressions accepted',
 
 test('differential: ordinary proof lines', () => {
   const cases = [
-    '## #142 Upgrade works',
+    '## #142 Theme selection works',
     '##   142',
     '## 142 {verify}',
     '## #abc-def   Title with   spaces  ',
@@ -153,9 +153,9 @@ function parseProofSafe(text: string): void {
 }
 
 test('parseProof and issueBodyCriteria keep their behaviour', () => {
-  const p = parseProof('## #142 Upgrade {verify}\n- [ ] {#sign-in E3 pre} Signs in\n* [x] plain one\n   - [ ]   spaced   out  \n');
+  const p = parseProof('## #142 Theme selection {verify}\n- [ ] {#sign-in E3 pre} Signs in\n* [x] plain one\n   - [ ]   spaced   out  \n');
   assert.equal(p.issue, '142');
-  assert.equal(p.title, 'Upgrade');
+  assert.equal(p.title, 'Theme selection');
   assert.equal(p.requireVerify, true);
   assert.deepEqual(p.criteria.map((c) => [c.id, c.text, c.stableId, c.level, c.pre]), [
     ['142.sign-in', 'Signs in', 'sign-in', 3, true],
@@ -193,7 +193,7 @@ test('compareToIssueBody with the sync scanner agrees with okproof sync on fence
 });
 
 test('parseProof: a leading byte-order mark is ignored', () => {
-  const p = parseProof('﻿## #1 Pay\r\n- [ ] card payment works\r\n');
+  const p = parseProof('﻿## #1 Playlist\r\n- [ ] play starts the selected track\r\n');
   assert.equal(p.issue, '1');
   assert.equal(p.criteria.length, 1);
 });

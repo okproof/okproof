@@ -103,7 +103,7 @@ Source: `src/lint.ts` (`analyzeSource`, `discoverTestFiles`, `applyLintToOutcome
 
 | Kind | Example | Reported as |
 | --- | --- | --- |
-| No assertion at all | `const cart = 1;` | `no assertion in test body` |
+| No assertion at all | `const count = 1;` | `no assertion in test body` |
 | `expect.assertions(0)` | `expect.assertions(0);` | `no assertion that can fail (expect.assertions(0))` |
 | Only in dead code | `if (false) { expect(...) }`, or code after `return` or `throw` | `... (only in dead code)` |
 | Only in a function the test never calls | `function check() { expect(...) }` never mentioned again | `... (only in a function the test never calls)` |

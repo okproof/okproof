@@ -14,7 +14,7 @@ import { criteriaHash } from '../src/verify/ledger.js';
 import { diffCriteria, criteriaProblems, describeChange, weakening, CRITERIA_OVERRIDE_LABEL } from '../src/criteria-diff.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
-const PROOF = '## #7 Pay\n- [ ] {E3} Payments are charged once\n';
+const PROOF = '## #7 Counter\n- [ ] {E3} The counter advances once\n';
 const proof = parseProof(PROOF);
 const hash = criteriaHash(proof);
 const id = proof.criteria[0]!.id;
@@ -23,7 +23,7 @@ const stamp = (runId: string, runAttempt = '1') => ({ runId, runAttempt, reposit
 const change = (h: string | undefined, produced?: unknown) => ({ ...(h === undefined ? {} : { criteriaHash: h }), ...(produced === undefined ? {} : { produced }), criteria: [{ id, status: 'proven-by-change' }] });
 const held = (h: string | undefined, produced?: unknown) => ({
   issue: '7',
-  title: 'Pay',
+  title: 'Counter',
   baseUrl: 'http://x',
   ...(h === undefined ? {} : { criteriaHash: h }),
   ...(produced === undefined ? {} : { produced }),
