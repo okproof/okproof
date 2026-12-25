@@ -11,7 +11,7 @@ export const toPosix = (p: string): string => p.replace(/\\/g, '/');
 /** Resolve a full existing local path, without probing foreign drive or UNC paths from reports. */
 export function existingLocalRealpath(path: string, reference: string): string | undefined {
   if (!isAbsolute(path) || /^(?:\\\\|\/\/)/.test(path)) return undefined;
-  if (process.platform === 'win32' && parse(path).root.toLowerCase() !== parse(reference).root.toLowerCase()) return undefined;
+  if (process.platform === 'win32' && toPosix(parse(path).root).toLowerCase() !== toPosix(parse(reference).root).toLowerCase()) return undefined;
   try { return realpathSync.native(path); } catch { return undefined; }
 }
 

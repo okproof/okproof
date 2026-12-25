@@ -243,10 +243,13 @@ test('review matches an existing absolute runner alias from a physical checkout 
   t.after(() => rm(aliases, { recursive: true, force: true }));
   const alias = join(aliases, 'checkout');
   await symlink(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
-  await writeFile(join(root, 'alias.json'), results([{ title: 'play [okproof:7.play]', filePath: join(alias, 'tests', 'playlist.test.js') }]));
-  const review = await buildReview({ cwd: await realpath(root), dirs: ['.okproof'], results: ['alias.json'], base: 'main', lint: { tests: 'tests/*.test.js' } });
-  const claim = review.rows.find(row => row.id === '7.play')!.tests[0]!;
-  assert.equal(claim.file, 'tests/playlist.test.js');
-  assert.equal(claim.line, 1);
-  assert.equal(claim.changed, true);
+  const nativePath = join(alias, 'tests', 'playlist.test.js');
+  for (const filePath of new Set([nativePath, nativePath.replaceAll('\\', '/')])) {
+    await writeFile(join(root, 'alias.json'), results([{ title: 'play [okproof:7.play]', filePath }]));
+    const review = await buildReview({ cwd: await realpath(root), dirs: ['.okproof'], results: ['alias.json'], base: 'main', lint: { tests: 'tests/*.test.js' } });
+    const claim = review.rows.find(row => row.id === '7.play')!.tests[0]!;
+    assert.equal(claim.file, 'tests/playlist.test.js');
+    assert.equal(claim.line, 1);
+    assert.equal(claim.changed, true);
+  }
 });
