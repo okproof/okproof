@@ -74,10 +74,27 @@ test('native matrix HTML names each issue table and supports keyboard jumps even
           assert.equal(await page.evaluate('document.activeElement.getAttribute("tabindex")'), '0');
           if (width === 360) {
             assert.ok(await page.evaluate('document.activeElement.scrollWidth > document.activeElement.clientWidth'), 'wide test path scrolls locally');
-            const before = await page.evaluate<number>('document.activeElement.scrollLeft');
-            for (let step = 0; step < 5; step++) await page.press('ArrowRight');
-            await new Promise(resolve => setTimeout(resolve, 350));
-            assert.ok(await page.evaluate<number>('document.activeElement.scrollLeft') > before, 'keyboard scrolls the named region');
+            const initial = await page.evaluate<{left: number; max: number}>(`(() => {
+              const region = document.activeElement;
+              window.__okproofKeyboardEvents = [];
+              region.addEventListener('keydown', event => window.__okproofKeyboardEvents.push({ key: event.key, code: event.code, trusted: event.isTrusted }));
+              return { left: region.scrollLeft, max: region.scrollWidth - region.clientWidth };
+            })()`);
+            // Focus/anchor restoration can start at either edge. Use a direction with room, never scroll by script.
+            const direction = initial.max - initial.left >= initial.left ? 1 : -1;
+            const key = direction === 1 ? 'ArrowRight' : 'ArrowLeft';
+            for (let step = 0; step < 5; step++) await page.press(key);
+            let after = initial.left;
+            const until = Date.now() + 1500;
+            do {
+              after = await page.evaluate<number>('document.activeElement.scrollLeft');
+              if ((after - initial.left) * direction > 0) break;
+              await new Promise(resolve => setTimeout(resolve, 25));
+            } while (Date.now() < until);
+            const events = await page.evaluate<Array<{key:string;code:string;trusted:boolean}>>('window.__okproofKeyboardEvents');
+            assert.ok(events.some(event => event.trusted && event.key === key && event.code === key), JSON.stringify({ key, events }));
+            assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), names[i]);
+            assert.ok((after - initial.left) * direction > 0, `keyboard scrolls the named region: ${JSON.stringify({ initial, after, key, events })}`);
           }
         }
       } finally { await page.close(); }

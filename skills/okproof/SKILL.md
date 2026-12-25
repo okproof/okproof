@@ -24,7 +24,7 @@ is not finished until okproof says so.
 
 If the okproof tools (`okproof_criteria`, `okproof_status`, ...) are not available in this session, the
 MCP server is not connected. Do not skip the check: use the CLI from the repo root instead.
-Use your project's installed version: `npx okproof check` lists the criteria, and
+Install the reviewed version locally first (or pin the exact reviewed version in `npx`). `npx okproof check` lists the criteria, and
 `npx okproof gate --results <junit.xml|ctrf.json>` evaluates the report without a
 ledger write. Use the same policy and assertion/lint settings for that local gate
 as your project requires; CI independently evaluates its own results. For several

@@ -1,1 +1,0 @@
-- `okproof export --format metadata` produces a JSON proof summary without criterion text, test names or paths. Use `--preview` to see what the summary includes before exporting. The existing CSV, Xray and stats formats remain available.

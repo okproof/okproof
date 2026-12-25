@@ -152,8 +152,15 @@ queries npm.
   confirm the job is using a supported npm version. Do not add an npm token as a
   workaround. Once the cause is fixed and the version is still absent, re-run
   the failed job for the same release.
-- **Published, but `v0` did not move.** `move-major-tag` runs only after `publish` and
-  `release-assets` both succeed. Fix the failed job and re-run it; `move-major-tag` follows.
+- **Published, but `v0` did not move.** First verify the exact registry version, integrity and
+  provenance. If `publish` succeeded and only `release-assets` or `move-major-tag` failed,
+  rerun the failed downstream job while its verified artifacts remain available. If npm accepted
+  the version but the publish job failed, do not rerun publication or publish manually. Keep
+  `v0` on the previous verified release. Recover the exact tested tarball, matching SBOM and
+  attestation from the retained workflow artifacts for the verified publishing attempt,
+  using a separately reviewed recovery. If any original asset cannot be recovered and
+  verified, stop and prepare a reviewed patch release
+  through the normal workflow. Do not repoint `v0` to an unverified release.
 - **Rolling back `v0`.** Run the **Repoint major tag** workflow from the Actions tab with the
   release tag `v0` should point at (for example the previous release). It accepts only an existing `v0.X.Y`
   tag on main, and runs in the `npm` environment, so it needs the same approval as a publish.

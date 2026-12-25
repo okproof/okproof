@@ -26,8 +26,8 @@ only to persist evidence for a [local HTML report](github-action.md#ledger-artif
 
 Two rules make the contract hold whoever the agent is:
 
-- The agent must not edit `.okproof/`. Protect it with CODEOWNERS and make the gate a required check; the gate's
-  criteria and tamper checks then fail a pull request that weakens a criterion or a test ([attacks-blocked.md](attacks-blocked.md)).
+- No unauthorized weakening of proof or policy; protect `.okproof/` with CODEOWNERS and require the gate. Generated ledgers
+  and approved new criteria are allowed. See [attacks blocked](attacks-blocked.md).
 - The verdict that counts is the one CI computes from CI's own test run ([trust.md](trust.md)), not the agent's local run.
   The local loop only saves the agent a round trip.
 
@@ -45,7 +45,7 @@ A task is done only when `npx okproof gate --results <results file>` exits 0 aft
 - Read the criteria first: `npx okproof check`.
 - Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
 - Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
-- Never edit files under `.okproof/`.
+- Never change proof criteria or policy without authorization.
 ```
 
 ## GitHub Copilot coding agent
@@ -57,19 +57,22 @@ dependencies in `.github/workflows/copilot-setup-steps.yml` so the agent can run
 
 ## Cursor background agents, OpenAI Codex, Devin, Jules
 
-These run in a cloud sandbox and open a pull request at the end. Give them the instructions file above, and register
-the MCP server where the platform supports MCP (`npx okproof mcp` over stdio) so they can call `okproof_status`. The
-required check on the pull request is what enforces the contract; the instructions make the agent meet it before it
-asks for review instead of after.
+Use the instructions above and register the MCP server (`npx okproof mcp` over stdio) where supported, so agents
+can call `okproof_status`. The required PR check enforces the contract.
 
 ## Any other runner
 
-Wrap the agent's "done" step in a script:
+Vitest example (adapt reporter flags). Clear old reports first.
 
 ```sh
-npm test -- --reporter=junit --outputFile=results.xml || true
-npx okproof gate --results results.xml   # exit 0: done; 1: not proven, hand the output back to the agent
+rm -f results.xml || exit 2
+runner_status=0
+npm test -- --reporter=junit --outputFile=results.xml || runner_status=$?
+test -s results.xml || exit 2
+gate_status=0
+npx okproof gate --results results.xml || gate_status=$?
+[ "$gate_status" -eq 0 ] || exit "$gate_status"
+[ "$runner_status" -eq 0 ] || exit 1
 ```
 
-Hand the gate's output back to the agent as its next instruction while the exit code is 1, with a limit on the number
-of rounds.
+Keep the project's evidence policy; feed exit 1 output back with a round limit.

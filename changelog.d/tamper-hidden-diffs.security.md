@@ -1,2 +1,0 @@
-- `tamper-check`: a `.gitattributes` line such as `*.spec.ts -diff` no longer hides test changes. The diff is read as text, and a test file git still shows as binary fails the check.
-- `tamper-check`: test and snapshot paths that git quotes (they contain `"`, `\` or a control character) are now unquoted, so changes to them are inspected.

@@ -1,3 +1,5 @@
+import { symlinkSync } from 'node:fs';
+import { relative } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -162,4 +164,29 @@ test('suggest does not infer an identity from matching basenames and titles', t 
   } else {
     assert.deepEqual(actual.map(c => [c.title, c.file, c.line]), [[title, undefined, undefined], [title, 'test/palette.test.mjs', 3]]);
   }
+});
+
+test('suggest coalesces an existing absolute runner alias from a physical cwd', t => {
+  const { cwd, suggest } = fixture(t);
+  const title = 'format blue token same';
+  writeFileSync(join(cwd, 'test/palette.test.mjs'), source([title]));
+  const aliases = mkdtempSync(join(tmpdir(), 'okproof-suggest-alias-'));
+  t.after(() => rmSync(aliases, { recursive: true, force: true }));
+  const alias = join(aliases, 'checkout');
+  symlinkSync(cwd, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  writeReport(cwd, 'alias.xml', [{ title, file: relative(cwd, join(alias, 'test', 'palette.test.mjs')) }]);
+  assert.deepEqual(suggest('--results', 'alias.xml', '--max', '10'), suggest());
+});
+
+test('suggest never normalizes a raw network-style report path into a local source identity', t => {
+  const { cwd, suggest } = fixture(t);
+  const title = 'format blue token same';
+  const sourceFile = join(cwd, 'test', 'palette.test.mjs');
+  writeFileSync(sourceFile, source([title]));
+  const raw = '//' + sourceFile.replace(/^\/+/, '').replaceAll('\\', '/');
+  const attr = raw.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  writeFileSync(join(cwd, 'network.xml'), `<testsuites><testcase name="${title}" file="${attr}"/></testsuites>`);
+  const rows = suggest('--results', 'network.xml', '--max', '10');
+  assert.equal(rows.length, 2);
+  assert.equal(rows.filter(row => row.line !== undefined).length, 1);
 });

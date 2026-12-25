@@ -6,7 +6,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: Include the proof file and the ledger output if you can.
+      description: Share a minimal neutral reproduction. Redact private data, secrets and internal paths; report vulnerabilities privately (SECURITY.md).
     validations:
       required: true
   - type: textarea

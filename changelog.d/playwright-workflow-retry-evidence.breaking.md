@@ -1,1 +1,0 @@
-Generated Playwright workflows now use retry-aware CTRF output from the okproof reporter, leaving other configured reporters intact. Before using a newly generated workflow, install okproof as a dev dependency and add its reporter as described in the Playwright recipe. Existing workflows are not overwritten.

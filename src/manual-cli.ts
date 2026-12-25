@@ -61,6 +61,7 @@ export async function runManualCommand(list: string[]): Promise<number> {
       const p = parse(list.slice(1), ['issue']);
       const dir = p.positional[0] ?? '.okproof';
       const only = p.values.get('issue')?.replace(/^#/, '');
+      if (only !== undefined && only.trim() === '') throw new Error('--issue needs a value.');
       const entries = await readdir(dir, { withFileTypes: true });
       const names = entries.map((e) => e.name).filter((n) => n.endsWith('.md') && !n.startsWith('ledger-') && (!only || n === `${only}.md`)).sort();
       const warnExpiryDays = manualExpiryWarningDays();

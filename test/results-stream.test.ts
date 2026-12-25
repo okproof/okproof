@@ -107,6 +107,27 @@ test('ctrf scanner: refuses what is not a CTRF report or is cut off', () => {
   assert.throws(() => feed('{"results":{"tests":[]},"results2":"x"'), /unexpected end of input/);
 });
 
+test('streamed CTRF rejects non-object direct test entries at their index', () => {
+  const valid = { name: 'palette [okproof:77.one]', status: 'passed', extra: { assertions: 1, neutral: [null, false, 'text'] } };
+  for (const bad of [null, false, 123, 'text', []]) {
+    const text = JSON.stringify({ results: { tests: [valid, bad] } });
+    const expected = /results\.tests\[1\] is not a test object/;
+    assert.throws(() => parseCTRF(text), expected);
+    for (const auto of [false, true]) {
+      for (const step of [1, 13, text.length]) {
+        assert.throws(() => {
+          const scanner = new CtrfScanner(auto);
+          for (let i = 0; i < text.length; i += step) scanner.feed(text.slice(i, i + step), false);
+          scanner.feed('', true);
+        }, expected);
+      }
+    }
+  }
+  const good = JSON.stringify({ results: { tests: [valid, valid] } });
+  sameCtrf(good, []);
+  sameCtrf(good, Array.from({ length: good.length - 1 }, (_, i) => i + 1));
+});
+
 test('streamKind picks the streamable formats only', () => {
   assert.equal(streamKind('r.xml', '<?xml?><testsuites/>'), 'junit');
   assert.equal(streamKind('r.json', '{"results":{}}'), 'ctrf');

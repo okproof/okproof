@@ -18,25 +18,27 @@ guarantee rather than an experiment.
 
 ## 15-minute setup
 
-Do it in a branch. `init` never overwrites a file and is safe to re-run.
+Work in a branch. Review `init` changes, including merged agent settings.
 
 1. (1 min) Pick one real, recently closed or open issue. Copy its acceptance criteria.
 2. (2 min) In the repo root:
 
    ```bash
+   npm i -D okproof@0.5.0
    npx okproof init --issue 142 --title "Require sign-in" --agents --workflow --runner playwright
    ```
 
    Replace the issue number, title, and runner with your own values. This
    example creates `.okproof/142.md`, `.github/workflows/okproof.yml`, and the
    agent instructions (`AGENTS.md`, `CLAUDE.md`, the skill, `.mcp.json`). Review
-   the generated workflow before enabling it.
+   the generated workflow and follow the [Playwright recipe](recipes/playwright.md) for its reporter.
+   The 0.6 generated workflow uses retry-aware CTRF; the install pin above is the reviewed published version.
 3. (3 min) Edit `.okproof/<number>.md`: one `- [ ]` line per criterion. Remove the `{placeholder}` marker. `npx okproof check` prints each criterion's tag.
 4. (4 min) Copy the exact tags printed by `okproof check` into the titles of the
    tests that cover the corresponding criteria. A criterion without relevant
    evidence should remain unproven, not receive a tag on an unrelated test.
-5. (3 min) Run the tests with a [supported reporter](results-and-runners.md).
-   Replace the example test directory and results path with the ones in your project:
+5. (3 min) Run tests with a [supported reporter](results-and-runners.md).
+   Use the fresh report path from the installed version and generated workflow (JUnit example below):
 
    ```bash
    npx okproof lint --tests tests/
@@ -88,7 +90,7 @@ Keep real names out of the repository until the project agrees. Use a stable pla
 
 ## What the maintainer promises a pilot
 
-- Replies to setup problems within a few days; fixes for real bugs in the next release.
+- Triage setup problems and confirmed bugs; share the planned fix or workaround.
 - The core gate does not call a model API. Review whether your CI workflow posts
   ledgers in comments or job summaries or uploads artifacts before running it on
   real data. If you enable the optional model-driven verifier, read the

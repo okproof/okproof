@@ -1,8 +1,6 @@
 # Changed code that no test ran
 
-The gate proves each criterion with a passing test. It does not see a change that does more than the issue asked, in
-code no test touches. `okproof coverage-diff` closes that gap: it lists the lines a pull request added or changed in
-source files that the test run did not execute.
+The gate evaluates criterion evidence. `okproof coverage-diff` reports changed executable lines without recorded execution in the supplied LCOV report. It does not establish semantic correctness.
 
 ```sh
 npx c8 --reporter=lcov npm test              # or: jest --coverage, vitest --coverage, coverage lcov, ...
@@ -25,7 +23,7 @@ Changed code that no test ran is not proven by any criterion. Add a tagged test 
   2 for a usage or read error. `--report-only` exits 0 even if a coverage threshold is missed. `--json` prints
   `{ schema, schemaVersion, ok, percent, min, changed, covered, files: [{ file, lines, changed, notLoaded }] }`.
 - **For the strongest reading,** collect the coverage from the criterion-tagged tests only (for example
-  `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a test that proves a criterion".
+  `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a criterion-tagged test".
 
 Line coverage says a line ran, not that a test checked what it did; [weak-tests.md](weak-tests.md) and the
 [revert check](differential-and-revert.md) cover that part.

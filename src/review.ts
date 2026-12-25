@@ -5,7 +5,7 @@
 // line when lint can find them) and whether each claiming test file changed in this pull
 // request, and the flags a reviewer should look at. It reads files only; it never runs tests.
 import { diffCriteria, describeChange, proofDirRelative, resolveCriteriaBaseInfo, type CriteriaChange } from './criteria-diff.js';
-import { gitTimeoutMs } from './git-util.js';
+import { existingLocalRealpath, gitTimeoutMs } from './git-util.js';
 import { formatLevel, type EvidenceLevel } from './evidence.js';
 import type { TagScope } from './tag-scope.js';
 import type { Ledger, LedgerEntry, TestOutcome } from './ledger.js';
@@ -138,7 +138,9 @@ function knownFile(file: string, paths: ReviewPaths, scopedClaims: SourceClaim[]
   let candidates: (string | undefined)[];
   if (isAbsolute(normalized)) {
     const throughCwd = under(inputCwd, normalized);
+    const physical = existingLocalRealpath(normalized, root);
     candidates = [
+      physical === undefined ? undefined : under(root, physical),
       under(root, normalized),
       paths.checkoutAlias ? under(paths.checkoutAlias, normalized) : undefined,
       throughCwd ? under(root, resolve(cwd, throughCwd)) : undefined,

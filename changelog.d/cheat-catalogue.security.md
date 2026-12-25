@@ -1,9 +1,0 @@
-- Closed several ways to make a criterion read as met without proving it, found by a new cheat catalogue (`test/redteam-cheats.test.ts`, `test/redteam-git.test.ts`):
-- TAP: a `# SKIPPED` directive (TAP::Parser reads any word starting with SKIP as the directive) counted the test as passed. It is skipped now.
-- CTRF: a passed test with earlier attempts in `retryAttempts` counted as a clean pass. It is flaky now.
-- Cucumber JSON: a failed `before`/`after` hook written beside the steps (Cucumber-JVM, Ruby), on the scenario or on a step, was ignored. The scenario fails now.
-- A run that looks incomplete (a truncated JUnit file, a summary or TAP plan with more tests than listed, `Bail out!`, `--baseline`, a Jest test file that crashed, a TRX run VSTest reports as aborted) was silent when every criterion was met. `gate` and `ingest` now print `warning: the test results look incomplete: ...`.
-- A new `mapping.json` entry attaching a criterion to an existing test bypassed `--require-new-tests-for-new-claims` and was not listed. With `--base` the gate now lists each mapping claim added since the base, and the policy fails it (tag the test in its source instead).
-- Removing or changing `holdout.lock.json` in a pull request was not flagged. The criteria guard now treats it like a quarantine change (`okproof-criteria-change` approves it).
-- The tamper check missed an assertion taken out of a one-line test (`test('x', () => { assert(...) })` rewritten without the assertion). It now notes "fewer assertions" for that file.
-- A test title with control characters reached the JSON `warnings` of a dangling tag raw; they are replaced now.

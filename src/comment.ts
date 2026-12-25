@@ -104,7 +104,7 @@ export function renderReport(groups: ReportGroup[], gate?: { ok: boolean; proble
   const advisoryNote = advisories.length ? ['', '**Run advisories (non-blocking):**', ...advisories.slice(0, 8).map((w) => `- ${safeCell(w.length > 1024 ? w.slice(0, 1021) + '...' : w)}`), ...(advisories.length > 8 ? [`- ${advisories.length - 8} more advisories; see the gate log.`] : [])] : [];
   const why = gate && !gate.ok && gate.problems.length ? ['', '**Gate findings:**', ...gate.problems.map((p) => `- ${p}`)] : [];
   const unproven = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'unproven').map((e) => `#${l.issue} ${e.id}`));
-  const note = unproven.length ? ['', `Silence is not proof: ${unproven.join(', ')} only passed tests that made no assertions. Add a real assertion to each tagged test.`] : [];
+  const note = unproven.length ? ['', `Silence is not proof: ${unproven.join(', ')} did not establish qualifying assertion evidence. Review the recorded counts and configured policy, then rerun.`] : [];
   const short = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'insufficient').map((e) => `#${l.issue} ${e.id} (E${e.level ?? 0} of E${e.required ?? 0})`));
   const levelNote = short.length ? ['', `Below the evidence level the criterion requires: ${short.join(', ')}. The Evidence column says what is missing.`] : [];
   const flaky = all.flatMap((l) => l.entries.filter((e) => e.verdict === 'flaky').map((e) => `#${l.issue} ${e.id}`));

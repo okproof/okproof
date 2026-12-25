@@ -14,13 +14,11 @@ The record does not depend on our say-so:
   created and when each version was published. That timestamp is set by the registry, not by the author.
 - **The git history** starts on 24 November 2026: `git log --reverse --format="%h %ad %an" --date=short | head`.
   Commit dates are set by whoever commits, so treat them as supporting evidence and the registry as the stronger one.
-- **The build attestation of every release** is recorded in Sigstore's public transparency log, which dates it
-  independently of the maintainer and of GitHub.
+- **Release provenance** can be verified via Sigstore's transparency log, independent of the maintainer or GitHub.
 - **GitHub releases and tags** are dated by GitHub.
 - **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 The okproof Authors. Apache-2.0 requires anyone
   who redistributes the code to keep the LICENSE and NOTICE files.
-- **Contributions** come in under the [DCO](../CONTRIBUTING.md) sign-off and the [CLA](../CLA.md), so every line in
-  the repository has a recorded right to be there.
+- **Contributions** use [DCO](../CONTRIBUTING.md) certification and [CLA](../CLA.md) assent. These records are not legal assurance.
 
 ## Check that a release is the official one
 

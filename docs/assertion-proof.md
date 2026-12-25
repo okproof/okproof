@@ -36,7 +36,7 @@ That gives three behaviours, each seen in a run of the reporter against a two-cr
 
 - The step list holds `expect` steps: counted, the criterion is `met`.
 - The step list holds only `pw:api` and hook steps: count 0, the ledger says `1 unproven (no assertions)`, **with or without strict mode**.
-- No step list: unknown. With default settings the ledger said `1/2 criteria met`; with `strictAssertions: true` it said `0/2 criteria met, 1 unproven (no assertions)`.
+- No step list: unknown. The ledger said `1/2 criteria met` by default and `0/2 criteria met` in strict mode. The reporter label `unproven (no assertions)` includes unknown counts; it does not mean recorded zero.
 
 The okproof Playwright reporter also records a bounded observed `retryHistory` in test entries in ledger JSON:
 ordered `{ retry, status }` values, with retry ordinal 0 for the first attempt. Its CTRF output carries the same optional
@@ -56,7 +56,7 @@ Source: `src/junit.ts` `outcomeOf` (no `assertions` attribute is written by Play
 
 Two consequences:
 
-- With strict mode on and no lint, every criterion proven only from this file is `unproven`. Run on such a file: `criterion 1.1 is UNPROVEN (no assertions)`. With strict mode off, the same file gave `2/2 criteria met`.
+- With strict mode on and no lint, criteria relying only on this file are `unproven`. The 0.6 gate reports `UNPROVEN (insufficient assertion evidence)` for unknown counts; use an assertion-aware reporter or qualifying lint. With strict mode off, the same file gave `2/2 criteria met`.
 - A test that failed and then passed on retry is written as a plain pass, so okproof sees `passed`. It cannot be flagged `flaky` from this file.
 
 When the file contains Playwright's `[[ATTACHMENT|` marker inside a `<testsuite>`, `gate` and `ingest` print:
@@ -142,7 +142,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 - A test is weak when its count is 0, or when strict mode is on and the count is unknown (`isWeak`).
 - Every claiming test must be `passed`. Any flaky test makes the criterion `flaky`; anything else not passed makes it `failed`.
 - If every claiming test is weak, the verdict is `unproven`. Otherwise it is `met`, subject to the required level.
-- **`unproven`**: the tagged tests passed, but none is known to have asserted. In the runs it was exit 1 from `gate` and the line `is UNPROVEN (no assertions): add a real assertion to ...`.
+- **`unproven`**: passing tagged tests lack qualifying assertion evidence. The gate exits 1: `UNPROVEN (no assertions)` for recorded zero, or `UNPROVEN (insufficient assertion evidence)` otherwise.
 - **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff marking it `proven-by-change` or a version 2 revert file recording an observed tagged failure and `covered`.
 - Levels: a criterion with a passing tagged test is E1. E2 needs every tagged test passed cleanly, at least one not weak and not called unrelated by lint (`gradeEvidence`). A weak criterion therefore stops at E1.
 - `unproven` does not depend on `--min-level`: with `--min-level E1`, a test that asserted nothing was still `unproven`.
@@ -152,7 +152,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 1. **Preferred: CTRF with `extra.assertions`.** If you can write the report yourself (a small custom reporter or a post-processing script), emit a CTRF test object with `"extra": { "assertions": <whole number> }`. JUnit can also carry counts through the testcase attribute or property described above. Use a number your runner counted, not a constant: okproof cannot tell.
 2. **Or let lint read the source** (`--lint`, on by default in the Action). That works only for the languages above, and only finds out whether an assertion word is present, not how many ran.
 3. **Or relax strict mode** (`strict-assertions: false`), accepting that an unknown count is not weak. Then a test with no assertion that lint cannot read will be `met` if it passes. Do this knowingly.
-4. If you can do neither, keep strict mode on. The criterion will say `unproven` and tell you to add a real assertion, which is the safe failure.
+4. Otherwise keep strict mode on. `unproven` means qualifying assertion evidence is missing.
 
 If strict mode is on and lint is off in the Action, it prints a warning that every test with no reported count is unproven.
 

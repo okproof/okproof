@@ -8,6 +8,163 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Breaking
+
+- Revert-check receipts now use version 2 and record observed tagged failures. Re-run version 1 receipts with 0.6.0; consumers of the exported receipt types must support version 2 and the `inconclusive` status. Missing or incomplete results no longer establish revert coverage.
+- `okproof draft --runner node` now writes `tests/okproof-<issue>.test.mjs` so Node 20+ can discover the JavaScript stub without a TypeScript loader. If scripts expect the old `.test.ts` path, update them or set `--tests-out` explicitly. Other runners are unchanged.
+- Generated Playwright workflows now use retry-aware CTRF output from the okproof reporter, leaving other configured reporters intact. Before using a newly generated workflow, install okproof as a dev dependency and add its reporter as described in the Playwright recipe. Existing workflows are not overwritten.
+- Quarantine expiry now rejects impossible calendar dates and timestamps without an explicit time zone. Add `Z` or an explicit offset to a timestamp rather than relying on the runner's local time zone. Valid `YYYY-MM-DD` expires at the end of the UTC day as before.
+
+### Added
+
+- Document native Bats TAP/JUnit commands and the limits of assertion evidence.
+- `okproof coverage-diff --branches` reports changed branch outcomes separately from lines. Use `--min-branches <percent>` to also require a branch threshold; missing branch data does not pass it.
+- `okproof <command> --help` (or `okproof help <command>`) prints the usage of that command only, instead of reading `--help` as an argument.
+- `okproof coverage-diff --base <ref> --lcov <file> [--min <percent>]` lists the source lines a pull request added or changed that the test run did not execute, from any LCOV report, and fails below the minimum (default 100%). See docs/coverage-diff.md.
+- Doctor reports known problems with an explicitly configured browser path and makes clear that finding a candidate does not verify that it can launch.
+- Add versioned JSON output to okproof doctor with stable check IDs, severity, status, category, and remediation.
+- `okproof draft --issue <n> --issue-body <file> [--runner vitest|jest|playwright|node|pytest]` writes the proof file from the issue's acceptance criteria (checkboxes, or plain bullets under an "Acceptance criteria" heading) with stable ids, and one failing, tagged test stub per criterion. It never overwrites an existing file. See docs/draft.md.
+- `okproof export --format csv|xray|stats <ledger.json|dir>...`: a traceability matrix CSV for audits (formula cells neutralised), an Xray JSON test-execution import with optional Jira requirement keys, and the proof rate per folder of ledgers (for example one folder per agent). See docs/export.md.
+- `okproof gate --base <ref> --changed-only` judges only the issues a change touches (changed proof files, tags in changed tests, linked issues); the criteria and tamper checks still cover the whole folder, and a change that touches none of them is judged in full.
+- Show manual evidence expiry dates and configurable advisory renewal reminders in manual checks and gate notes.
+- `okproof mcp` now sends MCP tool annotations: the five tools that only read are marked `readOnlyHint`, and `okproof_ingest_junit`, `okproof_add_criterion` and `okproof_verify_findings` are marked as writing, so clients can distinguish read-only tools when applying their own approval policy.
+- `okproof export --format metadata` produces a JSON proof summary without criterion text, test names or paths. Use `--preview` to see what the summary includes before exporting. The existing CSV, Xray and stats formats remain available.
+- Add a shareable, offline HTML walkthrough of a blocked acceptance gate, generated from a reproducible fixture and real CLI output.
+- Retain bounded observed Playwright retry histories in ledger JSON and the opt-in reporter CTRF metadata, without changing evidence grades.
+- Publish draft version 1 Acceptance Proof Record conformance fixtures and verify them against the public ledger reader in CI.
+- Ship an opt-in pytest module that records per-case acceptance markers and explicitly supplied build identity in JUnit without changing assertion evidence.
+- Generate explicit pinned Python setup and editable pytest dependency installation in both init workflow templates.
+- Add an opt-in maintainer benchmark for proof parsing, result ingestion, mapping and source lint, with reproducible fixtures and advisory baseline comparison.
+- `okproof sync --from` reports skipped and unrecognized requirement blocks with their source lines and reasons. `--strict-import` refuses a sync that would omit unrecognized blocks, without changing supported IDs.
+- `okproof_status` takes `json: true` and answers with `{ done, met, total, todo, warnings }`: one todo item per unmet criterion with its verdict, the action to take and the tag, so an agent can work through the list and call again until `done` is true.
+
+### Changed
+
+- Update the pinned Node setup action to v7.2.0 across CI and generated workflows.
+- Show existing incomplete-run advisories in the check summary without changing the gate result.
+- Publish the agent-readable documentation index and full text on the docs site, and clarify verdicts and optional attestations in the short index.
+- Include the official documentation homepage in the MCP Registry manifest and validate that it matches npm metadata.
+- Document the reviewed release-only SemVer decision, require canonical stable release tags and refuse GitHub prerelease events.
+- Pin the manual split-trust workflow example to an immutable okproof release and clarify how to keep the pull request checkout separate from the trusted Action.
+- Make static proof pages and reports easier to navigate with a keyboard and assistive technology. Add section links, named scrollable tables, scoped headers and a text label for criteria absent from a run.
+- Lead saved HTML reports and CI summaries with verdict counts and the criteria that need attention, while preserving the full evidence tables.
+
+### Fixed
+
+- `gate --base` reads the base proof files, the proof side files and the test files it checks for retagging with one `git cat-file --batch` call instead of one or more git processes per file, which matters for large proof folders, especially on Windows.
+- Reuse delimiter and block boundaries when linting Ruby, PHP and Rust tests, reducing repeated scanning on large or incomplete sources without changing test recognition.
+- Reject ignored check directories and issue selectors before reading proof files.
+- Show help for every supported CLI command, including page and harden, without running the command.
+- Wait for pending CLI output before exiting so large JSON documents and diagnostics remain complete when piped to slow consumers. Command-specific exit codes are unchanged.
+- A test title from `mapping.json` is printed without control characters or line breaks, and the incomplete-run warning reaches stderr when a caller (matrix, review, MCP) gives no reporter.
+- Count actual bytes toward combined buffered and streamed result budgets, with a diagnostic for the file that exceeded the limit. Single large streamed JUnit and CTRF files remain supported.
+- Reject explicitly missing values consistently in verify, check and manual check.
+- Treat JUnit testcases reported as disabled by CTest as skipped, not passing evidence.
+- Accept a leading UTF-8 byte-order mark in CTRF completeness checks, consistently with outcome parsing.
+- Print CTRF-specific fresh-result and optional local-ledger guidance when initializing a CTRF project.
+- Make decision and report guidance accurately reflect recorded assertions and manual evidence.
+- Explain how to diagnose a passing but not-differential assertion using a representative counterexample.
+- The Docker image pins the SHA-512 of the published okproof 0.5.0 tarball, so it builds again.
+- Reject invalid doctor arguments instead of silently running diagnostics on the default configuration.
+- Recognize an explicit gate base option in doctor workflow diagnostics.
+- Link the documentation index directly from the homepage navigation, separately from the reference.
+- Prevent draft destination errors from stranding new proof files, and validate runner-specific output options.
+- Expose the existing strict assertion option and its compatibility behavior in result-based command help.
+- Explain met criteria using the recorded assertion evidence without claiming that unknown counts or static lint prove runtime assertions.
+- Explain manual evidence accurately and apply the existing manual-evidence opt-in when CLI or MCP explanations rebuild from results.
+- `explain` now withholds a known-stale saved ledger verdict and directs users to rebuild it, matching the gate.
+- Validate explicit export option values before reading ledger inputs; reject requirement-key outside the documented Xray format.
+- `mapping.json` now uses an indexed lookup instead of scanning the mapping entries for each test result. Commands that do not need the verifier, browser driver or MCP server no longer load them.
+- Clarify that MCP finding confirmation can be quote-only and does not establish a reproduced claim.
+- The homepage and quick start now guide a new project from initialization to a local HTML proof report.
+- Lead generated agent guidance with the fresh result-based gate and status calls; explain when a persisted local ledger is needed.
+- Expose detected incomplete-run warnings in gate JSON without changing verdicts or duplicating the human warning.
+- Clarify that saved reports and proof-page history use the supplied ledger order, not timestamp chronology.
+- `okproof init --hooks` now protects proof files from NotebookEdit too: the hook matcher is `Edit|Write|MultiEdit|NotebookEdit`. Re-running `okproof init --hooks --yes` widens the matcher an earlier version wrote.
+- Report partial or blocked hook installation accurately when existing user-owned scripts are preserved, and restrict removal guidance to managed files and settings.
+- Ctrl-C or a cancelled CI job (SIGINT, SIGTERM) now removes the temporary git worktree, stops the test command's processes and closes headless Chrome before exiting with 130 or 143. A worktree an earlier interrupted run left registered no longer blocks the next run.
+- On Windows, closing Chrome now ends its child processes too, and the temporary profile folder is removed with retries.
+- Show the Action’s default strict assertion, relevance, and source-lint settings in the local JUnit initialization guidance.
+- Correct the documented limits of source lint and browser probes, and clarify model-free E3 evidence and CI binding.
+- Keep automatic format routing consistent for large CTRF and recognized buffered-only JSON reports.
+- Show recorded assertion provenance and manual evidence in the shared ledger and PR evidence table.
+- Keep distinct ledger folders separate in statistics and disambiguate their run labels in reports, pages and exports.
+- Reject malformed saved legacy assertion provenance with a clear ledger diagnostic before rendering.
+- Reject invalid standalone lint flags and scan paths, and report valid explicit test selectors with no matching files in text and JSON.
+- Enforce the 1,000-record limit consistently when adding or reading manual evidence, with a clear diagnostic instead of a partial history.
+- Distinguish ignored manual histories without a matching readable proof from an empty manual check. Evidence selection is unchanged.
+- Resolve relative manual signing key paths from the invocation directory, including paths containing spaces.
+- Distinguish missing test titles, missing source-file metadata, and different files in unmatched mapping diagnostics. Matching and evidence rules are unchanged.
+- Give saved matrix HTML named issue tables, scoped headers and keyboard jump links without changing verdicts or output policy.
+- Use consistent bounded proof and ledger reads across the gate and MCP status.
+- Explain skipped-only blocking evidence correctly in MCP status next steps.
+- Distinguish unknown assertion counts from recorded zero counts in MCP status remediation guidance without changing evidence policy.
+- Clarify suite-relative mutation labels and per-criterion kill attribution without changing mutation verdicts or policy.
+- Write Node JUnit reports directly in the onboarding examples so shell redirection cannot re-encode them.
+- Report named OpenSpec scenarios that have no supported step list items before strict import can write a proof.
+- Preserve literal test names in one-title-per-line test manifests so valid results match when using `gate --tests-list`.
+- Describe a proof baseline as unconfirmed, rather than changed, when no matching base is attested; retain the next step when a match is supplied.
+- A proof file saved with a byte-order mark (common on Windows) now parses. Before, it failed, and at the base of a pull request it was skipped, so removing its criteria went unreported.
+- Wrap long run labels when printing proof history so typical histories retain visible verdict columns.
+- Show differing recorded criterion wording beside historical verdicts on saved proof pages, without rejudging the evidence.
+- Keep full ledger SHA-256 digests readable when printing a proof page to paper or PDF.
+- Keep the website installation pin and structured version anchored to a reviewed published stable version until the next release is verified.
+- The generated reference preserves older section links and renders the definition-of-done disclosure.
+- Retain the exact tested tarball, SBOM and attestation before npm publication, with attempt-specific artifact names so retries preserve earlier verification assets.
+- Recognize verified checkout path aliases in review, test suggestions and LCOV coverage without guessing file identity. Send portable keyboard events without inventing platform-native key codes.
+- Clarify assertion evidence, reporter setup and contributor guidance; unattended gate examples now require fresh results.
+- Show recorded assertion-origin labels in saved HTML evidence tables, using the same conservative wording as ledger Markdown.
+- Keep saved HTML reports readable when printing to paper or PDF from a dark-mode browser.
+- Keep saved report column headings and verdict words readable by scrolling wide tables locally instead of breaking fixed words into fragments.
+- List supported result formats in gate and ingest help and the existing candidate cap in suggest help.
+- A CTRF or results file that starts with a byte-order mark is now read instead of refused.
+- A CTRF test entry that is not an object is refused with the index of the entry, instead of a type error; a name that is not a string no longer crashes ingest.
+- A results path that is not a regular file (a folder, FIFO or device) is refused instead of being read.
+- Leave observed retry history unknown when explicit CTRF retry counts disagree, without changing the verdict.
+- Show the existing base-tip fallback warning in reviewer tables and JSON when a clone has no merge base.
+- Review reports now match test source lines by file and title, recognize absolute paths inside the checkout, and report unknown change status as unavailable rather than unchanged. The JavaScript review API resolves relative proof directories, results, and scan globs from its configured working directory.
+- Show recorded local sync digests and local proof match status in reviewer Markdown, explicitly without checking the live source.
+- Compare only direct proof files when the explicitly selected proof folder is the repository root.
+- Correct source-lint command examples and distinguish the CLI flag from Action and environment automatic lint settings in runner recipes.
+- Keep saved report assertion provenance and skipped-test next steps consistent with recorded evidence.
+- Show recorded partial-criterion counts in saved report run tables and prioritize complete-results rerun guidance for partial criteria.
+- Show recorded incomplete-run advisories in saved HTML reports and proof-page histories, even when criteria are met.
+- Resolve a file-based test-count baseline once per sharded results run instead of rereading it for every shard.
+- Explain when skipped tagged tests block a criterion without reporting that an assertion failed. Skips still block the gate.
+- Preserve Spec Kit scenario IDs when a numbered story heading only changes whitespace.
+- Keep long artifact filenames and issue titles readable on narrow saved reports and proof pages without widening the whole document.
+- Reject non-object test entries in streamed CTRF reports with their entry index, matching buffered CTRF handling.
+- Avoid duplicate native-report and source suggestions consuming the candidate limit when their file and title identify the same test unambiguously.
+- Preserve the original sync invocation in drift recovery guidance instead of suggesting an incomplete command.
+- Every GitHub API request now times out (30 s by default, `OKPROOF_HTTP_TIMEOUT`), and a request GitHub rate-limited (429, or 403 with `retry-after`) is tried once more; a read is also retried after a 5xx. A hung connection no longer holds the job until the runner limit.
+- Every git command now times out (600 s by default, `OKPROOF_GIT_TIMEOUT`) with a message naming the command.
+- `okproof verify` model requests time out after 300 s by default (`OKPROOF_MODEL_TIMEOUT`) instead of the SDK default of ten minutes.
+- `okproof mcp` answers a tool call that runs past 900 s (`OKPROOF_MCP_TOOL_TIMEOUT`) with an error, so later calls are not blocked, and the server stops when its client goes away.
+- When the pull request comment cannot be posted, GitHub Actions now shows a warning annotation, so an older comment is not mistaken for this run's result.
+- Distinguish missing assertion counts from recorded zero and nonqualifying evidence in gate and explain remediation.
+- Show the existing full verify-findings command options in public CLI help.
+- Recognize explicit VSTest abort diagnostics in failed TRX summaries as incomplete-run evidence.
+- Reject ambiguous Xray execution exports with mixed revisions or repeated criterion definitions, without changing other export formats.
+
+### Security
+
+- Harden evidence verification against invalid results and claims.
+- TAP: a `# SKIPPED` directive (TAP::Parser reads any word starting with SKIP as the directive) counted the test as passed. It is skipped now.
+- CTRF: a passed test with earlier attempts in `retryAttempts` counted as a clean pass. It is flaky now.
+- Cucumber JSON: a failed `before`/`after` hook written beside the steps (Cucumber-JVM, Ruby), on the scenario or on a step, was ignored. The scenario fails now.
+- A run that looks incomplete (a truncated JUnit file, a summary or TAP plan with more tests than listed, `Bail out!`, `--baseline`, a Jest test file that crashed, a TRX run VSTest reports as aborted) was silent when every criterion was met. `gate` and `ingest` now print `warning: the test results look incomplete: ...`.
+- A new `mapping.json` entry attaching a criterion to an existing test bypassed `--require-new-tests-for-new-claims` and was not listed. With `--base` the gate now lists each mapping claim added since the base, and the policy fails it (tag the test in its source instead).
+- Removing or changing `holdout.lock.json` in a pull request was not flagged. The criteria guard now treats it like a quarantine change (`okproof-criteria-change` approves it).
+- The tamper check missed an assertion taken out of a one-line test (`test('x', () => { assert(...) })` rewritten without the assertion). It now notes "fewer assertions" for that file.
+- A test title with control characters reached the JSON `warnings` of a dangling tag raw; they are replaced now.
+- Release: `v0` moves only after the npm publish and the signed release assets both succeed, and a new **Repoint major tag** workflow points `v0` back at an earlier release. The suite also runs on the stamped build that ships, the publish job uses the npm bundled with Node 24 instead of installing one, and Dependabot now covers the Docker, Cargo and pip launchers.
+- Reject missing or blank required CLI option values before command dispatch.
+- A line break in a JUnit `classname`, `file` or suite, or in a CTRF `filePath`, suite or attachment path, is now replaced with a space, so a results file cannot start a workflow command line in CI output.
+- `tamper-check`: a `.gitattributes` line such as `*.spec.ts -diff` no longer hides test changes. The diff is read as text, and a test file git still shows as binary fails the check.
+- `tamper-check`: test and snapshot paths that git quotes (they contain `"`, `\` or a control character) are now unquoted, so changes to them are inspected.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

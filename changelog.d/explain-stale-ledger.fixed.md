@@ -1,1 +1,0 @@
-- `explain` now withholds a known-stale saved ledger verdict and directs users to rebuild it, matching the gate.

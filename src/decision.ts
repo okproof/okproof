@@ -3,12 +3,12 @@
 // check after deploy.
 //
 // "Still needs a live check" heuristic (documented in the README): a criterion
-// that is `met` but whose evidence level is below E3. E1/E2 mean passing tagged
-// tests only; okproof verify never drove the running app for it, so a deploy
+// that is `met` but whose evidence level is below E3. E1/E2 describe passing tagged tests or manual evidence; okproof verify never drove the running app for it, so a deploy
 // could still break it. It is labelled "unit-level" when no claiming test
 // points at a trace, screenshot or video (nothing shows a browser was involved),
 // and "test-only" otherwise. A criterion at E3 or E4 is not listed.
 import type { Ledger, LedgerEntry } from './ledger.js';
+import { weakAssertionGuidance } from './evidence.js';
 
 const ORDER = ['met', 'failed', 'wrong-build', 'flaky', 'partial', 'insufficient', 'unproven', 'untested'] as const;
 
@@ -19,7 +19,7 @@ const hasArtifact = (e: LedgerEntry): boolean => e.tests.some((t) => ARTIFACT_HI
 export function needsLiveCheck(ledger: Ledger): Array<{ id: string; why: string }> {
   return ledger.entries
     .filter((e) => e.verdict === 'met' && (e.level ?? 0) < 3)
-    .map((e) => ({ id: e.id, why: `E${e.level ?? 0}, ${hasArtifact(e) ? 'test-only' : 'unit-level'}` }));
+    .map((e) => ({ id: e.id, why: `E${e.level ?? 0}, ${e.tests.length === 0 && e.manual ? 'manual record' : hasArtifact(e) ? 'test-only' : 'unit-level'}` }));
 }
 
 /** The single most important reason this ledger is not a pass, or undefined when it is one. */
@@ -36,7 +36,13 @@ export function blockingReason(ledger: Ledger): string | undefined {
   const short = by('insufficient');
   if (short.length > 0) return `criterion ${short[0]!.id} passes its tests but needs stronger evidence (E${short[0]!.required ?? 0}, has E${short[0]!.level ?? 0}).`;
   const weak = by('unproven');
-  if (weak.length > 0) return `criterion ${weak[0]!.id} has tests that assert nothing.`;
+  if (weak.length > 0) {
+    const entry = weak[0]!;
+    const advice = weakAssertionGuidance(entry.tests, entry.weak);
+    return advice.recordedZeroOnly
+      ? `criterion ${entry.id} has tests with zero recorded qualifying assertions.`
+      : `criterion ${entry.id} lacks qualifying assertion evidence.`;
+  }
   const none = by('untested');
   if (none.length > 0) return `criterion ${none[0]!.id} has no test.`;
   return undefined;

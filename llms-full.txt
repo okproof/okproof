@@ -430,25 +430,27 @@ guarantee rather than an experiment.
 
 ## 15-minute setup
 
-Do it in a branch. `init` never overwrites a file and is safe to re-run.
+Work in a branch. Review `init` changes, including merged agent settings.
 
 1. (1 min) Pick one real, recently closed or open issue. Copy its acceptance criteria.
 2. (2 min) In the repo root:
 
    ```bash
+   npm i -D okproof@0.5.0
    npx okproof init --issue 142 --title "Require sign-in" --agents --workflow --runner playwright
    ```
 
    Replace the issue number, title, and runner with your own values. This
    example creates `.okproof/142.md`, `.github/workflows/okproof.yml`, and the
    agent instructions (`AGENTS.md`, `CLAUDE.md`, the skill, `.mcp.json`). Review
-   the generated workflow before enabling it.
+   the generated workflow and follow the [Playwright recipe](recipes/playwright.md) for its reporter.
+   The 0.6 generated workflow uses retry-aware CTRF; the install pin above is the reviewed published version.
 3. (3 min) Edit `.okproof/<number>.md`: one `- [ ]` line per criterion. Remove the `{placeholder}` marker. `npx okproof check` prints each criterion's tag.
 4. (4 min) Copy the exact tags printed by `okproof check` into the titles of the
    tests that cover the corresponding criteria. A criterion without relevant
    evidence should remain unproven, not receive a tag on an unrelated test.
-5. (3 min) Run the tests with a [supported reporter](results-and-runners.md).
-   Replace the example test directory and results path with the ones in your project:
+5. (3 min) Run tests with a [supported reporter](results-and-runners.md).
+   Use the fresh report path from the installed version and generated workflow (JUnit example below):
 
    ```bash
    npx okproof lint --tests tests/
@@ -500,7 +502,7 @@ Keep real names out of the repository until the project agrees. Use a stable pla
 
 ## What the maintainer promises a pilot
 
-- Replies to setup problems within a few days; fixes for real bugs in the next release.
+- Triage setup problems and confirmed bugs; share the planned fix or workaround.
 - The core gate does not call a model API. Review whether your CI workflow posts
   ledgers in comments or job summaries or uploads artifacts before running it on
   real data. If you enable the optional model-driven verifier, read the
@@ -721,8 +723,8 @@ only to persist evidence for a [local HTML report](github-action.md#ledger-artif
 
 Two rules make the contract hold whoever the agent is:
 
-- The agent must not edit `.okproof/`. Protect it with CODEOWNERS and make the gate a required check; the gate's
-  criteria and tamper checks then fail a pull request that weakens a criterion or a test ([attacks-blocked.md](attacks-blocked.md)).
+- No unauthorized weakening of proof or policy; protect `.okproof/` with CODEOWNERS and require the gate. Generated ledgers
+  and approved new criteria are allowed. See [attacks blocked](attacks-blocked.md).
 - The verdict that counts is the one CI computes from CI's own test run ([trust.md](trust.md)), not the agent's local run.
   The local loop only saves the agent a round trip.
 
@@ -740,7 +742,7 @@ A task is done only when `npx okproof gate --results <results file>` exits 0 aft
 - Read the criteria first: `npx okproof check`.
 - Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
 - Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
-- Never edit files under `.okproof/`.
+- Never change proof criteria or policy without authorization.
 ```
 
 ## GitHub Copilot coding agent
@@ -752,22 +754,25 @@ dependencies in `.github/workflows/copilot-setup-steps.yml` so the agent can run
 
 ## Cursor background agents, OpenAI Codex, Devin, Jules
 
-These run in a cloud sandbox and open a pull request at the end. Give them the instructions file above, and register
-the MCP server where the platform supports MCP (`npx okproof mcp` over stdio) so they can call `okproof_status`. The
-required check on the pull request is what enforces the contract; the instructions make the agent meet it before it
-asks for review instead of after.
+Use the instructions above and register the MCP server (`npx okproof mcp` over stdio) where supported, so agents
+can call `okproof_status`. The required PR check enforces the contract.
 
 ## Any other runner
 
-Wrap the agent's "done" step in a script:
+Vitest example (adapt reporter flags). Clear old reports first.
 
 ```sh
-npm test -- --reporter=junit --outputFile=results.xml || true
-npx okproof gate --results results.xml   # exit 0: done; 1: not proven, hand the output back to the agent
+rm -f results.xml || exit 2
+runner_status=0
+npm test -- --reporter=junit --outputFile=results.xml || runner_status=$?
+test -s results.xml || exit 2
+gate_status=0
+npx okproof gate --results results.xml || gate_status=$?
+[ "$gate_status" -eq 0 ] || exit "$gate_status"
+[ "$runner_status" -eq 0 ] || exit 1
 ```
 
-Hand the gate's output back to the agent as its next instruction while the exit code is 1, with a limit on the number
-of rounds.
+Keep the project's evidence policy; feed exit 1 output back with a round limit.
 
 ---
 
@@ -811,7 +816,7 @@ That gives three behaviours, each seen in a run of the reporter against a two-cr
 
 - The step list holds `expect` steps: counted, the criterion is `met`.
 - The step list holds only `pw:api` and hook steps: count 0, the ledger says `1 unproven (no assertions)`, **with or without strict mode**.
-- No step list: unknown. With default settings the ledger said `1/2 criteria met`; with `strictAssertions: true` it said `0/2 criteria met, 1 unproven (no assertions)`.
+- No step list: unknown. The ledger said `1/2 criteria met` by default and `0/2 criteria met` in strict mode. The reporter label `unproven (no assertions)` includes unknown counts; it does not mean recorded zero.
 
 The okproof Playwright reporter also records a bounded observed `retryHistory` in test entries in ledger JSON:
 ordered `{ retry, status }` values, with retry ordinal 0 for the first attempt. Its CTRF output carries the same optional
@@ -831,7 +836,7 @@ Source: `src/junit.ts` `outcomeOf` (no `assertions` attribute is written by Play
 
 Two consequences:
 
-- With strict mode on and no lint, every criterion proven only from this file is `unproven`. Run on such a file: `criterion 1.1 is UNPROVEN (no assertions)`. With strict mode off, the same file gave `2/2 criteria met`.
+- With strict mode on and no lint, criteria relying only on this file are `unproven`. The 0.6 gate reports `UNPROVEN (insufficient assertion evidence)` for unknown counts; use an assertion-aware reporter or qualifying lint. With strict mode off, the same file gave `2/2 criteria met`.
 - A test that failed and then passed on retry is written as a plain pass, so okproof sees `passed`. It cannot be flagged `flaky` from this file.
 
 When the file contains Playwright's `[[ATTACHMENT|` marker inside a `<testsuite>`, `gate` and `ingest` print:
@@ -917,7 +922,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 - A test is weak when its count is 0, or when strict mode is on and the count is unknown (`isWeak`).
 - Every claiming test must be `passed`. Any flaky test makes the criterion `flaky`; anything else not passed makes it `failed`.
 - If every claiming test is weak, the verdict is `unproven`. Otherwise it is `met`, subject to the required level.
-- **`unproven`**: the tagged tests passed, but none is known to have asserted. In the runs it was exit 1 from `gate` and the line `is UNPROVEN (no assertions): add a real assertion to ...`.
+- **`unproven`**: passing tagged tests lack qualifying assertion evidence. The gate exits 1: `UNPROVEN (no assertions)` for recorded zero, or `UNPROVEN (insufficient assertion evidence)` otherwise.
 - **`insufficient`**: the tests would make the criterion `met`, but its evidence level is below the level it requires. A criterion written `{E3}` with a passing, counted test gave: `criterion 3.1 has E2 evidence but requires E3: survive adversarial verification ...`, and `explain 3.1` showed `verdict: INSUFFICIENT EVIDENCE   evidence E2/E3`. Assertion counts do not lift a criterion past E2; E3 needs `okproof verify`, or a diff marking it `proven-by-change` or a version 2 revert file recording an observed tagged failure and `covered`.
 - Levels: a criterion with a passing tagged test is E1. E2 needs every tagged test passed cleanly, at least one not weak and not called unrelated by lint (`gradeEvidence`). A weak criterion therefore stops at E1.
 - `unproven` does not depend on `--min-level`: with `--min-level E1`, a test that asserted nothing was still `unproven`.
@@ -927,7 +932,7 @@ Source: `src/ledger.ts` (`isWeak`, `buildLedger`) and `src/evidence.ts` (`gradeE
 1. **Preferred: CTRF with `extra.assertions`.** If you can write the report yourself (a small custom reporter or a post-processing script), emit a CTRF test object with `"extra": { "assertions": <whole number> }`. JUnit can also carry counts through the testcase attribute or property described above. Use a number your runner counted, not a constant: okproof cannot tell.
 2. **Or let lint read the source** (`--lint`, on by default in the Action). That works only for the languages above, and only finds out whether an assertion word is present, not how many ran.
 3. **Or relax strict mode** (`strict-assertions: false`), accepting that an unknown count is not weak. Then a test with no assertion that lint cannot read will be `met` if it passes. Do this knowingly.
-4. If you can do neither, keep strict mode on. The criterion will say `unproven` and tell you to add a real assertion, which is the safe failure.
+4. Otherwise keep strict mode on. `unproven` means qualifying assertion evidence is missing.
 
 If strict mode is on and lint is off in the Action, it prints a warning that every test with no reported count is unproven.
 
@@ -1227,9 +1232,7 @@ Source file: docs/coverage-diff.md
 
 # Changed code that no test ran
 
-The gate proves each criterion with a passing test. It does not see a change that does more than the issue asked, in
-code no test touches. `okproof coverage-diff` closes that gap: it lists the lines a pull request added or changed in
-source files that the test run did not execute.
+The gate evaluates criterion evidence. `okproof coverage-diff` reports changed executable lines without recorded execution in the supplied LCOV report. It does not establish semantic correctness.
 
 ```sh
 npx c8 --reporter=lcov npm test              # or: jest --coverage, vitest --coverage, coverage lcov, ...
@@ -1252,7 +1255,7 @@ Changed code that no test ran is not proven by any criterion. Add a tagged test 
   2 for a usage or read error. `--report-only` exits 0 even if a coverage threshold is missed. `--json` prints
   `{ schema, schemaVersion, ok, percent, min, changed, covered, files: [{ file, lines, changed, notLoaded }] }`.
 - **For the strongest reading,** collect the coverage from the criterion-tagged tests only (for example
-  `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a test that proves a criterion".
+  `vitest --coverage -t "okproof:"`). Then "ran" means "ran under a criterion-tagged test".
 
 Line coverage says a line ran, not that a test checked what it did; [weak-tests.md](weak-tests.md) and the
 [revert check](differential-and-revert.md) cover that part.
@@ -2323,7 +2326,7 @@ Things the gate does not do, stated once so nobody has to find them out the hard
 | --- | --- | --- |
 | **Override labels are soft controls.** `okproof-criteria-change` and `okproof-test-change` approve a weakened criterion or a changed test. Anyone who can apply a label can use them. | A label is the only signal a workflow can read from a pull request; it does not record who is a reviewer. | Restrict who may label (repository role: triage and above only for people you trust), keep CODEOWNERS review required on `.okproof/`, and read the label history on a merged pull request. The self-test re-runs when the label is added or removed, so the change is visible in the check. |
 | **Lint can raise a criterion from E1 to E2.** When a runner reports no assertion count, `okproof lint` reads the test source and may supply one (`applyLintToOutcomes`). That evidence is static and can be gamed by a test that contains an assertion word and asserts nothing useful. | In strict mode, an unknown count cannot qualify without permitted lint evidence. | Keep strict assertions on, review the tests of criteria that matter, and require `{E3}` for those. Use a runner or reporter that records a real count (the Playwright reporter, CTRF `extra.assertions`). |
-| **Source lint is heuristic, and relevance matching is English only.** Lint recognizes common RSpec, PHPUnit, Pest and Rust test patterns as well as the other [listed runners](assertion-proof.md). Coverage varies by language and test style; for Ruby, PHP and Rust, lint does not detect dead code or swallowed failures. Relevance matching, `suggest` and `brief-check` use English word stems. | Source patterns and keywords are not a substitute for running the test or understanding its behavior. | Use `okproof explain <id>` to see what a verdict rests on. Name Rust unit-test source files under `src/` with `--tests` when they are not discovered automatically. Use [the mapping file](other-ways-to-attach.md) when a runner reports a name without a criterion tag, as Rust normally does. |
+| **Source lint and relevance matching are heuristic.** Lint recognizes common RSpec, PHPUnit, Pest and Rust test patterns as well as the other [listed runners](assertion-proof.md). Coverage varies by language and test style; for Ruby, PHP and Rust, lint does not detect dead code or swallowed failures. Keyword matching varies by language; it is not semantic proof. | Source patterns and keywords are not a substitute for running the test or understanding its behavior. | Use `okproof explain <id>` to see what a verdict rests on. Name Rust unit-test source files under `src/` with `--tests` when they are not discovered automatically. Use [the mapping file](other-ways-to-attach.md) when a runner reports a name without a criterion tag, as Rust normally does. |
 | **A committed ledger can be hand-written.** With the Action input `allow-committed-ledgers`, or when the gate runs without `--results`, a ledger in the repository is read as is. | Ledgers are a cache of CI output, not evidence. | Do not commit ledgers; run the gate with `--results` in CI ([trust.md](trust.md)). The gate warns when it reads a committed ledger. |
 | **The agent hooks cover file-editing tools, not shell edits.** The protect hook blocks `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on `.okproof/`; a shell redirect is not seen. | The hook sees tool calls, not what a shell command does. | CODEOWNERS and the criteria guard in CI are the real control; the hooks are a convenience ([agent-hooks.md](agent-hooks.md) lists every fail-open case). |
 | **E3 and E4 require more than an ordinary passing test.** E2 evidence can reach E3 with a qualifying verifier, differential or revert result. E4 adds [CI and proof-baseline requirements](evidence-levels.md). | The optional model verifier needs a configured model. `okproof diff` and `okproof revert-check` need Git history and a working test command, not a model key. | Use [differential proof or a revert check](differential-and-revert.md) for model-free evidence. If you choose model verification, test it on your own preview with your own key; this repository's CI tests the built-in adapter with a fake client, not the live API. |
@@ -2513,8 +2516,10 @@ Reverts each changed source file (or group of files) to the base, inside a tempo
 
 ## `okproof revert-check --mutate`
 
+POSIX shell example (set the same reporter path in other shells):
+
 ```
-okproof revert-check --mutate --base origin/main --test "npx playwright test --reporter=junit" --results results.xml [--max-mutants 20] [--allow-survivors] [--timeout 600] [dir]
+okproof revert-check --mutate --base origin/main --test "PLAYWRIGHT_JUNIT_OUTPUT_NAME=results.xml npx playwright test --reporter=junit" --results results.xml [--max-mutants 20] [--allow-survivors] [--timeout 600] [dir]
 ```
 
 For the lines the PR added or changed (taken from `git diff -U0`), okproof builds small deterministic mutants, one change each:
@@ -2955,8 +2960,8 @@ Still needs a live check after deploy: 7.1 (E2, unit-level).
 ```
 
 - Counts per verdict, including `partial` and `wrong-build`.
-- One blocking reason, in this order: wrong build, a failed criterion, an incomplete run, insufficient evidence, tests that assert nothing, no test.
-- "Still needs a live check after deploy": criteria that are `met` with evidence below E3. E1 and E2 mean passing tagged tests only; `okproof verify` never drove the running app for them. They are labelled `unit-level` when no claiming test points at a trace, screenshot or video, and `test-only` otherwise. This is a heuristic on the evidence strings the runner reports, not a measurement of what the test touched.
+- One blocking reason, in this order: wrong build, failed, flaky, incomplete run, insufficient evidence, insufficient qualifying assertion evidence, no test.
+- "Still needs a live check after deploy": criteria that are `met` with evidence below E3. Labels: `manual record` for accepted manual evidence without tagged tests, `unit-level` without a trace, screenshot or video, and `test-only` otherwise. These are heuristics on recorded evidence, not measurements or deployment guarantees.
 
 ## Root-cause variants
 
@@ -3069,13 +3074,11 @@ The record does not depend on our say-so:
   created and when each version was published. That timestamp is set by the registry, not by the author.
 - **The git history** starts on 24 November 2026: `git log --reverse --format="%h %ad %an" --date=short | head`.
   Commit dates are set by whoever commits, so treat them as supporting evidence and the registry as the stronger one.
-- **The build attestation of every release** is recorded in Sigstore's public transparency log, which dates it
-  independently of the maintainer and of GitHub.
+- **Release provenance** can be verified via Sigstore's transparency log, independent of the maintainer or GitHub.
 - **GitHub releases and tags** are dated by GitHub.
 - **The copyright notice** is in [NOTICE](../NOTICE): Copyright 2026 The okproof Authors. Apache-2.0 requires anyone
   who redistributes the code to keep the LICENSE and NOTICE files.
-- **Contributions** come in under the [DCO](../CONTRIBUTING.md) sign-off and the [CLA](../CLA.md), so every line in
-  the repository has a recorded right to be there.
+- **Contributions** use [DCO](../CONTRIBUTING.md) certification and [CLA](../CLA.md) assent. These records are not legal assurance.
 
 ## Check that a release is the official one
 
@@ -4498,14 +4501,13 @@ Part of the okproof reference; the [README](../README.md) has the short version 
 
 ## Weak and unrelated tests
 
-A tag is a claim; an assertion is evidence. A tagged test that passes but makes
-zero assertions proves nothing, so okproof will not call its criterion met.
-Silence is not proof.
+A tag is a claim. A recorded-zero test supplies no qualifying assertion evidence.
 
-A criterion gets one of four verdicts:
+Common criterion verdicts:
 
-- `failed`: any claiming test failed, was flaky, skipped or timed out.
-- `unproven` (shown as "UNPROVEN (no assertions)"): the claiming tests passed, but every one of them is weak. The ledger lists the weak test titles.
+- `failed`: a claiming test failed, skipped or timed out.
+- `flaky`: a claiming test passed on retry.
+- `unproven`: tests passed but none supplies qualifying evidence. Gate labels distinguish recorded zero from insufficient assertion evidence.
 - `met`: all counted claiming tests passed and at least one qualifies under the assertion policy. A compatibility pass can accept an unknown runner count; explicitly enabled source lint supplies static evidence, not a runner-reported count. A recorded count does not itself prove that the assertions establish the criterion.
 - `untested`: no test claims it.
 
