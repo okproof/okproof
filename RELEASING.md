@@ -131,7 +131,7 @@ its install command and its structured software-version metadata. A development
 version bump must not advance that marker. After the publish succeeds, confirm
 that `npm view okproof@X.Y.Z version dist.tarball` resolves the exact released
 version and run the first-proof quick start in a clean project using that exact
-package. Then update the marker and the Action example version annotations in
+package. Then update the marker, Docker pin and Action example version annotations in
 `docs/github-action.md` together through a reviewed follow-up on main. Do not
 relabel a concrete Action SHA as the new version unless it refers to that
 published release. Review the immutable SHA in `docs/workflows/split-trust.yml`
@@ -184,6 +184,10 @@ supports trusted publishing.
 ## After the publish: the Docker pin
 
 `packaging/docker/Dockerfile` installs the published tarball and checks it against `OKPROOF_SHA512`. That hash can only be
-known once the version is on npm. After the publish, set it to the hex of `npm view okproof@<version> dist.integrity`
-(the command is in the Dockerfile header) in a small follow-up pull request. Until then CI builds the image against the
-latest published version.
+known once the version is on npm. During release preparation, keep both Docker
+arguments and the header examples on the reviewed published version recorded in
+`site/published-version.txt`. After publication and exact registry verification,
+update the Docker version and SHA-512 (hex from `npm view okproof@<version> dist.integrity`,
+using the command in the Dockerfile header) alongside the published marker in
+the reviewed follow-up. CI tests the current published image; an unpublished
+source version does not require inventing a registry hash.

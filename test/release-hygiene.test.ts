@@ -14,9 +14,22 @@ test('launchers, citation and changelog carry the package.json version', () => {
   assert.match(read('packaging/crates/Cargo.toml'), new RegExp(`^version = "${versionPattern}"$`, 'm'));
   assert.match(read('packaging/pypi/pyproject.toml'), new RegExp(`^version = "${versionPattern}"$`, 'm'));
   assert.match(read('packaging/pypi/okproof/__init__.py'), new RegExp(`__version__ = "${versionPattern}"`));
-  assert.match(read('packaging/docker/Dockerfile'), new RegExp(`ARG OKPROOF_VERSION=${versionPattern}`));
   const top = /^## \[(\d+\.\d+\.\d+)\]/m.exec(read('CHANGELOG.md'));
   assert.equal(top?.[1], version, 'the newest released section of CHANGELOG.md is the package version');
+});
+
+test('Docker installs the reviewed published version, not an unpublished preparation version', () => {
+  const published = read('site/published-version.txt').trim();
+  assert.match(published, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+  const dockerfile = read('packaging/docker/Dockerfile');
+  const pins = Array.from(dockerfile.matchAll(/^ARG OKPROOF_VERSION=(.*)$/gm), m => m[1]!.trim());
+  assert.deepEqual(pins, [published]);
+  const hashes = Array.from(dockerfile.matchAll(/^ARG OKPROOF_SHA512=(.*)$/gm), m => m[1]!.trim());
+  assert.equal(hashes.length, 1);
+  assert.match(hashes[0]!, /^[0-9a-f]{128}$/, 'use a published SHA-512 digest in hex');
+  const examples = Array.from(dockerfile.matchAll(/okproof\/okproof:(\d+\.\d+\.\d+)/g), m => m[1]);
+  assert.ok(examples.length > 0, 'Docker usage examples should name the pinned release');
+  assert.ok(examples.every(v => v === published), 'Docker usage examples should match the published pin');
 });
 
 test('CITATION.cff date-released equals the date of the newest changelog release', () => {
