@@ -21,7 +21,7 @@ function documentedActionPinVersions(text: string): string[] {
   });
 }
 
-test('the example Action pins in the docs name the reviewed published release', () => {
+test('the example Action pins in the docs name the current release', () => {
   const file = 'docs/github-action.md';
   const published = readFileSync('site/published-version.txt', 'utf8').trim();
   assert.match(published, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/);
