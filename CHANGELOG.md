@@ -8,7 +8,15 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
+### Fixed
+
+- Make release verification exercise the unstamped fallback and the exact stamped commit independently, without weakening the SHA pin or publication checks.
+
 ## [0.6.0] - 2026-12-25
+
+The GitHub v0.6.0 tag is retained. That release did not publish to npm because the stamped-build test verification stopped before packaging; v0.6.1 is the corrected release and contains the changes below.
 
 ### Breaking
 

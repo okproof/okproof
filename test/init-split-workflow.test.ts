@@ -142,7 +142,7 @@ test('the default workflow is unchanged by the split option existing', () => {
 });
 
 test('the unpinned fallback keeps its comment lines in the gate', () => {
-  const { gate } = workflowsFor({ runner: 'vitest', ref: okproofActionRef({ commit: undefined, version: '0.9.0' }) });
+  const { gate } = workflowsFor({ runner: 'vitest', ref: okproofActionRef({ commit: '__OKPROOF_RELEASE_COMMIT__', version: '0.9.0' }) });
   assert.match(gate, / {6}# Tags can be moved/);
 });
 

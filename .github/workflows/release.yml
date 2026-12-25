@@ -75,6 +75,8 @@ jobs:
           grep -q "$RELEASE_SHA" dist/src/release-info.js || { echo "::error::the build does not carry the release commit"; exit 1; }
       # The bytes that ship are the stamped build, so the suite runs on it too (the build above is reused).
       - name: Test the stamped build
+        env:
+          OKPROOF_TEST_EXPECT_RELEASE_COMMIT: ${{ github.sha }}
         run: node scripts/test.mjs
       # Pack the stamped build and exercise it in fresh consumer projects
       # (the same matrix CI runs, plus the stamped-commit checks), before attesting or publishing.

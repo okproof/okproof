@@ -22,8 +22,11 @@ test('release-info: a placeholder or malformed commit is "unknown"; a 40-hex sha
   assert.equal(releaseCommit(SHA.toUpperCase()), undefined);
   assert.equal(releaseCommit(`${SHA}\n`), undefined);
   assert.equal(releaseCommit(SHA), SHA);
-  // The repository build is never stamped, or the fallback path would be untested in CI.
-  assert.equal(releaseCommit(RELEASE_COMMIT), undefined);
+  // The unstamped suite checks the fallback; the stamped suite checks its independently supplied commit.
+  const expectedCommit = process.env.OKPROOF_TEST_EXPECT_RELEASE_COMMIT;
+  if (expectedCommit !== undefined) assert.match(expectedCommit, /^[0-9a-f]{40}$/);
+  assert.equal(RELEASE_COMMIT, expectedCommit ?? stampMod.PLACEHOLDER);
+  assert.equal(releaseCommit(), expectedCommit);
 });
 
 test('okproofActionRef: SHA pin with a version comment, or v0 with a pin-me comment', () => {
@@ -42,7 +45,7 @@ test('workflowFor writes the SHA pin when the commit is known, and valid-looking
   const yml = workflowFor('vitest', okproofActionRef({ commit: SHA, version: '0.3.0' }));
   assert.match(yml, new RegExp(`uses: okproof/okproof@${SHA} # v0\\.3\\.0\\n`));
   assert.doesNotMatch(yml, /okproof@v0/);
-  const fallback = workflowFor('vitest', okproofActionRef({ commit: undefined, version: '0.3.0' }));
+  const fallback = workflowFor('vitest', okproofActionRef({ commit: '__OKPROOF_RELEASE_COMMIT__', version: '0.3.0' }));
   const lines = fallback.split('\n');
   const at = lines.findIndex((l) => l.includes('uses: okproof/okproof@v0'));
   assert.ok(at > 0);
@@ -57,12 +60,23 @@ test('pinnedNpx names an exact version, and package.json agrees', () => {
 
 test('stamp-release replaces the placeholder once, and only with a full sha', async () => {
   const src = await readFile(join(root, 'src', 'release-info.ts'), 'utf8');
-  assert.equal(src.split(stampMod.PLACEHOLDER).length - 1, 1, 'exactly one placeholder in src/release-info.ts');
-  const out = stampMod.stamp(src, SHA);
+  const expectedCommit = process.env.OKPROOF_TEST_EXPECT_RELEASE_COMMIT;
+  let fixture = src;
+  if (expectedCommit !== undefined) {
+    assert.match(expectedCommit, /^[0-9a-f]{40}$/);
+    const declaration = `export const RELEASE_COMMIT = '${expectedCommit}';`;
+    assert.equal(src.split(declaration).length - 1, 1, 'the stamped source carries the exact supplied commit');
+    assert.ok(!src.includes(stampMod.PLACEHOLDER), 'the stamped source has no release placeholder');
+    assert.throws(() => stampMod.stamp(src, SHA), /no release placeholder/);
+    // Exercise the original stamp behavior on an isolated, in-memory unstamped fixture.
+    fixture = src.replace(declaration, `export const RELEASE_COMMIT = '${stampMod.PLACEHOLDER}';`);
+  }
+  assert.equal(fixture.split(stampMod.PLACEHOLDER).length - 1, 1, 'exactly one release placeholder in the fixture');
+  const out = stampMod.stamp(fixture, SHA);
   assert.ok(out.includes(`'${SHA}'`));
   assert.ok(!out.includes(stampMod.PLACEHOLDER));
-  assert.throws(() => stampMod.stamp(src, 'abc'), /40-character/);
-  assert.throws(() => stampMod.stamp(src, SHA.toUpperCase()), /40-character/);
+  assert.throws(() => stampMod.stamp(fixture, 'abc'), /40-character/);
+  assert.throws(() => stampMod.stamp(fixture, SHA.toUpperCase()), /40-character/);
   assert.throws(() => stampMod.stamp(out, SHA), /no release placeholder/);
 });
 
@@ -185,13 +199,17 @@ test('action.yml defaults to the published runtime; the self-test builds from so
   assert.match(selfTest, /runtime: source/);
 });
 
-test('release workflow: tests run before the commit is stamped, and publish does not re-run them', async () => {
+test('release workflow: tests run before and after stamping with an exact expected commit, and publish does not re-run them', async () => {
   const yml = await readFile(join(root, '.github', 'workflows', 'release.yml'), 'utf8');
   const testAt = yml.indexOf('- run: npm test');
   const stampAt = yml.indexOf('node scripts/stamp-release.mjs');
   const packAt = yml.indexOf('node scripts/pack-smoke.mjs --runner-matrix --retain-tarball');
   assert.ok(testAt > 0 && stampAt > testAt, 'npm test must run before the release commit is stamped');
-  assert.ok(packAt > stampAt, 'the package must be packed after it is stamped and rebuilt');
+  const stampedTestAt = yml.indexOf('- name: Test the stamped build');
+  assert.ok(stampedTestAt > stampAt && packAt > stampedTestAt, 'test the stamped build before packing');
+  const stampedStep = yml.slice(stampedTestAt, yml.indexOf('- name:', stampedTestAt + 1));
+  assert.match(stampedStep, /OKPROOF_TEST_EXPECT_RELEASE_COMMIT: \$\{\{ github\.sha \}\}/);
+  assert.match(stampedStep, /run: node scripts\/test\.mjs/);
   assert.match(yml, /npm publish [^\n]*--ignore-scripts/, 'publish must not run prepublishOnly on the stamped tree');
 });
 
