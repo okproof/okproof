@@ -131,9 +131,12 @@ its install command and its structured software-version metadata. A development
 version bump must not advance that marker. After the publish succeeds, confirm
 that `npm view okproof@X.Y.Z version dist.tarball` resolves the exact released
 version and run the first-proof quick start in a clean project using that exact
-package. Then update the marker, Docker pin and Action example version annotations in
-`docs/github-action.md` together through a reviewed follow-up on main. Do not
-relabel a concrete Action SHA as the new version unless it refers to that
+package. Then update the marker, README installation pins (including the exact
+agent snippet), Docker pin and Action example version annotations in
+`docs/github-action.md` together through a reviewed follow-up on main. The
+generated `init --agents` guidance always uses its installed package version;
+the README copy remains on the reviewed published version until that follow-up.
+Do not relabel a concrete Action SHA as the new version unless it refers to that
 published release. Review the immutable SHA in `docs/workflows/split-trust.yml`
 separately. Check `node scripts/build-site.mjs` and verify the deployed homepage
 shows the same version in both places. The Pages build is offline and never

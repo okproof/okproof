@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runInit, AGENT_MARKER, AGENT_SNIPPET, RUNNERS } from '../src/init.js';
+import { runInit, agentSnippet, AGENT_MARKER, AGENT_SNIPPET, RUNNERS } from '../src/init.js';
 import { parseProof } from '../src/proof.js';
 import { packageVersion } from '../src/release-info.js';
 
@@ -165,8 +165,11 @@ test('CLI: okproof init --agents --workflow --runner playwright --yes', async ()
 });
 
 test('README carries the exact agent snippet that init writes', async () => {
+  // The copyable README snippet pins the published version; actual init pins its installed package.
   const readme = await readFile(fileURLToPath(new URL('../../README.md', import.meta.url)), 'utf8');
-  assert.ok(readme.split('\r\n').join('\n').includes(AGENT_SNIPPET.trimEnd()), 'README snippet drifted from src/init.ts AGENT_SNIPPET');
+  const published = (await readFile(fileURLToPath(new URL('../../site/published-version.txt', import.meta.url)), 'utf8')).trim();
+  assert.match(published, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/);
+  assert.ok(readme.split('\r\n').join('\n').includes(agentSnippet(published).trimEnd()), 'README snippet drifted from src/init.ts agentSnippet for the reviewed published version');
 });
 
 test('no doc links to the removed governance files', async () => {
