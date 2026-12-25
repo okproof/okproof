@@ -20,6 +20,7 @@ test('generated agent guidance and shipped skill use a fresh results path and co
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const text = await read(cwd, name);
     assert.ok(text.includes(`npx okproof@${packageVersion()} gate --results <results>`));
+    assert.ok(text.includes(agentSnippet(packageVersion()).trimEnd()), 'generated guidance must retain the exact package-version snippet');
     assert.match(text, /okproof_status.*\{"results": "results\.xml"\}/);
     assert.match(text, /if the installed tool schema offers.*json/);
     assert.match(text, /CI approval/);
@@ -32,7 +33,9 @@ test('generated agent guidance and shipped skill use a fresh results path and co
   assert.match(skill, /okproof_status.*\{"results": "results\.xml"\}/);
   assert.match(skill, /if the installed tool schema offers.*json/);
   assert.match(skill, /CI approval/);
-  assert.ok((await doc('README.md')).replace(/\r\n/g, '\n').includes(agentSnippet().trimEnd()));
+  const published = (await doc('site/published-version.txt')).trim();
+  assert.match(published, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/);
+  assert.ok((await doc('README.md')).replace(/\r\n/g, '\n').includes(agentSnippet(published).trimEnd()), 'README must carry the exact guidance pinned to the reviewed published version');
   const guide = await doc('docs/agent-platforms.md');
   assert.match(guide, /\{"results": "results\.xml"\}/);
   assert.match(guide, /0\.5\.0[^\n]*text/);
