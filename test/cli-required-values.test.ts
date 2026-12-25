@@ -56,3 +56,34 @@ test('explicit required option values are validated before command dispatch', t 
     assert.doesNotThrow(() => JSON.parse(r.stdout));
   }
 });
+
+
+test('verify and check reject explicit missing required values before running', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'okproof-required-verify-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, '.okproof'));
+  writeFileSync(join(cwd, '.okproof/18.md'), '## #18 Palette\n- [ ] {#blue} Display blue.\n');
+  const run = (argv: string[]) => spawnSync(process.execPath, [cli, ...argv], { cwd, env: cleanEnv({ NODE_TEST_CONTEXT: undefined }), encoding: 'utf8', timeout: 30_000 });
+  for (const flag of ['--dir', '--issue', '--storage-state', '--storage-state-b', '--login', '--model', '--effort', '--concurrency']) {
+    for (const opts of [[flag], [flag + '='], [flag, '  '], [flag, '--dry-run']]) {
+      const r = run(['verify', '--dry-run', ...opts]);
+      assert.ifError(r.error);
+      assert.equal(r.status, 2, `${flag} ${JSON.stringify(opts)}: ${r.stderr}`);
+      assert.equal(r.stdout, '', flag);
+      assert.ok(r.stderr.includes(flag), flag);
+    }
+  }
+  for (const opts of [['--dir', ''], ['--dir', '  '], ['--dir', '\n'], ['--dir=  ']]) {
+    const r = run(['check', '--json', ...opts]);
+    assert.equal(r.status, 2, JSON.stringify(opts));
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /--dir/);
+  }
+  for (const opts of [['--issue='], ['--issue', '  '], ['--issue', '#']]) {
+    const r = run(['manual', 'check', ...opts]);
+    assert.equal(r.status, 2, JSON.stringify(opts));
+    assert.match(r.stderr, /--issue/);
+  }
+  assert.equal(run(['check', '--json']).status, 0);
+  assert.equal(run(['verify', '--dry-run', '--dir', '.okproof']).status, 0);
+});

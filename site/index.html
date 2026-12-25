@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>okproof: prove a pull request meets its acceptance criteria</title>
+<title>okproof: check acceptance-criterion evidence in pull requests</title>
 <meta name="description" content="okproof checks a pull request against the acceptance criteria in its issue, criterion by criterion, and gates the merge. Works with Playwright, Jest, Vitest, pytest and any runner that writes JUnit XML. No runtime dependencies.">
 <link rel="canonical" href="https://okproof.github.io/okproof/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="okproof">
-<meta property="og:title" content="okproof: prove a pull request meets its acceptance criteria">
-<meta property="og:description" content="Your agent says it's done. okproof checks each acceptance criterion against passing tests and gates the merge.">
+<meta property="og:title" content="okproof: check acceptance-criterion evidence in pull requests">
+<meta property="og:description" content="Your agent says it's done. okproof evaluates each criterion's recorded evidence and gates the merge.">
 <meta property="og:url" content="https://okproof.github.io/okproof/">
 <meta property="og:image" content="https://raw.githubusercontent.com/okproof/okproof/main/docs/assets/social-preview.png">
-<meta property="og:image:alt" content="okproof: every acceptance criterion proven by a passing test">
+<meta property="og:image:alt" content="okproof: acceptance evidence for pull requests">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="okproof: prove a pull request meets its acceptance criteria">
-<meta name="twitter:description" content="Your agent says it's done. okproof checks each acceptance criterion against passing tests and gates the merge.">
+<meta name="twitter:title" content="okproof: check acceptance-criterion evidence in pull requests">
+<meta name="twitter:description" content="Your agent says it's done. okproof evaluates each criterion's recorded evidence and gates the merge.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/okproof/okproof/main/docs/assets/social-preview.png">
 <meta name="theme-color" content="#0a6b3a">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -44,13 +44,14 @@
 <header class="site-header"><div class="wrap"><a class="brand" href="index.html">okproof</a><nav aria-label="Main"><a href="index.html" aria-current="page">Home</a><a href="reference.html">Reference</a><a href="readme.html">Documentation</a><a href="why.html">Why</a><a href="trust.html">Trust model</a><a href="stable-ids.html">Stable ids</a><a href="changelog.html">Changelog</a><a href="https://github.com/okproof/okproof" rel="noopener">GitHub</a></nav></div></header>
 <main id="main" class="wrap">
 <section class="hero">
-<h1>Your agent says it's done. okproof proves it, criterion by criterion.</h1>
-<p class="lead">okproof compares a pull request with the acceptance criteria in its issue. Each criterion is marked met, failed, unproven or untested, and the merge check fails until every one is met. It is for teams that let coding agents (or people) open pull requests and want evidence that the work does what the issue asked.</p>
+<h1>Your agent says it's done. okproof checks the evidence, criterion by criterion.</h1>
+<p class="lead">okproof compares a pull request with the acceptance criteria in its issue. Each criterion receives a verdict, such as met, failed, unproven or untested. The configured merge check fails until every required criterion is met. It is for teams that let coding agents (or people) open pull requests and want evidence that the work does what the issue asked.</p>
 <p><a class="button" href="#quick-start">Quick start</a><a class="button secondary" href="reference.html">Read the reference</a><a class="button secondary" href="https://github.com/okproof/okproof" rel="noopener">View on GitHub</a></p>
 </section>
 
 <h2 id="quick-start">Quick start</h2>
 <p id="install">In an existing Node.js 20+ project with Playwright Test configured, run:</p>
+<p>The install command pins the published version; this documentation may describe unreleased features.</p>
 <pre><code>npm i -D okproof@{{version}}
 npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner playwright
 npx okproof check</code></pre>
@@ -61,10 +62,10 @@ npx okproof check</code></pre>
 <div class="grid">
 <div class="card"><h3>1. Write a proof file</h3><p>Acceptance criteria live in <code>.okproof/&lt;issue&gt;.md</code> as a checklist, one line per criterion.</p></div>
 <div class="card"><h3>2. Claim by tag</h3><p>Tests name the criterion they cover, for example <code>member changes the theme [okproof:142.1]</code>.</p></div>
-<div class="card"><h3>3. Build the ledger</h3><p>okproof reads your JUnit XML or CTRF JSON and marks each criterion met, failed, unproven or untested.</p></div>
+<div class="card"><h3>3. Build the ledger</h3><p>okproof reads JUnit XML or CTRF JSON and assigns each criterion a verdict from recorded evidence.</p></div>
 <div class="card"><h3>4. Gate the merge</h3><p>The GitHub Action posts the ledger on the pull request and fails the check until every criterion is met.</p></div>
 </div>
-<p>A criterion is met only when a test tagged to it passed and, as far as okproof can tell, made a real assertion. That judgement uses the assertion counts your runner reports and okproof's own static lint, which is a heuristic: it catches common empty and trivial assertions, not every way to fool a test. okproof does not judge whether a test is a good test. Read the <a href="trust.html">trust model</a> for what is and is not guaranteed.</p>
+<p>okproof evaluates the recorded test evidence under the configured assertion policy. With strict assertions, unknown counts need enabled and permitted source lint; compatibility mode may accept unknown counts. Source lint is a heuristic, not a guarantee of meaningful assertions or correct behavior. Read the <a href="trust.html">trust model</a> for the limits.</p>
 
 <h2 id="evidence-levels">Evidence levels</h2>
 <p>"Met" is not all the same, so okproof grades the evidence behind each criterion and lets a proof file say how much a criterion needs.</p>
@@ -73,7 +74,7 @@ npx okproof check</code></pre>
 <tbody>
 <tr><td>E0</td><td>claimed</td><td>The criterion exists. Nothing else.</td></tr>
 <tr><td>E1</td><td>a tagged test passed</td><td>At least one test tagged to the criterion passed.</td></tr>
-<tr><td>E2</td><td>solid test</td><td>Every tagged test passed cleanly, at least one made a real assertion, and lint does not call it unrelated. The default requirement.</td></tr>
+<tr><td>E2</td><td>solid test</td><td>All claiming tests not set aside by quarantine passed cleanly; at least one qualifies under the assertion policy and is not called unrelated by lint. Unknown counts may qualify in compatibility mode. Accepted signed manual evidence is a separate E2 path when no tagged test claims the criterion.</td></tr>
 <tr><td>E3</td><td>survived adversarial verification</td><td>E2, plus a verifier run, a differential run or a revert check supports the criterion.</td></tr>
 <tr><td>E4</td><td>proven in CI</td><td>E3, produced in CI from the job's own results on a commit whose proof folder matches the base branch.</td></tr>
 </tbody></table></div>

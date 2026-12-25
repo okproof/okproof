@@ -1,1 +1,0 @@
-- `gate --base` reads the base proof files, the proof side files and the test files it checks for retagging with one `git cat-file --batch` call instead of one or more git processes per file, which matters for large proof folders, especially on Windows.

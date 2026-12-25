@@ -8,8 +8,10 @@ Reverts each changed source file (or group of files) to the base, inside a tempo
 
 ## `okproof revert-check --mutate`
 
+POSIX shell example (set the same reporter path in other shells):
+
 ```
-okproof revert-check --mutate --base origin/main --test "npx playwright test --reporter=junit" --results results.xml [--max-mutants 20] [--allow-survivors] [--timeout 600] [dir]
+okproof revert-check --mutate --base origin/main --test "PLAYWRIGHT_JUNIT_OUTPUT_NAME=results.xml npx playwright test --reporter=junit" --results results.xml [--max-mutants 20] [--allow-survivors] [--timeout 600] [dir]
 ```
 
 For the lines the PR added or changed (taken from `git diff -U0`), okproof builds small deterministic mutants, one change each:

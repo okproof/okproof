@@ -99,3 +99,21 @@ test('saved report skips aside only recorded quarantined flaky outcomes in fallb
   assert.equal(mixed.entries[0]!.verdict, 'failed');
   assert.doesNotMatch(buildReportHtml([{ label: 'saved', ledger: mixed }]), /Next: Run the skipped tagged test/i);
 });
+
+
+test('decision banner distinguishes recorded assertion limits and no-test manual evidence', () => {
+  const p = parseProof('## #18 Palette\n- [ ] {#blue} Display blue.\n');
+  const unknown = buildLedger(p, [{ title: 'blue [okproof:18.blue]', status: 'passed' }], { strictAssertions: true });
+  assert.equal(unknown.entries[0]!.verdict, 'unproven');
+  const unknownHtml = buildReportHtml([{ label: 'native-report', ledger: unknown }]);
+  assert.match(unknownHtml, /Blocked because criterion 18\.blue lacks qualifying assertion evidence/);
+  assert.doesNotMatch(unknownHtml, /assert nothing/);
+  const comment = renderReport([{ ledgers: [unknown] }]);
+  assert.match(comment, /did not establish qualifying assertion evidence/);
+  assert.doesNotMatch(comment, /made no assertions/);
+  const zero = buildLedger(p, [{ title: 'blue [okproof:18.blue]', status: 'passed', assertions: 0 }], { strictAssertions: true });
+  assert.match(buildReportHtml([{ label: 'native-report', ledger: zero }]), /zero recorded qualifying assertions/);
+  const manual = buildLedger(p, [], { adversarial: new Map([['18.blue', { manual: { tester: 'qa', date: '2026-12-25', result: 'pass', signed: true } }]]) });
+  assert.equal(manual.entries[0]!.verdict, 'met');
+  assert.match(buildReportHtml([{ label: 'manual-report', ledger: manual }]), /18\.blue \(E2, manual record\)/);
+});

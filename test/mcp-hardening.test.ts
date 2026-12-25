@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runTool, tools } from '../src/mcp/tools.js';
 import { finalize } from '../src/finalize.js';
+import { buildLedger } from '../src/ledger.js';
+import { parseProof } from '../src/proof.js';
 import { runInit } from '../src/init.js';
 import { createProtocol } from '../src/mcp/protocol.js';
 import { createQueue, MAX_PENDING } from '../src/mcp/server.js';
@@ -238,4 +240,33 @@ test('protocol rejectBusy: -32000 server busy for a request id, silence for noti
   await p.rejectBusy('not json');
   await p.rejectBusy('null');
   assert.deepEqual(out, [{ jsonrpc: '2.0', id: 7, error: { code: -32000, message: 'server busy' } }]);
+});
+
+
+test('MCP criteria and status reject nonregular auto-discovered proof entries', async (t) => {
+  const { cwd, outside } = await project();
+  const target = join(outside, 'fixture.md');
+  await writeFile(target, '## #7 Neutral fixture\n- [ ] Purple sample\n');
+  if (!(await link(t, target, join(cwd, '.okproof', '7.md')))) return;
+  for (const name of ['okproof_criteria', 'okproof_status']) {
+    const r = await call(cwd, name, { issue: '7' });
+    assert.match(r.text, /symlink|cannot read/i);
+    assert.doesNotMatch(r.text, /Purple sample|Neutral fixture/);
+  }
+});
+
+test('MCP status uses only regular validated saved ledgers', async (t) => {
+  const { cwd, outside } = await project();
+  const target = join(outside, 'fixture.json');
+  const ledger = buildLedger(parseProof('## #1 Thing\n\n- [ ] it works\n'), [{ title: 'Purple sample [okproof:1.1]', status: 'passed', assertions: 1 }]);
+  await writeFile(target, JSON.stringify(ledger));
+  if (!(await link(t, target, join(cwd, '.okproof', 'ledger-1.json')))) return;
+  const r = await call(cwd, 'okproof_status', { issue: '1', json: true });
+  assert.equal(r.isError, false, r.text);
+  const value = JSON.parse(r.text);
+  assert.equal(value.done, false);
+  assert.equal(value.met, 0);
+  assert.match(value.warnings.join(' '), /symlink/i);
+  const text = await call(cwd, 'okproof_status', { issue: '1' });
+  assert.doesNotMatch(text.text, /Purple sample/);
 });

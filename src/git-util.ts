@@ -2,9 +2,18 @@
 // into forward slashes, and refusing a ref that git could read as an option. Used by the gate, the guards, the
 // verify-findings checker and the MCP server (which uses the async form so it never blocks the stdio loop).
 import { execFile, spawnSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { isAbsolute, parse } from 'node:path';
 
 /** Backslashes to forward slashes. */
 export const toPosix = (p: string): string => p.replace(/\\/g, '/');
+
+/** Resolve a full existing local path, without probing foreign drive or UNC paths from reports. */
+export function existingLocalRealpath(path: string, reference: string): string | undefined {
+  if (!isAbsolute(path) || /^(?:\\\\|\/\/)/.test(path)) return undefined;
+  if (process.platform === 'win32' && toPosix(parse(path).root).toLowerCase() !== toPosix(parse(reference).root).toLowerCase()) return undefined;
+  try { return realpathSync.native(path); } catch { return undefined; }
+}
 
 /** A ref or revision goes into git: refuse empty, option-looking, or NUL/CR/LF-carrying names. */
 export function isSafeRef(ref: string): boolean {

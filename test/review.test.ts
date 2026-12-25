@@ -234,3 +234,22 @@ test('review uses the same checkout identity for caller and native path spelling
     });
   }
 });
+
+// The runner can retain a symlink spelling while the CLI's cwd is physical.
+test('review matches an existing absolute runner alias from a physical checkout cwd', async (t) => {
+  const root = await pr();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const aliases = await mkdtemp(join(tmpdir(), 'okproof-review-physical-'));
+  t.after(() => rm(aliases, { recursive: true, force: true }));
+  const alias = join(aliases, 'checkout');
+  await symlink(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const nativePath = join(alias, 'tests', 'playlist.test.js');
+  for (const filePath of new Set([nativePath, nativePath.replaceAll('\\', '/')])) {
+    await writeFile(join(root, 'alias.json'), results([{ title: 'play [okproof:7.play]', filePath }]));
+    const review = await buildReview({ cwd: await realpath(root), dirs: ['.okproof'], results: ['alias.json'], base: 'main', lint: { tests: 'tests/*.test.js' } });
+    const claim = review.rows.find(row => row.id === '7.play')!.tests[0]!;
+    assert.equal(claim.file, 'tests/playlist.test.js');
+    assert.equal(claim.line, 1);
+    assert.equal(claim.changed, true);
+  }
+});

@@ -1,1 +1,0 @@
-- `okproof <command> --help` (or `okproof help <command>`) prints the usage of that command only, instead of reading `--help` as an argument.

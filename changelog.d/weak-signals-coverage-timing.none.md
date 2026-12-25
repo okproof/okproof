@@ -1,1 +1,0 @@
-- Run the weak-assertion timing checks without coverage instrumentation while keeping scanner correctness tests in the coverage run.

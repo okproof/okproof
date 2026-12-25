@@ -80,8 +80,7 @@ Windows is supported and tested in CI. The repo uses LF line endings
   do not supply proof. Unknown assertion counts can qualify under the CLI’s
   compatibility default; strict assertions require a positive count or eligible
   source lint. Static lint is not a runtime count. See [assertion evidence](docs/assertion-proof.md).
-- **Don't name other products** in code, docs, tests or release notes. Describe
-  okproof by what it does.
+- Describe okproof by what it does. Name supported tools where relevant; avoid unrelated promotion.
 
 ## Commits and sign-off
 
@@ -93,11 +92,12 @@ git commit -s -m "Fix JUnit names that contain >"
 ```
 
 You sign off **as yourself**, for work you wrote or have the right to submit. The
-`DCO` check fails the PR if any commit is missing the line. To fix commits you
-already made:
+`DCO` check fails the PR if any commit is missing the line. To repair your own commits,
+verify the PR target branch and commit range first. Sign only commits you can certify:
 
 ```bash
-git rebase --signoff origin/main && git push --force-with-lease
+git rebase --signoff <target-ref> # only your own certified commits
+git push --force-with-lease      # only your own PR branch
 ```
 
 Use the email you are happy to have public, or your GitHub `noreply` address
@@ -201,8 +201,7 @@ something related to the criterion.
 ## Maintainers
 
 okproof is maintained by [@hexrkp](https://github.com/hexrkp), through the [@okproof](https://github.com/okproof) account.
-The project has had no independent review yet. Independent reviews from other
-people are welcome and are what the project is looking for.
+Independent technical reviews from other people are welcome.
 
 ## Reviews and decisions
 

@@ -1,1 +1,0 @@
-- `okproof sync --from` reports skipped and unrecognized requirement blocks with their source lines and reasons. `--strict-import` refuses a sync that would omit unrecognized blocks, without changing supported IDs.

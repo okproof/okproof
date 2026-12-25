@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -231,5 +231,26 @@ test('an unfinished repeated LCOV record makes branch coverage unavailable', asy
     assert.equal(branches.status, 'unavailable');
     assert.equal(branches.ok, false);
     assert.deepEqual(branches.unavailable, [{ file: 'src/shape.js', reason: 'invalid' }]);
+  }
+});
+
+test('LCOV coalesces a verified absolute checkout alias with the relative source', async (t) => {
+  const { root, run } = await branchFixture(t);
+  const aliases = await mkdtemp(join(tmpdir(), 'okproof-coverage-alias-'));
+  t.after(() => rm(aliases, { recursive: true, force: true }));
+  const alias = join(aliases, 'checkout');
+  await symlink(await realpath(root), alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const trace = 'SF:src/shape.js\nDA:2,1\nBRDA:2,0,on,1\nBRDA:2,0,off,0\nBRF:2\nBRH:1\nend_of_record\n'
+    + `SF:${join(alias, 'src', 'shape.js')}\nDA:2,1\nBRDA:2,0,on,0\nBRDA:2,0,off,1\nBRF:2\nBRH:1\nend_of_record\n`;
+  const result = await run(trace, '--min-branches', '100', '--json');
+  expectExit(result, 0);
+  assert.equal(JSON.parse(result.stdout).branches.covered, 2);
+  const other = join(aliases, 'other');
+  await mkdir(join(other, 'src'), { recursive: true });
+  await writeFile(join(other, 'src', 'shape.js'), 'const shape = true;');
+  for (const external of [join(other, 'src', 'shape.js'), join(aliases, 'missing', 'src', 'shape.js')]) {
+    const unmerged = await run(trace.replace(join(alias, 'src', 'shape.js'), external), '--min-branches', '100', '--json');
+    expectExit(unmerged, 1);
+    assert.equal(JSON.parse(unmerged.stdout).branches.covered, 1);
   }
 });

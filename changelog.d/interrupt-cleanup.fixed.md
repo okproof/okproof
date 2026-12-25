@@ -1,2 +1,0 @@
-- Ctrl-C or a cancelled CI job (SIGINT, SIGTERM) now removes the temporary git worktree, stops the test command's processes and closes headless Chrome before exiting with 130 or 143. A worktree an earlier interrupted run left registered no longer blocks the next run.
-- On Windows, closing Chrome now ends its child processes too, and the temporary profile folder is removed with retries.

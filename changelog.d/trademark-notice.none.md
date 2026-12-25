@@ -1,1 +1,0 @@
-- The name is claimed as a trademark (okproof™) in TRADEMARK.md, NOTICE, the README and the site footer, with its date of first use.

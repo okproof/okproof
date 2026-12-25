@@ -250,6 +250,15 @@ async function runVerify(): Promise<number> {
   let auth: AuthOptions;
   let authB: AuthOptions | undefined;
   try {
+    // Check every explicit scalar occurrence before any authentication setup, even if a later flag repeats it.
+    const valued = new Set(['--dir', '--issue', '--url', '--max-steps', '--budget-tokens', '--timeout', '--wait-until', '--confirm', '--concurrency', '--model', '--effort', '--header', '--header-b', '--storage-state', '--storage-state-b', '--login']);
+    const list = args.slice(1);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]!;
+      const eq = a.indexOf('=');
+      const flag = eq < 0 ? a : a.slice(0, eq);
+      if (valued.has(flag)) requireScalarValue(flag, eq < 0 ? list[++i] : a.slice(eq + 1), eq < 0);
+    }
     auth = authFlags(args.slice(1), str, collectHeaders);
     authB = authFlagsB(args.slice(1), str, collectHeaders);
     await prepareAuth(auth); // fail on a bad file or login script before anything else

@@ -1,1 +1,0 @@
-- Make static proof pages and reports easier to navigate with a keyboard and assistive technology. Add section links, named scrollable tables, scoped headers and a text label for criteria absent from a run.

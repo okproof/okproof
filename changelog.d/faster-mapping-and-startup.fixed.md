@@ -1,1 +1,0 @@
-- `mapping.json` matching is now linear in the number of tests: 2,000 mapping entries against 50,000 results took over 20 seconds and now take well under one. Commands that do not need the verifier, browser driver or MCP server no longer load them.

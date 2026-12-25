@@ -1,1 +1,0 @@
-Docs: docs/agent-platforms.md states the "stop until proven" contract (gate exit codes and the okproof_status todo list) and applies it to Copilot coding agent, Cursor, Codex, Devin, Jules and any other runner.

@@ -4,14 +4,13 @@ Part of the okproof reference; the [README](../README.md) has the short version 
 
 ## Weak and unrelated tests
 
-A tag is a claim; an assertion is evidence. A tagged test that passes but makes
-zero assertions proves nothing, so okproof will not call its criterion met.
-Silence is not proof.
+A tag is a claim. A recorded-zero test supplies no qualifying assertion evidence.
 
-A criterion gets one of four verdicts:
+Common criterion verdicts:
 
-- `failed`: any claiming test failed, was flaky, skipped or timed out.
-- `unproven` (shown as "UNPROVEN (no assertions)"): the claiming tests passed, but every one of them is weak. The ledger lists the weak test titles.
+- `failed`: a counted claiming test failed, skipped or timed out.
+- `flaky`: counted tests only passed or were flaky, with at least one flaky; also when all claiming tests are quarantined flaky tests.
+- `unproven`: tests passed but none supplies qualifying evidence. Gate labels distinguish recorded zero from insufficient assertion evidence.
 - `met`: all counted claiming tests passed and at least one qualifies under the assertion policy. A compatibility pass can accept an unknown runner count; explicitly enabled source lint supplies static evidence, not a runner-reported count. A recorded count does not itself prove that the assertions establish the criterion.
 - `untested`: no test claims it.
 

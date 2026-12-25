@@ -322,7 +322,8 @@ export class Page {
   async press(key: string): Promise<void> {
     const k = KEYS[key];
     if (!k) throw new Error(`Unsupported key "${key}". Supported: ${Object.keys(KEYS).join(', ')}`);
-    const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk };
+    // CDP accepts the platform-independent DOM key/code and Windows virtual key. A native hardware code is platform-specific.
+    const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk };
     await this.send('Input.dispatchKeyEvent', k.text ? { ...base, type: 'keyDown', text: k.text } : { ...base, type: 'rawKeyDown' });
     await this.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
   }

@@ -1,1 +1,0 @@
-- `okproof coverage-diff --branches` reports changed branch outcomes separately from lines. Use `--min-branches <percent>` to also require a branch threshold; missing branch data does not pass it.

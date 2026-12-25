@@ -5,10 +5,10 @@
 // not execute. Run it on the coverage of the criterion-tagged tests to ask "is every changed line exercised by a test that
 // proves something?". Opt-in branch reporting counts instrumented outcomes separately. No model, no network.
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveCriteriaBase } from './criteria-diff.js';
 import { errorMessage } from './errors.js';
-import { toPosix } from './git-util.js';
+import { existingLocalRealpath, toPosix } from './git-util.js';
 import { parseDiff } from './tamper.js';
 import { changedFiles, git, isSourceFile } from './worktree.js';
 
@@ -52,6 +52,25 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
   let source: string | undefined;
   let lineHits: Map<number, number> | undefined;
   let record: BranchRecord | undefined;
+  const physicalRoot = existingLocalRealpath(root, root);
+  const sourceKeys = new Map<string, string>();
+  const contained = (p: string) => p !== '' && p !== '..' && !p.startsWith(`..${sep}`) && !isAbsolute(p);
+  function sourceKey(sf: string): string {
+    if (!isAbsolute(sf)) return toPosix(sf).replace(/^\.\//, '');
+    const cached = sourceKeys.get(sf);
+    if (cached !== undefined) return cached;
+    let name = relative(root, sf);
+    if (!contained(name) && physicalRoot !== undefined) {
+      const physical = existingLocalRealpath(sf, root);
+      if (physical !== undefined) {
+        const canonical = relative(physicalRoot, physical);
+        if (contained(canonical)) name = canonical;
+      }
+    }
+    const result = toPosix(name).replace(/^\.\//, '');
+    sourceKeys.set(sf, result);
+    return result;
+  }
   const finishRecord = (complete: boolean) => {
     if (source === undefined || record === undefined) return;
     const coverage: BranchData = branches.get(source) ?? { outcomes: new Map(), layouts: new Map() };
@@ -74,7 +93,7 @@ function readLcov(text: string, root: string, branchFiles?: ReadonlyMap<string, 
     if (raw.startsWith('SF:')) {
       finishRecord(false);
       const sf = raw.slice(3).trim();
-      source = toPosix(isAbsolute(sf) ? relative(root, sf) : sf).replace(/^\.\//, '');
+      source = sourceKey(sf);
       lineHits = lines.get(source) ?? new Map();
       lines.set(source, lineHits);
       // An otherwise valid duplicate must not mask a line-only or unfinished source record.
