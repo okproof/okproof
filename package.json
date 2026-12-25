@@ -39,9 +39,9 @@
     "prepublishOnly": "npm test"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
-    "fast-check": "4.11.0",
-    "typescript": "7.0.2"
+    "@types/node": "26.6.12",
+    "fast-check": "5.0.1",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=20"
