@@ -12,7 +12,7 @@ test('the launcher packages carry the package.json version', () => {
 
 function documentedActionPinVersions(text: string): string[] {
   // Immutable SHA examples or placeholders (which can contain spaces), not the moving v0 tag.
-  const references = Array.from(text.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]+okproof\/okproof@([^\r\n]+)$/gm), m => m[1]!.trim());
+  const references = Array.from(text.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]+okproof\/okproof@([^\r\n]*)$/gm), m => m[1]!.trimEnd());
   const pins = references.filter(ref => ref !== 'v0');
   assert.ok(pins.length > 0, 'expected at least one documented Action pin example');
   return pins.map((ref) => {
@@ -44,6 +44,14 @@ test('Action documentation pin check handles placeholders and immutable examples
   assert.throws(() => documentedActionPinVersions('  - uses: okproof/okproof@<full commit sha>'), /annotate/);
   assert.throws(() => documentedActionPinVersions('  - uses: okproof/okproof@main # v0.5.0'), /full SHA/);
   assert.throws(() => documentedActionPinVersions(examples + '\n  -  uses:   okproof/okproof@main # v0.5.0'), /full SHA/);
+});
+
+test('Action documentation pin check rejects empty references and whitespace after the at sign', () => {
+  const valid = '  - uses: okproof/okproof@<full commit sha> # v0.5.0';
+  assert.deepEqual(documentedActionPinVersions(valid + '  '), ['0.5.0']);
+  for (const malformed of [' <full commit sha> # v0.5.0', '', ' v0', '\t' + 'a'.repeat(40) + ' # v0.5.0']) {
+    assert.throws(() => documentedActionPinVersions(valid + '\n  - uses: okproof/okproof@' + malformed), /full SHA/);
+  }
 });
 
 test('the privileged split-trust example uses a published release at a full Action SHA', () => {
