@@ -48,9 +48,10 @@ import { runIngest } from './ingest-run.js';
 import { runExplain } from './explain.js';
 import { renderSuggestions, suggestTests } from './suggest.js';
 import { parseTagScope, type TagScope } from './tag-scope.js';
-import { proofDirs, takeValues } from './args.js';
+import { proofDirs, requireScalarValue, takeValues } from './args.js';
 import { completeHelp } from './cli-usage.js';
-import { parseIssueList } from './gate.js';
+import { parseIssueList, parseRequiredIssueList } from './gate.js';
+import { parseCommits } from './build-identity.js';
 // The verifier, the browser driver, the MCP server and the less used commands are loaded when their command runs,
 // so `gate`, `ingest` and the agent hooks do not pay for them on every call.
 import type { Effort } from './verify/model.js';
@@ -134,49 +135,56 @@ const commandOwnsArgs = argv[0] === 'export' || argv[0] === 'lint' || argv[0] ==
 const args: string[] = commandOwnsArgs ? [...argv] : [];
 let commandArg = 0;
 let requireIssuesFlag: string | undefined = process.env.OKPROOF_REQUIRE_ISSUES || undefined;
-for (let i = 0; !commandOwnsArgs && i < argv.length; i++) {
-  // For ingest only: gate parses its own --require-issues.
-  if (argv[0] === 'ingest' && argv[i] === '--require-issues') requireIssuesFlag = argv[++i];
-  else if (argv[0] === 'ingest' && argv[i].startsWith('--require-issues=')) requireIssuesFlag = argv[i].slice('--require-issues='.length);
-  else if (argv[i] === '--strict-assertions') strictAssertions = true;
-  else if (argv[i] === '--strict-relevance') strictRelevance = true;
-  else if (argv[i] === '--max-claims' || argv[i].startsWith('--max-claims=')) {
-    const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
-    if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
-      console.error(`--max-claims needs a positive whole number. ${USAGE}`);
-      await exitAfterOutput(2);
+try {
+  for (let i = 0; !commandOwnsArgs && i < argv.length; i++) {
+    const a = argv[i]!;
+    const scalar = (flag: string): string => requireScalarValue(flag, a === flag ? argv[++i] : a.slice(flag.length + 1), a === flag);
+    // For ingest only: gate parses its own --require-issues.
+    if (argv[0] === 'ingest' && (a === '--require-issues' || a.startsWith('--require-issues='))) {
+      const value = scalar('--require-issues');
+      parseRequiredIssueList(value);
+      requireIssuesFlag = value;
     }
-    maxClaims = Number(raw);
+    else if (argv[i] === '--strict-assertions') strictAssertions = true;
+    else if (argv[i] === '--strict-relevance') strictRelevance = true;
+    else if (argv[i] === '--max-claims' || argv[i].startsWith('--max-claims=')) {
+      const raw = argv[i] === '--max-claims' ? argv[++i] : argv[i].slice('--max-claims='.length);
+      if (raw === undefined || !/^[1-9]\d{0,5}$/.test(raw)) {
+        console.error(`--max-claims needs a positive whole number. ${USAGE}`);
+        await exitAfterOutput(2);
+      }
+      maxClaims = Number(raw);
+    }
+    else if (argv[i] === '--lint') {
+      // A following word that is not a flag is the test path or glob. Put the proof folder before --lint, or write --lint=<path>.
+      const nxt = argv[i + 1];
+      lintFlag = nxt !== undefined && !nxt.startsWith('-') ? argv[++i] : true;
+    } else if (argv[i].startsWith('--lint=')) lintFlag = argv[i].slice('--lint='.length) || true;
+    else if (a === '--min-level' || a.startsWith('--min-level=')) minLevelFlag = scalar('--min-level');
+    else if (argv[i] === '--proof-matches-base') proofMatchesBase = true;
+    // verify, verify-findings and brief-check parse their own --json.
+    else if (argv[i] === '--json' && JSON_COMMANDS.has(argv[0] ?? 'check')) jsonFlag = true;
+    else if (argv[i] === '--allow-quarantined') allowQuarantined = true;
+    else if (argv[i] === '--checks') checksFlag = true;
+    else if (a === '--tag-scope' || a.startsWith('--tag-scope=')) tagScopeFlag = scalar('--tag-scope');
+    // Build identity and completeness (see build-identity.ts): flags set the env the library reads.
+    else if (a === '--expect-commit' || a.startsWith('--expect-commit=')) {
+      const value = scalar('--expect-commit');
+      if (value.trim().toLowerCase() !== 'off' && parseCommits(value).length === 0) throw new Error('--expect-commit needs at least one commit.');
+      process.env.OKPROOF_EXPECT_COMMIT = value;
+    }
+    else if (a === '--expect-url' || a.startsWith('--expect-url=')) process.env.OKPROOF_EXPECT_URL = scalar('--expect-url');
+    else if (a === '--baseline' || a.startsWith('--baseline=')) process.env.OKPROOF_BASELINE = scalar('--baseline');
+    else if (a === '--tests' || a.startsWith('--tests=')) tests = scalar('--tests');
+    else if (a === '--format' || a.startsWith('--format=')) format = scalar('--format');
+    else {
+      if (args.length === 0) commandArg = i;
+      args.push(argv[i]);
+    }
   }
-  else if (argv[i] === '--lint') {
-    // A following word that is not a flag is the test path or glob. Put the proof folder before --lint, or write --lint=<path>.
-    const nxt = argv[i + 1];
-    lintFlag = nxt !== undefined && !nxt.startsWith('-') ? argv[++i] : true;
-  } else if (argv[i].startsWith('--lint=')) lintFlag = argv[i].slice('--lint='.length) || true;
-  else if (argv[i] === '--min-level') minLevelFlag = argv[++i];
-  else if (argv[i].startsWith('--min-level=')) minLevelFlag = argv[i].slice('--min-level='.length);
-  else if (argv[i] === '--proof-matches-base') proofMatchesBase = true;
-  // verify, verify-findings and brief-check parse their own --json.
-  else if (argv[i] === '--json' && JSON_COMMANDS.has(argv[0] ?? 'check')) jsonFlag = true;
-  else if (argv[i] === '--allow-quarantined') allowQuarantined = true;
-  else if (argv[i] === '--checks') checksFlag = true;
-  else if (argv[i] === '--tag-scope') tagScopeFlag = argv[++i];
-  else if (argv[i].startsWith('--tag-scope=')) tagScopeFlag = argv[i].slice('--tag-scope='.length);
-  // Build identity and completeness (see build-identity.ts): flags set the env the library reads.
-  else if (argv[i] === '--expect-commit') process.env.OKPROOF_EXPECT_COMMIT = argv[++i] ?? '';
-  else if (argv[i].startsWith('--expect-commit=')) process.env.OKPROOF_EXPECT_COMMIT = argv[i].slice('--expect-commit='.length);
-  else if (argv[i] === '--expect-url') process.env.OKPROOF_EXPECT_URL = argv[++i] ?? '';
-  else if (argv[i].startsWith('--expect-url=')) process.env.OKPROOF_EXPECT_URL = argv[i].slice('--expect-url='.length);
-  else if (argv[i] === '--baseline') process.env.OKPROOF_BASELINE = argv[++i] ?? '';
-  else if (argv[i].startsWith('--baseline=')) process.env.OKPROOF_BASELINE = argv[i].slice('--baseline='.length);
-  else if (argv[i] === '--tests') tests = argv[++i];
-  else if (argv[i].startsWith('--tests=')) tests = argv[i].slice('--tests='.length);
-  else if (argv[i] === '--format') format = argv[++i];
-  else if (argv[i].startsWith('--format=')) format = argv[i].slice('--format='.length);
-  else {
-    if (args.length === 0) commandArg = i;
-    args.push(argv[i]);
-  }
+} catch (e) {
+  console.error(errorMessage(e));
+  await exitAfterOutput(2);
 }
 // The GitHub Action sets these once (scripts/action-options.mjs); a command-line flag wins.
 if (process.env.OKPROOF_STRICT_RELEVANCE === '1') strictRelevance = true;

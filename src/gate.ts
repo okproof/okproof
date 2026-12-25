@@ -239,6 +239,13 @@ export function parseIssueList(list: string): string[] {
   return out;
 }
 
+/** An explicit required-issues option must name at least one issue. */
+export function parseRequiredIssueList(list: string): string[] {
+  const issues = parseIssueList(list);
+  if (issues.length === 0) throw new Error('--require-issues needs at least one issue number.');
+  return issues;
+}
+
 /** One problem for each required issue that has no proof file named for it. */
 export async function requiredIssueProblems(dir: string, issues: string[]): Promise<string[]> {
   const have = new Set((await proofNames(dir)).map((n) => n.slice(0, -'.md'.length)));
