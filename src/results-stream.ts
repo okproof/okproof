@@ -250,6 +250,16 @@ export class CtrfScanner {
     }
   }
 
+  /** Only direct entries of the results.tests array, not metadata inside a test. */
+  private directTestEntry(): boolean {
+    return this.frames.length === 3 && this.frames[0]!.key === 'results' && this.frames[1]!.type === '{' &&
+      this.frames[1]!.key === 'tests' && this.frames[2]!.type === '[';
+  }
+
+  private invalidTestEntry(): never {
+    return this.fail(`Not a CTRF report: results.tests[${this.testcases}] is not a test object.`);
+  }
+
   private valueStart(c: string, at: number): void {
     const depth = this.frames.length;
     if (depth === 0) {
@@ -273,7 +283,10 @@ export class CtrfScanner {
         if (this.seenTests) this.fail('Not a CTRF report: results.tests appears twice.');
         this.seenTests = true;
       } else if (c === '{' && (k === 'summary' || k === 'extra' || k === 'environment')) mode = k;
-    } else if (depth === 3 && f0.key === 'results' && this.frames[1]!.key === 'tests' && this.frames[2]!.type === '[' && c === '{') mode = 'test';
+    } else if (this.directTestEntry()) {
+      if (c !== '{') this.invalidTestEntry();
+      mode = 'test';
+    }
     if (mode !== undefined) this.cap = { mode, depth, parts: [], size: 0, from: at };
   }
 
@@ -352,8 +365,9 @@ export class CtrfScanner {
           break;
         }
         default:
-          // A number or literal: only its start matters (a scalar is never captured).
+          // A scalar is never captured. Direct test entries must be objects, as in the buffered reader.
           if (!this.started) this.fail('Not a CTRF report: expected an object with results.tests.');
+          if (!this.cap && !this.deferredRootExtraError && this.directTestEntry()) this.invalidTestEntry();
           break;
       }
     }

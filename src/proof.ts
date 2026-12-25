@@ -21,6 +21,7 @@ export const MAX_PROOF_BYTES = 2 * 1024 * 1024;
 export const MAX_JSON_BYTES = 50 * 1024 * 1024;
 
 type FileRead = { text: string } | { skipped: string };
+type TimedFileRead = { text: string; mtimeMs: number } | { skipped: string };
 
 /** Reads at most cap + 1 bytes from an open handle; the cap is enforced on bytes actually read, not on the reported size. */
 async function readHandleCapped(fh: FileHandle, cap: number): Promise<FileRead> {
@@ -45,10 +46,13 @@ async function readHandleCapped(fh: FileHandle, cap: number): Promise<FileRead> 
  * O_NOFOLLOW does not exist (Windows) the handle's identity is compared with what lstat reports for the path afterwards.
  * Anything that is not a small regular file gives `skipped`.
  */
-export async function readRegularFileCapped(path: string, cap: number): Promise<FileRead> {
+export async function readRegularFileCappedWithMtime(path: string, cap: number): Promise<TimedFileRead> {
+  const initial = await lstat(path);
+  if (initial.isSymbolicLink()) return { skipped: 'is a symlink' };
+  if (!initial.isFile()) return { skipped: 'is not a regular file' };
   let fh: FileHandle;
   try {
-    fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ELOOP') return { skipped: 'is a symlink' };
     throw e;
@@ -59,11 +63,18 @@ export async function readRegularFileCapped(path: string, cap: number): Promise<
     if (st.size > cap) return { skipped: `is larger than ${cap} bytes` };
     const named = await lstat(path);
     if (named.isSymbolicLink()) return { skipped: 'is a symlink' };
+    if (!named.isFile()) return { skipped: 'is not a regular file' };
     if (named.ino !== 0 && st.ino !== 0 && (named.ino !== st.ino || named.dev !== st.dev)) return { skipped: 'changed while it was being opened' };
-    return await readHandleCapped(fh, cap);
+    const data = await readHandleCapped(fh, cap);
+    return 'text' in data ? { ...data, mtimeMs: st.mtimeMs } : data;
   } finally {
     await fh.close();
   }
+}
+
+export async function readRegularFileCapped(path: string, cap: number): Promise<FileRead> {
+  const r = await readRegularFileCappedWithMtime(path, cap);
+  return 'text' in r ? { text: r.text } : r;
 }
 
 /** Like readRegularFileCapped but follows a link the caller named on purpose (a report input the user passed). Still a regular file, still capped, checked on the open handle. */

@@ -3,11 +3,11 @@
 import { errorMessage } from '../errors.js';
 import { runCommit, runTime } from '../run-identity.js';
 import { slugFor } from '../stable-ids.js';
-import { mkdir, open, readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { lstatSync, realpathSync } from 'node:fs';
 import { gitAsync } from '../git-util.js';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { parseProof, type ProofFile } from '../proof.js';
+import { MAX_JSON_BYTES, MAX_PROOF_BYTES, parseProof, readRegularFileCappedWithMtime, type ProofFile } from '../proof.js';
 import { finalize } from '../finalize.js';
 import { prepareOutcomes } from '../prepare.js';
 import { loadResults, runIdentity } from '../results-merge.js';
@@ -16,7 +16,7 @@ import { describePolicy, policyFromEnv } from '../policy.js';
 import { lintTests } from '../lint.js';
 import { renderSuggestions, suggestTests } from '../suggest.js';
 import { explainCriterion } from '../explain.js';
-import type { Ledger, LedgerEntry, Verdict } from '../ledger.js';
+import { parseLedgerText, type Ledger, type LedgerEntry, type Verdict } from '../ledger.js';
 import { evaluateGate, staleness } from '../gate.js';
 import { ledgersFromResults } from '../trust.js';
 import { assertWritableLeaf, safeWriteFile } from '../safe-write.js';
@@ -190,18 +190,16 @@ async function loadProofs(dirAbs: string, shown: string, issue: string | undefin
   const out: LoadedProof[] = [];
   for (const file of md) {
     const full = join(dirAbs, file);
-    // One handle for both, so the time and the text come from the same file
-    // (CodeQL js/file-system-race).
-    const fh = await open(full, 'r');
+    // Use the same bounded regular-file reader as the gate, with time and text from one handle.
     try {
-      const mtimeMs = (await fh.stat()).mtimeMs;
-      try {
-        out.push({ file, proof: parseProof(await fh.readFile('utf8')), mtimeMs });
-      } catch (e) {
-        out.push({ file, error: errorMessage(e), mtimeMs });
+      const read = await readRegularFileCappedWithMtime(full, MAX_PROOF_BYTES);
+      if ('skipped' in read) out.push({ file, error: read.skipped, mtimeMs: 0 });
+      else {
+        try { out.push({ file, proof: parseProof(read.text), mtimeMs: read.mtimeMs }); }
+        catch (e) { out.push({ file, error: errorMessage(e), mtimeMs: read.mtimeMs }); }
       }
-    } finally {
-      await fh.close();
+    } catch (e) {
+      out.push({ file, error: errorMessage(e), mtimeMs: 0 });
     }
   }
   return out;
@@ -269,16 +267,16 @@ function mergeLedger(proof: ProofFile, ledger: Ledger | undefined): Row[] {
 
 async function readLedger(dirAbs: string, issue: string, warnings: string[]): Promise<{ ledger?: Ledger; mtimeMs?: number }> {
   const path = join(dirAbs, `ledger-${issue}.json`);
-  let raw: string;
   try {
-    raw = await readFile(path, 'utf8');
+    const read = await readRegularFileCappedWithMtime(path, MAX_JSON_BYTES);
+    if ('skipped' in read) return {}; // evaluateGate reports the reason from the same reader.
+    const parsed = parseLedgerText(read.text);
+    if (!parsed.ok) {
+      if (parsed.invalidJson) warnings.push(`#${issue}: ledger-${issue}.json is not valid JSON; treating every criterion as untested. Re-run the tests.`);
+      return {};
+    }
+    return { ledger: parsed.ledger, mtimeMs: read.mtimeMs };
   } catch {
-    return {};
-  }
-  try {
-    return { ledger: JSON.parse(raw) as Ledger, mtimeMs: (await stat(path)).mtimeMs };
-  } catch {
-    warnings.push(`#${issue}: ledger-${issue}.json is not valid JSON; treating every criterion as untested. Re-run the tests.`);
     return {};
   }
 }

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { renderLedgerMarkdown, type Ledger, type LedgerEntry } from '../src/ledger.js';
+import { parseLedgerText, renderLedgerMarkdown, type Ledger, type LedgerEntry } from '../src/ledger.js';
 import { whyVerdict } from '../src/explain.js';
 import { renderReport } from '../src/comment.js';
 import { buildReportHtml } from '../src/report.js';
@@ -101,4 +101,24 @@ test('legacy assertion origins agree across explanation, ledger Markdown, PR sum
     assert.doesNotMatch(output, /source lint \(runner count unknown\)|legacy source-lint association ambiguous/);
     assert.match(output, /1 test\(s\): assertion count recorded \(origin unspecified\)/);
   }
+});
+
+
+test('malformed saved legacy lint provenance is rejected before rendering', () => {
+  const entry: LedgerEntry = { id: '77.color', text: 'Select color', verdict: 'met', tests: [{ title: 'color', status: 'passed', assertions: 1 }], 'lint-upgraded': ['color'] };
+  const ledger: Ledger = { issue: '77', title: 'Palette', proven: true, entries: [entry] };
+  for (const malformed of [42, {}, 'color', null, [42], Array.from({ length: 1001 }, () => 'color')]) {
+    const raw = { ...ledger, entries: [{ ...entry, 'lint-upgraded': malformed }] };
+    const parsed = parseLedgerText(JSON.stringify(raw));
+    assert.equal(parsed.ok, false);
+    if (!parsed.ok) assert.match(parsed.problems.join(' '), /lint-upgraded/);
+  }
+  const parsed = parseLedgerText(JSON.stringify(ledger));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.match(renderLedgerMarkdown(parsed.ledger), /source lint \(runner count unknown\)/);
+    assert.match(buildReportHtml([{ label: 'saved', ledger: parsed.ledger }]), /source lint \(runner count unknown\)/);
+  }
+  const absent = parseLedgerText(JSON.stringify({ ...ledger, entries: [{ ...entry, 'lint-upgraded': undefined }] }));
+  assert.equal(absent.ok, true);
 });

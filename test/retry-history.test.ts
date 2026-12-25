@@ -114,3 +114,19 @@ test('reporter with missing or over-cap observed ordinals leaves history unknown
     assert.ok(out.every(t=>t.status==='flaky' && history(t)===undefined));
   } finally { await rm(root,{recursive:true,force:true}); }
 });
+
+
+test('CTRF contradictory standard retry counts leave the custom observed history unknown', () => {
+  const historyValue = seq('failed', 'passed');
+  const read = (metadata: Record<string, unknown>) => parseCTRF({ results: { tests: [{ name: 'palette [okproof:77.first]', status: 'passed', flaky: true, ...metadata, extra: { okproofRetryHistory: historyValue } }] } })[0]!;
+  for (const metadata of [{ retries: 3 }, { retries: 0 }, { retryAttempts: [{ status: 'failed' }, { status: 'failed' }] }]) {
+    const result = read(metadata);
+    assert.equal(result.status, 'flaky');
+    assert.equal(history(result), undefined);
+  }
+  for (const metadata of [{}, { retries: 1 }, { retryAttempts: [{ status: 'failed' }] }]) {
+    const result = read(metadata);
+    assert.equal(result.status, 'flaky');
+    assert.deepEqual(history(result), historyValue);
+  }
+});

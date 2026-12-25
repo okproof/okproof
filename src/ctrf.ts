@@ -76,7 +76,14 @@ export function parseCTRF(input: string | object): TestOutcome[] {
     const status = statusOf(t);
     const n = t.extra?.assertions;
     const assertions = typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined;
-    const retryHistory = retryHistoryForStatus(t.extra?.okproofRetryHistory, status);
+    const observed = retryHistoryForStatus(t.extra?.okproofRetryHistory, status);
+    const earlier = observed === undefined ? undefined : observed.length - 1;
+    const conflictingCount = earlier !== undefined && (
+      (typeof t.retries === 'number' && Number.isInteger(t.retries) && t.retries >= 0 && t.retries !== earlier) ||
+      (Array.isArray(t.retryAttempts) && t.retryAttempts.length !== earlier)
+    );
+    // Contradictory metadata cannot establish a complete history; the ordinary flaky verdict stays unchanged.
+    const retryHistory = conflictingCount ? undefined : observed;
     // CTRF carries the suite as a string (older readers) or an array of names, outermost first.
     const suite = Array.isArray(t.suite) ? t.suite.filter((s): s is string => typeof s === 'string' && s !== '').join(' > ') : typeof t.suite === 'string' ? t.suite : '';
     return {

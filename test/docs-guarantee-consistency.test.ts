@@ -29,3 +29,15 @@ test('assertion descriptions include invalid JUnit attribute fallback, lint poli
   assert.match(levels.match(/^\| E2 .*$/m)?.[0] ?? '', /enabled and permitted source lint/);
   assert.match(levels, /manual evidence.*only when no tagged test/i);
 });
+
+test('homepage and coverage guidance distinguish evidence from semantic proof and published from development', () => {
+  const home = readFileSync('site/index.html', 'utf8');
+  const level = home.match(/<tr><td>E2<\/td>.*?<\/tr>/)?.[0] ?? '';
+  assert.match(level, /unknown counts.*compatibility/i);
+  assert.match(home, /documentation may describe unreleased features/i);
+  assert.match(home, /strict assertions.*unknown counts.*source lint/i);
+  const coverage = doc('coverage-diff');
+  assert.match(coverage, /changed executable lines.*recorded execution.*LCOV/i);
+  assert.doesNotMatch(coverage, /gate proves each criterion|closes that gap|test that proves a criterion/i);
+  assert.match(coverage, /Line coverage says a line ran, not that a test checked what it did/);
+});

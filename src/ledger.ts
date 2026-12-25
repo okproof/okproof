@@ -242,7 +242,8 @@ export interface RenderLedgerOptions {
 /** Reuse recorded per-test or legacy title-level assertion provenance in display surfaces only. */
 export function assertionOriginResolver(entry: LedgerEntry): (test: TestOutcome) => 'lint' | 'ambiguous' | 'unspecified' {
   const explicitTitles = new Set(entry.tests.filter((t) => t.assertionsFrom === 'lint').map((t) => t.title));
-  const legacyTitles = new Set(entry['lint-upgraded'] ?? []);
+  const legacy = entry['lint-upgraded'];
+  const legacyTitles = new Set(Array.isArray(legacy) ? legacy : []);
   const passingTitleCounts = new Map<string, number>();
   for (const t of entry.tests) {
     if (t.status === 'passed') passingTitleCounts.set(t.title, (passingTitleCounts.get(t.title) ?? 0) + 1);
@@ -433,6 +434,7 @@ function check(value: unknown, problems: string[]): void {
     }
     strList(e.weak, `${where}.weak`);
     strList(e.gaps, `${where}.gaps`);
+    strList(e['lint-upgraded'], `${where}.lint-upgraded`);
     if (!Array.isArray(e.tests)) problems.push(`${where}.tests must be an array`);
     else if (e.tests.length > MAX_TESTS_PER_ENTRY) problems.push(`${where}.tests has ${e.tests.length} items; the limit is ${MAX_TESTS_PER_ENTRY}`);
     else

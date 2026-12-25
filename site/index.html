@@ -51,6 +51,7 @@
 
 <h2 id="quick-start">Quick start</h2>
 <p id="install">In an existing Node.js 20+ project with Playwright Test configured, run:</p>
+<p>The install command pins the published version; this documentation may describe unreleased features.</p>
 <pre><code>npm i -D okproof@{{version}}
 npx okproof init --issue 142 --title "Color picker" --agents --workflow --runner playwright
 npx okproof check</code></pre>
@@ -64,7 +65,7 @@ npx okproof check</code></pre>
 <div class="card"><h3>3. Build the ledger</h3><p>okproof reads your JUnit XML or CTRF JSON and marks each criterion met, failed, unproven or untested.</p></div>
 <div class="card"><h3>4. Gate the merge</h3><p>The GitHub Action posts the ledger on the pull request and fails the check until every criterion is met.</p></div>
 </div>
-<p>A criterion is met only when a test tagged to it passed and, as far as okproof can tell, made a real assertion. That judgement uses the assertion counts your runner reports and okproof's own static lint, which is a heuristic: it catches common empty and trivial assertions, not every way to fool a test. okproof does not judge whether a test is a good test. Read the <a href="trust.html">trust model</a> for what is and is not guaranteed.</p>
+<p>okproof evaluates the recorded test evidence under the configured assertion policy. With strict assertions, unknown counts need enabled and permitted source lint; compatibility mode may accept unknown counts. Source lint is a heuristic, not a guarantee of meaningful assertions or correct behavior. Read the <a href="trust.html">trust model</a> for the limits.</p>
 
 <h2 id="evidence-levels">Evidence levels</h2>
 <p>"Met" is not all the same, so okproof grades the evidence behind each criterion and lets a proof file say how much a criterion needs.</p>
@@ -73,7 +74,7 @@ npx okproof check</code></pre>
 <tbody>
 <tr><td>E0</td><td>claimed</td><td>The criterion exists. Nothing else.</td></tr>
 <tr><td>E1</td><td>a tagged test passed</td><td>At least one test tagged to the criterion passed.</td></tr>
-<tr><td>E2</td><td>solid test</td><td>Every tagged test passed cleanly, at least one made a real assertion, and lint does not call it unrelated. The default requirement.</td></tr>
+<tr><td>E2</td><td>solid test</td><td>Every tagged test passed cleanly, at least one qualifies under the assertion policy, and lint does not call it unrelated. Unknown counts may qualify in compatibility mode.</td></tr>
 <tr><td>E3</td><td>survived adversarial verification</td><td>E2, plus a verifier run, a differential run or a revert check supports the criterion.</td></tr>
 <tr><td>E4</td><td>proven in CI</td><td>E3, produced in CI from the job's own results on a commit whose proof folder matches the base branch.</td></tr>
 </tbody></table></div>

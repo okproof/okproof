@@ -15,14 +15,9 @@ export function takeValues(list: string[], name: string): { values: string[]; re
   for (let i = 0; i < list.length; i++) {
     const a = list[i]!;
     if (a === flag) {
-      const v = list[i + 1];
-      if (v === undefined || v.startsWith('--')) throw new Error(`${flag} needs a value.`);
-      values.push(v);
-      i++;
+      values.push(requireScalarValue(flag, list[++i], true));
     } else if (a.startsWith(`${flag}=`)) {
-      const v = a.slice(flag.length + 1);
-      if (v === '') throw new Error(`${flag} needs a value.`);
-      values.push(v);
+      values.push(requireScalarValue(flag, a.slice(flag.length + 1), false));
     } else rest.push(a);
   }
   return { values, rest };
