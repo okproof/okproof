@@ -7,7 +7,7 @@
 // from being renamed or swapped for a different issue's.
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { parseIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
+import { parseIssueList, parseRequiredIssueList, proofNameProblems, requiredIssueProblems } from './gate.js';
 import { buildLedger, parseLedgerText, type Ledger, type TestOutcome } from './ledger.js';
 import { proofDirs } from './args.js';
 import { loadResults, parseResults, runIdentity, sha256Hex, splitResultsSpec, type LoadedResults, type RunIdentity } from './results-merge.js';
@@ -247,8 +247,8 @@ export function parseGateArgs(list: string[]): GateArgs {
     else if (a.startsWith('--results=')) out.results.push(a.slice('--results='.length));
     else if (a === '--dir') dirFlags.push(need(a, list[++i]));
     else if (a.startsWith('--dir=')) dirFlags.push(a.slice('--dir='.length));
-    else if (a === '--require-issues') out.requireIssues.push(...parseIssueList(need(a, list[++i])));
-    else if (a.startsWith('--require-issues=')) out.requireIssues.push(...parseIssueList(a.slice('--require-issues='.length)));
+    else if (a === '--require-issues') out.requireIssues.push(...parseRequiredIssueList(need(a, list[++i])));
+    else if (a.startsWith('--require-issues=')) out.requireIssues.push(...parseRequiredIssueList(a.slice('--require-issues='.length)));
     else if (a.startsWith('--')) throw new Error(`Unknown option ${a} for okproof gate.`);
     else if (positional === undefined) positional = a;
     else throw new Error(`Unexpected argument "${a}". Give each proof folder with --dir, and quote a results glob.`);

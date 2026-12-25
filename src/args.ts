@@ -1,6 +1,12 @@
 // Small argument helpers shared by the commands that take repeated flags
 // (--results, --dir). Nothing here builds a regular expression from input.
 
+/** A present scalar option must have a nonblank value, without consuming another option. */
+export function requireScalarValue(flag: string, value: string | undefined, separated: boolean): string {
+  if (value === undefined || value.trim() === '' || (separated && value.startsWith('--'))) throw new Error(`${flag} needs a value.`);
+  return value;
+}
+
 /** Removes every `--name value` / `--name=value` from `list`. Returns the values (in order) and the rest. Throws when a value is missing. */
 export function takeValues(list: string[], name: string): { values: string[]; rest: string[] } {
   const flag = `--${name}`;
