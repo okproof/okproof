@@ -35,6 +35,15 @@ test('explicit required option values are validated before command dispatch', t 
       assert.match(r.stderr, /--require-issues/);
     }
   }
+  for (const flag of ['--dir', '--results']) {
+    for (const args of [[flag], [flag + '='], [flag + '=  '], [flag, '  '], [flag, '--allow-empty']]) {
+      const r = run(['gate', ...args]);
+      assert.ifError(r.error);
+      assert.equal(r.status, 2, flag);
+      assert.equal(r.stdout, '', flag);
+      assert.ok(r.stderr.includes(flag), flag);
+    }
+  }
   const emptyList = run(['check', '--expect-commit=, ,', '--json']);
   assert.equal(emptyList.status, 2);
   assert.equal(emptyList.stdout, '');
