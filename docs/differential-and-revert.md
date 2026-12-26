@@ -1,5 +1,7 @@
 # Differential proof and revert check
 
+Compare tagged tests on base and head, or revert changes to check whether tests detect the work being removed.
+
 [Reference index](README.md).
 
 ## Differential proof (zero tokens)

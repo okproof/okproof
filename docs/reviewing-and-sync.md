@@ -1,5 +1,7 @@
 # Reviewing a pull request and keeping criteria in sync
 
+Review changes to criteria and tests, and keep proof files in sync with issue acceptance criteria.
+
 [Reference index](README.md).
 
 ## Reviewing a pull request

@@ -11,6 +11,7 @@ import { lstat, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
+import { parseGoJson, GO_JSON_FORMAT } from './go-json.js';
 import { parseJUnitOtr, JUNIT_OTR_FORMAT } from './junit-otr.js';
 import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
 import { parseNunit, NUNIT_FORMAT, hasNunitRoot } from './nunit-native.js';
@@ -27,6 +28,7 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
+  if (format === GO_JSON_FORMAT) return parseGoJson(text).outcomes;
   if (format === JUNIT_OTR_FORMAT) return parseJUnitOtr(text).outcomes;
   if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).outcomes;
   if (format === NUNIT_FORMAT) return parseNunit(text).outcomes;
@@ -34,7 +36,7 @@ export function parseResults(text: string, file: string, format?: string): TestO
   if (hasNunitRoot(text)) throw new Error('NUnit native XML requires explicit --format nunit.');
   if (looksLikeCucumberMessages(text)) throw new Error('Cucumber Messages requires explicit --format cucumber-messages.');
   if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported. JUnit Platform reports use --format junit-otr.');
-  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr or junit-otr, nunit or cucumber-messages are also supported.`);
+  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr or junit-otr, nunit, cucumber-messages or go-json are also supported.`);
   const extra = convertExtraFormat(text, file, format);
   if (extra) return parseCTRF(extra).map((outcome, i) => {
     // Only the native Allure adapter provides this field. Ordinary CTRF input does not.
@@ -300,7 +302,8 @@ export async function loadResults(
 ): Promise<LoadedResults> {
   const cwd = opts.cwd ?? process.cwd();
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
-  const paths = opts.literal ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
+  if (opts.format === GO_JSON_FORMAT && (specs.length !== 1 || hasGlob(specs[0]!))) throw new Error('Go JSON: give exactly one report file, not duplicates or globs.');
+  const paths = opts.literal || opts.format === GO_JSON_FORMAT ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
   if (paths.length === 0) throw new Error('No test results given.');
   if (opts.format === JUNIT_OTR_FORMAT && paths.length !== 1) throw new Error('JUnit Platform OTR accepts exactly one report file; do not merge event and hierarchy views.');
   if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
@@ -339,6 +342,12 @@ export async function loadResults(
     });
     total += bytes;
     bufferedTotal += bytes;
+    if (opts.format === GO_JSON_FORMAT) {
+      const parsed = parseGoJson(text);
+      parts.push(parsed.outcomes); metas.push(parsed.meta);
+      files.push({ path: rel, sha256: sha256Hex(text) });
+      continue;
+    }
     if (looksLikePlaywrightJUnit(text)) {
       warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
     }

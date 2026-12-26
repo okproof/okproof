@@ -7,10 +7,21 @@ export type CheckResultBytes = (bytes: number) => void;
 
 /** A stat before open rejects known FIFOs/devices. O_NONBLOCK on platforms
  * that provide it also avoids blocking if a regular file is replaced by a FIFO
- * before open. The caller checks the returned handle again before reading. */
+ * before open. Compare the opened handle identity with the preflight; callers
+ * still check size/type on the handle before reading. */
 export async function openResultsFile(path: string): Promise<FileHandle> {
-  if (!(await stat(path)).isFile()) throw new Error(`${JSON.stringify(path)} is not a regular file; give the path of a test-results file.`);
-  return open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  const before = await stat(path);
+  if (!before.isFile()) throw new Error(`${JSON.stringify(path)} is not a regular file; give the path of a test-results file.`);
+  const fh = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = await fh.stat();
+    if (!opened.isFile()) throw new Error(`${JSON.stringify(path)} is not a regular file; give the path of a test-results file.`);
+    if (opened.dev !== before.dev || opened.ino !== before.ino) throw new Error(`${JSON.stringify(path)} changed while it was being opened. Finish writing the results file before running okproof.`);
+    return fh;
+  } catch (e) {
+    await fh.close();
+    throw e;
+  }
 }
 
 /** Reads completed results and returns the exact bytes read, including a possible UTF-8 byte-order mark. */

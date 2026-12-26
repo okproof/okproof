@@ -1,5 +1,7 @@
 # Proof files, tags, ledger and the merge gate
 
+Write acceptance criteria, tag their tests, read a ledger, and gate changes on fresh evidence.
+
 [Reference index](README.md).
 
 ## 1. Write a proof file

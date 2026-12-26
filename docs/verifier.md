@@ -1,5 +1,7 @@
 # Browser driver and verifier
 
+Drive a supported browser, try to refute criteria, and replay confirmed findings without a model.
+
 [Reference index](README.md).
 
 ## Browser driver

@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { analyzeSource, lintTests } from '../src/lint.js';
 import { cleanEnv } from './helpers/clean-env.js';
 
@@ -50,9 +50,11 @@ test('strict relevance is a gate failure with JSON, source SARIF and a failure c
   assert.equal(finding.locations[0].physicalLocation.artifactLocation.uri, 'test/palette.test.mjs');
   assert.equal(finding.locations[0].physicalLocation.region.startLine, 3);
   // The actual CLI publishes into an isolated fake endpoint, not GitHub.
-  await writeFile(join(p.cwd, 'capture.mjs'), `import { appendFileSync } from 'node:fs';\n globalThis.fetch = async (url, init = {}) => {\n  const method = init.method ?? 'GET';\n  appendFileSync('checks.jsonl', JSON.stringify({method, body: init.body ? JSON.parse(init.body) : null}) + '\\n');\n  return Response.json(method === 'GET' ? {check_runs: []} : {id: 42});\n };\n`);
-  const checked = spawnSync(process.execPath, ['--import', join(p.cwd, 'capture.mjs'), cli, 'gate', '--results', 'results.xml', '--lint', '--min-level', 'E1', '--checks', '--json'], { cwd: p.cwd, encoding: 'utf8', timeout: 30_000, env: { ...p.env, OKPROOF_STRICT_ASSERTIONS: '1', OKPROOF_STRICT_RELEVANCE: '1', GITHUB_ACTIONS: 'true', GITHUB_TOKEN: 'neutral-test', GITHUB_REPOSITORY: 'neutral/repo', GITHUB_SHA: 'a'.repeat(40) } });
+  const capture = join(p.cwd, 'capture # checks.mjs');
+  await writeFile(capture, `import { appendFileSync } from 'node:fs';\n globalThis.fetch = async (url, init = {}) => {\n  const method = init.method ?? 'GET';\n  appendFileSync('checks.jsonl', JSON.stringify({method, body: init.body ? JSON.parse(init.body) : null}) + '\\n');\n  return Response.json(method === 'GET' ? {check_runs: []} : {id: 42});\n };\n`);
+  const checked = spawnSync(process.execPath, ['--import', pathToFileURL(capture).href, cli, 'gate', '--results', 'results.xml', '--lint', '--min-level', 'E1', '--checks', '--json'], { cwd: p.cwd, encoding: 'utf8', timeout: 30_000, env: { ...p.env, OKPROOF_STRICT_ASSERTIONS: '1', OKPROOF_STRICT_RELEVANCE: '1', GITHUB_ACTIONS: 'true', GITHUB_TOKEN: 'neutral-test', GITHUB_REPOSITORY: 'neutral/repo', GITHUB_SHA: 'a'.repeat(40) } });
   assert.equal(checked.status, 1, checked.stdout + checked.stderr);
+  assert.ok(checked.stdout.trim(), checked.stderr || 'gate did not emit JSON');
   assert.equal(JSON.parse(checked.stdout).ok, false);
   const requests = (await readFile(join(p.cwd, 'checks.jsonl'), 'utf8')).trim().split('\n').map(s => JSON.parse(s));
   const post = requests.find(r => r.method === 'POST');

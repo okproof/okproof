@@ -1,5 +1,7 @@
 # Results files, runners and flaky tests
 
+Combine supported runner reports and inspect flaky, incomplete, or missing test evidence.
+
 [Reference index](README.md).
 
 ## Several results files, several proof folders

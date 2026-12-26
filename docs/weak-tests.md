@@ -1,5 +1,7 @@
 # Weak and unrelated tests
 
+Find missing, weak, or unrelated assertions and distinguish source lint from observed runner counts.
+
 [Reference index](README.md).
 
 ## Weak and unrelated tests

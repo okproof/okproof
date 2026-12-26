@@ -1,5 +1,7 @@
 # Evidence levels
 
+Choose the required evidence grade for each criterion, from a claim to CI-bound evidence.
+
 [Reference index](README.md).
 
 ## Evidence levels

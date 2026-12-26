@@ -2,7 +2,7 @@
 // that the current job generated them. Untracked results are not trusted by
 // virtue of being untracked, and a repository need not be available at all.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { gitTry } from './git-util.js';
+import { existingLocalRealpath, gitTry } from './git-util.js';
 import type { TestOutcome } from './ledger.js';
 import { claimedCriteria } from './proof.js';
 
@@ -11,8 +11,21 @@ export function trackedResultWarnings(sourcePaths: readonly string[], cwd: strin
   const root = gitTry(cwd, ['rev-parse', '--show-toplevel'], 3000);
   if (!root.ok) return [];
   const base = resolve(cwd, root.out.replace(/\r?\n$/, ''));
-  const paths = sourcePaths.map(path => relative(base, resolve(cwd, path))).filter(p =>
-    p !== '' && p !== '..' && !p.startsWith('..' + sep) && !isAbsolute(p));
+  const contained = (p: string): boolean => p !== '' && p !== '..' && !p.startsWith('..' + sep) && !isAbsolute(p);
+  // Git can report the physical checkout root while an input still has the
+  // caller's directory alias (notably a Windows 8.3 short path). Rebase only
+  // paths below the selected cwd; never resolve a report leaf or its nested
+  // directories to a different tracked file.
+  const logicalCwd = resolve(cwd);
+  const physicalCwd = existingLocalRealpath(logicalCwd, logicalCwd);
+  const physicalBase = existingLocalRealpath(base, base);
+  const paths = sourcePaths.map(path => {
+    const absolute = resolve(cwd, path);
+    const direct = relative(base, absolute);
+    if (contained(direct) || physicalCwd === undefined || physicalBase === undefined) return direct;
+    const local = relative(logicalCwd, absolute);
+    return contained(local) ? relative(physicalBase, resolve(physicalCwd, local)) : direct;
+  }).filter(contained);
   // Convert only native separators. A backslash in a POSIX filename is
   // literal, not a separator, and must not alias a different tracked path.
   const requested = new Set(paths.map(path => path.split(sep).join('/')));
