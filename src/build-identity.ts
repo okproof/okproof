@@ -155,10 +155,15 @@ export async function assessMetas(metas: ResultsMeta[], env: Record<string, stri
     if (build) out.build = build;
   }
   const declared = metas.every((m) => m.declared !== undefined) ? metas.reduce((n, m) => n + (m.declared ?? 0), 0) : undefined;
+  // Preserve the aggregate count policy, but compare each declaration with the
+  // observed rows it actually owns, not unrelated direct testcases.
+  const declaredScopeTestcases = declared !== undefined && metas.some((m) => m.declaredScopeTestcases !== undefined)
+    ? metas.reduce((n, m) => n + (m.declaredScopeTestcases ?? m.testcases), 0) : undefined;
   const merged: ResultsMeta = {
     format: metas[0]!.format,
     testcases: metas.reduce((n, m) => n + m.testcases, 0),
     ...(declared !== undefined ? { declared } : {}),
+    ...(declaredScopeTestcases !== undefined ? { declaredScopeTestcases } : {}),
     truncated: metas.flatMap((m) => m.truncated),
     ...(metas.find((m) => m.openCase !== undefined)?.openCase !== undefined ? { openCase: metas.find((m) => m.openCase !== undefined)!.openCase } : {}),
   };

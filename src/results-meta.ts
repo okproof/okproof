@@ -19,6 +19,8 @@ export interface ResultsMeta {
   testcases: number;
   /** What the file's own summary says (JUnit tests= on the outer suite(s), CTRF results.summary.tests). */
   declared?: number;
+  /** Observed rows owned by the declared count scopes, when those scopes do not cover the whole report. */
+  declaredScopeTestcases?: number;
   /** Plain-language reasons the file looks cut off: an abort marker, or XML that ends inside an open suite. */
   truncated: string[];
   /** Name of a testcase left open when the file ends: it may have been killed mid-run, so its pass is not trusted. */
@@ -46,6 +48,7 @@ export function inspectJUnit(xml: string): ResultsMeta {
   let topLevelSum = 0;
   let topLevelCounted = true;
   let sawTopLevel = false;
+  let unownedCases = 0; // direct rows outside a top-level testsuite have no suite-owned count
   const n = xml.length;
   let i = 0;
   while (i < n) {
@@ -67,6 +70,7 @@ export function inspectJUnit(xml: string): ResultsMeta {
     }
     if (tag.name === 'testcase') {
       meta.testcases++;
+      if (innerSuites === 0) unownedCases++;
       caseOpen = !tag.selfClosing;
       openName = tag.attrs.name ?? '';
       continue;
@@ -98,8 +102,11 @@ export function inspectJUnit(xml: string): ResultsMeta {
   }
   if (caseOpen) meta.openCase = openName;
   if (suiteDepth > 0 || caseOpen) meta.truncated.push('the report ends inside an open <testsuite>, as if the run was killed while writing it');
-  if (wrapperDeclared !== undefined) meta.declared = wrapperDeclared;
-  else if (sawTopLevel && topLevelCounted) meta.declared = topLevelSum;
+  if (wrapperDeclared !== undefined) meta.declared = wrapperDeclared; // explicit root count owns every row
+  else if (sawTopLevel && topLevelCounted) {
+    meta.declared = topLevelSum;
+    if (unownedCases > 0) meta.declaredScopeTestcases = meta.testcases - unownedCases;
+  }
   meta.truncated = [...new Set(meta.truncated)];
   return meta;
 }
@@ -158,7 +165,8 @@ export function assessCompleteness(meta: ResultsMeta | undefined, baseline?: num
   const reasons: string[] = [];
   if (meta) {
     for (const t of meta.truncated) reasons.push(t);
-    if (meta.declared !== undefined && meta.declared !== meta.testcases) reasons.push(`the report summary says ${meta.declared} tests but holds ${meta.testcases} testcases`);
+    const counted = meta.declaredScopeTestcases ?? meta.testcases;
+    if (meta.declared !== undefined && meta.declared !== counted) reasons.push(`the report summary says ${meta.declared} tests but holds ${counted} testcases${meta.declaredScopeTestcases !== undefined ? ' within the declared count scopes' : ''}`);
     if (baseline !== undefined && meta.testcases < baseline) reasons.push(`${meta.testcases} testcases is fewer than the baseline of ${baseline}`);
   }
   return { partial: reasons.length > 0, reasons, ...(meta?.openCase !== undefined ? { interrupted: [meta.openCase] } : {}) };
