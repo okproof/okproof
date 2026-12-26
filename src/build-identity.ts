@@ -155,14 +155,28 @@ export async function assessMetas(metas: ResultsMeta[], env: Record<string, stri
     if (build) out.build = build;
   }
   const declared = metas.every((m) => m.declared !== undefined) ? metas.reduce((n, m) => n + (m.declared ?? 0), 0) : undefined;
+  // Preserve the aggregate count policy, but compare each declaration with the
+  // observed rows it actually owns, not unrelated direct testcases.
+  const declaredScopeTestcases = declared !== undefined && metas.some((m) => m.declaredScopeTestcases !== undefined)
+    ? metas.reduce((n, m) => n + (m.declaredScopeTestcases ?? m.testcases), 0) : undefined;
   const merged: ResultsMeta = {
     format: metas[0]!.format,
     testcases: metas.reduce((n, m) => n + m.testcases, 0),
     ...(declared !== undefined ? { declared } : {}),
+    ...(declaredScopeTestcases !== undefined ? { declaredScopeTestcases } : {}),
     truncated: metas.flatMap((m) => m.truncated),
     ...(metas.find((m) => m.openCase !== undefined)?.openCase !== undefined ? { openCase: metas.find((m) => m.openCase !== undefined)!.openCase } : {}),
   };
   const partial = assessCompleteness(merged, await resolveBaseline(env.OKPROOF_BASELINE));
+  // Do not let opposing count errors cancel each other when suite ownership
+  // applies. Keep the existing aggregate and unknown-shard policies otherwise.
+  if (declaredScopeTestcases !== undefined && declared === declaredScopeTestcases) {
+    const mismatched = metas.filter(m => m.declared !== (m.declaredScopeTestcases ?? m.testcases)).length;
+    if (mismatched > 0) {
+      partial.partial = true;
+      partial.reasons.push(`${mismatched} reports disagree with their own declared test counts despite matching merged totals`);
+    }
+  }
   if (partial.partial) out.partial = partial;
   return out;
 }
