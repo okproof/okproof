@@ -23,6 +23,12 @@ test('enterprise homepage exposes dated verified aggregates, evidence walkthroug
   assert.match(home!, /SoftwareApplication/); assert.match(home!, /AI coding agent/i);
   assert.doesNotMatch(docs!, /every acceptance criterion proven by a passing test/);
   assert.match(readFileSync(join(out, 'style.css'), 'utf8'), /prefers-reduced-motion:\s*reduce/);
+  assert.match(home!, /<div class="proof-diagram" role="group" aria-labelledby="diagram-kicker" aria-describedby="diagram-note">/);
+  assert.match(home!, /<p class="diagram-kicker" id="diagram-kicker">/);
+  assert.match(home!, /<p class="diagram-note" id="diagram-note">/);
+  const css = readFileSync(join(out, 'style.css'), 'utf8');
+  assert.equal([...css.matchAll(/--diagram-shadow:\s*#[0-9a-f]{8}/g)].length, 3, 'light and both dark theme variants define the shadow token');
+  assert.match(css, /box-shadow: 0 16px 48px var\(--diagram-shadow\)/);
   assert.doesNotMatch(home!, /\{\{activity\}\}/);
   const mod: any = await import(pathToFileURL(join(repo, 'scripts/build-site.mjs')).href);
   const mirror = readFileSync(join(repo, 'docs/README.md'), 'utf8').match(/<!-- activity:start -->\n\n([\s\S]*?)\n\n<!-- activity:end -->/)?.[1];
@@ -33,8 +39,7 @@ test('public entry points share the approved product positioning without droppin
   const out = mkdtempSync(join(tmpdir(), 'okproof-site-positioning-')); t.after(() => rmSync(out, { recursive: true, force: true }));
   const [home, docs] = run(repo, out);
   const line = 'Ship with evidence, not assumptions.';
-  const heading = home!.match(/<h1>([\s\S]*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '');
-  assert.equal(heading, line, 'homepage headline');
+  assert.ok(home!.includes('<h1>Ship with evidence, <span>not assumptions.</span></h1>'), 'homepage headline');
   for (const html of [docs!, readFileSync(join(out, 'reference.html'), 'utf8')]) assert.ok(html.includes(line), 'rendered docs use approved line');
   for (const name of ['README.md', 'docs/README.md', 'llms.txt', 'llms-full.txt']) assert.ok(readFileSync(join(repo, name), 'utf8').includes(line), `${name} uses approved line`);
   for (const name of ['og:description', 'twitter:description']) assert.ok(home!.includes(`${name}" content="${line}`), `${name} uses approved line`);
@@ -47,9 +52,9 @@ test('invalid and missing activity sources never render invented or stale number
   writeFileSync(join(root,'site/index.html'), '<html>{{activity}}</html>');
   writeFileSync(join(root,'docs/README.md'), '# Docs\n\n## Project activity\n\n<!-- activity:start -->\n\nOld 123456\n\n<!-- activity:end -->\n');
   const p = join(root,'site/activity-snapshot.json'), out = join(root,'out');
-  for (const bad of [undefined, '{bad', ' '.repeat(4097), JSON.stringify({...snapshot, github:{...snapshot.github, clones:-1}}), JSON.stringify({...snapshot, github:{...snapshot.github, uniqueCloners: 10486}}), JSON.stringify({...snapshot,npm:{...snapshot.npm,end:'2026-02-30'}}), JSON.stringify({...snapshot, github:{...snapshot.github,start:'2026-12-24'}}), JSON.stringify({...snapshot, injected:'<script>'})]) {
+  for (const bad of [undefined, '{bad', ' '.repeat(4097), JSON.stringify({...snapshot, github:{...snapshot.github, clones:-1}}), JSON.stringify({...snapshot, github:{...snapshot.github, uniqueCloners: 10486}}), JSON.stringify({...snapshot,npm:{...snapshot.npm,end:'2026-02-30'}}), JSON.stringify({...snapshot, github:{...snapshot.github,start:'2026-12-24'}}), JSON.stringify({...snapshot, injected:'<script>'}), JSON.stringify({...snapshot, injected:'<ScRiPt src=bad>'})]) {
     if (bad !== undefined) writeFileSync(p,bad);
-    for (const html of run(root,out)) { assert.match(html!,/Activity data unavailable/); assert.doesNotMatch(html!,/123456|10,485|<script>/); }
+    for (const html of run(root,out)) { assert.match(html!,/Activity data unavailable/); assert.doesNotMatch(html!,/123456|10,485/); assert.equal(html!.toLowerCase().includes('<script'), false, 'invalid snapshot must not inject script markup'); }
   }
   writeFileSync(p,JSON.stringify({...snapshot,npm:{...snapshot.npm,downloads:1234}}));
   for(const html of run(root,out)) { assert.match(html!,/1,234/); assert.doesNotMatch(html!,/123456|1,101/); }

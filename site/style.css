@@ -7,6 +7,7 @@
   --border: #d0d7de;
   --code-bg: #f3f5f7;
   --link: #0b5cad;
+  --diagram-shadow: #00000016;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -18,6 +19,7 @@
     --border: #2d353f;
     --code-bg: #1a2129;
     --link: #6cb2f5;
+    --diagram-shadow: #0000004d;
   }
 }
 :root[data-theme="dark"] {
@@ -29,6 +31,7 @@
   --border: #2d353f;
   --code-bg: #1a2129;
   --link: #6cb2f5;
+  --diagram-shadow: #0000004d;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -82,7 +85,7 @@ img { max-width: 100%; height: auto; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .hero-actions .button { margin: 0; }
 .text-link { font-weight: 650; }
-.proof-diagram { min-width: 0; border: 1px solid var(--border); border-radius: 22px; padding: clamp(20px, 3vw, 32px); background: linear-gradient(155deg, var(--code-bg), var(--bg)); box-shadow: 0 16px 48px #00000016; }
+.proof-diagram { min-width: 0; border: 1px solid var(--border); border-radius: 22px; padding: clamp(20px, 3vw, 32px); background: linear-gradient(155deg, var(--code-bg), var(--bg)); box-shadow: 0 16px 48px var(--diagram-shadow); }
 .proof-diagram ol { list-style: none; margin: 20px 0; padding: 0; display: grid; gap: 10px; }
 .proof-diagram li { position: relative; display: flex; gap: 14px; align-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: 12px; }
 .proof-diagram li:not(:last-child)::after { content: ''; width: 2px; height: 10px; background: var(--accent); position: absolute; left: 32px; top: 100%; }
