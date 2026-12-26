@@ -1,7 +1,7 @@
 // Normal release workflow only: create or verify the retained manifest using
 // the trusted release context and original producer outputs. No network or
 // publication, and verification never generates a manifest for old artifacts.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeManifest, verifyManifest } from './release-recovery-manifest.mjs';
 
@@ -40,16 +40,36 @@ function identity(mode, env) {
 }
 
 function readBoundedFile(path, maximum) {
-  const entry = lstatSync(path);
-  if (!entry.isFile() || entry.size === 0 || entry.size > maximum) throw new Error('retained member is not a bounded regular file');
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const opened = fstatSync(fd);
-    if (!opened.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino ||
-        opened.size !== entry.size || opened.size > maximum) throw new Error('retained member changed before reading');
-    const bytes = readFileSync(fd);
-    if (bytes.length !== opened.size || bytes.length > maximum) throw new Error('retained member changed while reading');
-    return bytes;
+    if (!opened.isFile() || opened.size === 0 || opened.size > maximum) {
+      throw new Error('retained member is not a bounded regular file');
+    }
+    // The release job runs on Linux, where O_NOFOLLOW rejects symlinks at open.
+    // On platforms without that flag, check the path after opening and before
+    // reading, retaining the opened descriptor as the only data source.
+    if (!constants.O_NOFOLLOW) {
+      const entry = lstatSync(path);
+      if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino) {
+        throw new Error('retained member changed before reading');
+      }
+    }
+    // At most the original length plus one byte can be read, even if another
+    // process grows the file. Never use an unbounded readFileSync on this fd.
+    const bytes = Buffer.alloc(opened.size + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (count === 0) break;
+      offset += count;
+    }
+    const after = fstatSync(fd);
+    if (offset !== opened.size || after.size !== opened.size ||
+        after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs) {
+      throw new Error('retained member changed while reading');
+    }
+    return bytes.subarray(0, offset);
   } finally {
     closeSync(fd);
   }

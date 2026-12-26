@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, symlinkSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version as string;
@@ -119,4 +120,46 @@ test('retention wrapper rejects a directory instead of hashing a regular retaine
   const result = run('create');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /release retention manifest/i);
+});
+
+test('retention wrapper opens one bounded descriptor and rejects unsupported member types without blocking', t => {
+  const { dir, env } = fixture(t);
+  const first = join(dir, names[0]!);
+  const original = readFileSync(first);
+  const run = (extra: string[] = []) =>
+    spawnSync(process.execPath, [...extra, 'scripts/retain-release-manifest.mjs', 'create', dir], {
+      env, encoding: 'utf8', timeout: 5000,
+    });
+  // Guard against accidentally handing an open descriptor to an unbounded readFileSync.
+  // This is a neutral synthetic probe in a separate process, not a race against release artifacts.
+  const preload = join(dir, '..', 'okproof-bounded-read-' + basename(dir) + '.mjs');
+  t.after(() => rmSync(preload, { force: true }));
+  writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.readFileSync;
+    fs.readFileSync = function (target, ...args) {
+      if (typeof target === 'number') throw new Error('unbounded descriptor read');
+      return read.call(this, target, ...args);
+    };
+    syncBuiltinESMExports();`);
+  const valid = run(['--import', pathToFileURL(preload).href]);
+  assert.equal(valid.status, 0, valid.stderr);
+  rmSync(join(dir, manifestName));
+  rmSync(first);
+  if (process.platform !== 'win32') {
+    symlinkSync(names[1]!, first);
+    assert.equal(run().status, 1);
+    rmSync(first);
+  }
+  writeFileSync(first, '');
+  assert.equal(run().status, 1);
+  writeFileSync(first, original);
+  truncateSync(first, 32 * 1024 * 1024 + 1);
+  assert.equal(run().status, 1);
+  rmSync(first);
+  if (process.platform !== 'win32') {
+    const fifo = spawnSync('mkfifo', [first]);
+    assert.equal(fifo.status, 0);
+    assert.equal(run().status, 1, 'FIFO must not block the process');
+  }
+  assert.ok(!readdirSync(dir).includes(manifestName));
 });
