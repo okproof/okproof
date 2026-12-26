@@ -42,7 +42,8 @@ export function createProtocol(options: ProtocolOptions): Protocol {
   /** The tool whose call timed out but has not ended yet. */
   let stuck: { name: string } | undefined;
   const state = { adds: 0 };
-  let negotiated = LATEST;
+  // Before initialize, retain the legacy text-only compatibility behavior.
+  let negotiated: string | undefined;
 
   const send = async (msg: object) => {
     await options.write(JSON.stringify(msg));
