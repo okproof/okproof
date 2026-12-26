@@ -9,6 +9,8 @@
 
 **Ship with evidence, not assumptions.**
 
+A green build can still miss a requirement.
+
 okproof is an open-source acceptance-evidence layer for AI-agent-generated software. It links acceptance criteria to recorded test results, showing what passed, what failed, and what was never tested.
 
 [![npm](https://img.shields.io/npm/v/okproof.svg)](https://www.npmjs.com/package/okproof)
