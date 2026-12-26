@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
-import { MAX_RESULTS_BYTES, TESTNG_PROLOGUE_CHARS, parseJUnit, readTag, skipDeclaration, testngReportKind, type TestNGReportKind } from './junit.js';
+import { MAX_RESULTS_BYTES, TESTNG_PROLOGUE_CHARS, parseJUnit, readTag, skipDeclaration, isOpenTestReportingRootTag, testngReportKind, type TestNGReportKind } from './junit.js';
 import { parseCTRF } from './ctrf.js';
 import { sniffExtraFormat } from './formats.js';
 import type { TestOutcome } from './ledger.js';
@@ -104,6 +104,7 @@ export class JUnitReducer {
   private readonly out: string[] = [];
   private outChars = 0;
   private carry = '';
+  private firstElementSeen = false;
   private skipUntil: string | undefined;
   private readonly limit: number;
 
@@ -189,6 +190,10 @@ export class JUnitReducer {
       }
       i = r.next;
       const { tag } = r;
+      if (!tag.closing && !this.firstElementSeen) {
+        this.firstElementSeen = true;
+        if (isOpenTestReportingRootTag(s.slice(lt,r.next),tag)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
+      }
       if (tag.closing) {
         if (CLOSE_KEEP.has(tag.name)) this.emit(`</${tag.name}>`);
       } else if (KEEP_RAW.has(tag.name)) this.emit(s.slice(lt, r.next));

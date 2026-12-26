@@ -10,9 +10,10 @@ import { readdir } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
-import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
+import { parseTestngOtr, TESTNG_OTR_FORMAT } from './testng-otr.js';
+import { RESULT_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
-import { MAX_RESULTS_BYTES, parseJUnit, testngReportKind, type TestNGReportKind } from './junit.js';
+import { MAX_RESULTS_BYTES, parseJUnit, hasOpenTestReportingRoot, testngReportKind, type TestNGReportKind } from './junit.js';
 import { MAX_TESTS_PER_ENTRY, type TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
 import { readResultsFileWithSize } from './results-file.js';
@@ -22,7 +23,9 @@ export const sha256Hex = (text: string): string => createHash('sha256').update(t
 
 /** Parses a results file; the format is guessed from the extension and first character unless given. */
 export function parseResults(text: string, file: string, format?: string): TestOutcome[] {
-  if (format !== undefined && format !== 'junit' && format !== 'ctrf' && !(EXTRA_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json.`);
+  if (format === TESTNG_OTR_FORMAT) return parseTestngOtr(text).outcomes;
+  if (hasOpenTestReportingRoot(text)) throw new Error('Open Test Reporting requires explicit --format testng-otr; generic OTR is not supported.');
+  if (format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(format)) throw new Error(`Unknown --format "${format}". Use junit, ctrf, trx, tap, cucumber, jest, allure or playwright-json; explicit experimental testng-otr is also supported.`);
   const extra = convertExtraFormat(text, file, format);
   if (extra) return parseCTRF(extra).map((outcome, i) => {
     // Only the native Allure adapter provides this field. Ordinary CTRF input does not.
@@ -263,6 +266,7 @@ export async function loadResults(
   // literal: every spec is exactly one file path; no globbing (the caller already confined it).
   const paths = opts.literal ? [...new Set(specs.map((s) => resolve(cwd, s)))].sort() : await expandResults(specs, cwd);
   if (paths.length === 0) throw new Error('No test results given.');
+  if (opts.format === TESTNG_OTR_FORMAT && paths.length !== 1) throw new Error('TestNG OTR experimental mode accepts exactly one report file; do not merge event and hierarchy views.');
   const parts: TestOutcome[][] = [];
   const metas: ResultsMeta[] = [];
   const files: ResultsFileRecord[] = [];
@@ -302,6 +306,13 @@ export async function loadResults(
     }
     const warning = testngWarning(opts.format === undefined || opts.format === 'junit' ? testngReportKind(text) : undefined, rel);
     if (warning !== undefined) warnings.push(warning);
+    if (opts.format === TESTNG_OTR_FORMAT) {
+      const parsed = parseTestngOtr(text);
+      if (parsed.meta.truncated.length) throw new Error('TestNG OTR: cannot gate incomplete report. ' + parsed.meta.truncated.join(' '));
+      parts.push(parsed.outcomes); metas.push(parsed.meta);
+      files.push({ path: rel, sha256: sha256Hex(text) });
+      continue;
+    }
     parts.push(parseResults(text, p, opts.format));
     try {
       metas.push(inspectResults(text, p, opts.format));

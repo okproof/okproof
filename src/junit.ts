@@ -139,6 +139,36 @@ export function skipDeclaration(xml: string, i: number): number {
   return n;
 }
 
+
+// Refusal guard only, never evidence: identify a real OTR first element and its
+// namespace rather than treating arbitrary report text or a filename as OTR.
+export function isOpenTestReportingRootTag(raw: string, tag: Tag): boolean {
+  if(tag.closing) return false;
+  const m=/^<(?:(\w[\w.-]*):)?(events|execution)(?=[\s/>])/.exec(raw);
+  if(!m) return false;
+  const ns=tag.attrs[m[1]===undefined?'xmlns':'xmlns:'+m[1]];
+  return ns===(m[2]==='events'?'https://schemas.opentest4j.org/reporting/events/0.2.0':'https://schemas.opentest4j.org/reporting/hierarchy/0.2.0');
+}
+
+export function hasOpenTestReportingRoot(text: string): boolean {
+  let i=text.charCodeAt(0)===0xfeff?1:0;
+  while(i<text.length){
+    while(isSpace(text.charCodeAt(i)))i++;
+    if(text.startsWith('<!--',i)||text.startsWith('<?',i)){
+      const comment=text.startsWith('<!--',i);
+      const token=comment?'-->':'?>';
+      const end=text.indexOf(token,i+(comment?4:2));
+      if(end<0)return false;
+      i=end+token.length; continue;
+    }
+    if(text.startsWith('<!',i)){i=skipDeclaration(text,i);continue;}
+    if(text.charCodeAt(i)!==60)return false;
+    const r=readTag(text,i);
+    return r!==undefined && isOpenTestReportingRootTag(text.slice(i,r.next),r.tag);
+  }
+  return false;
+}
+
 export const TESTNG_PROLOGUE_CHARS = 16 * 1024;
 export type TestNGReportKind = 'native' | 'junit';
 
