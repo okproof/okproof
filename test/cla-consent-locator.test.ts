@@ -10,6 +10,8 @@ const phrase = cla.CLA_PHRASE;
 const first = { author: 'newbie', association: 'FIRST_TIME_CONTRIBUTOR' };
 const own = (id: unknown, body = phrase) => ({ id, body, user: { login: first.author } });
 const summary = (result: unknown) => cla.formatClaSummary(result, 'owner/repo', '12');
+// Compare complete Markdown destinations. A matching URL prefix is not a valid locator.
+const linkDestinations = (markdown: string) => Array.from(markdown.matchAll(/\]\(([^)]+)\)/g), (m) => m[1]);
 
 test('CLA check reports the exact observed own consent comment ID, not another user or a quote', () => {
   const result = cla.checkCla({ ...first, comments: [
@@ -18,7 +20,7 @@ test('CLA check reports the exact observed own consent comment ID, not another u
   ] });
   assert.equal(result.ok, true);
   assert.equal(result.signatureCommentId, 13);
-  assert.match(summary(result), /https:\/\/github\.com\/owner\/repo\/pull\/12#issuecomment-13/);
+  assert.deepEqual(linkDestinations(summary(result)), ['https://github.com/owner/repo/pull/12#issuecomment-13']);
   assert.match(summary(result), /not a cryptographic signature/);
 });
 
@@ -37,8 +39,10 @@ test('CLA failure points to actual PR and repository agreement, with rerun instr
   assert.equal(result.ok, false);
   assert.equal(result.signatureCommentId, undefined);
   const text = summary(result);
-  assert.match(text, /https:\/\/github\.com\/owner\/repo\/pull\/12/);
-  assert.match(text, /https:\/\/github\.com\/owner\/repo\/blob\/main\/CLA\.md/);
+  assert.deepEqual(linkDestinations(text), [
+    'https://github.com/owner/repo/blob/main/CLA.md',
+    'https://github.com/owner/repo/pull/12',
+  ]);
   assert.match(text, /re-run/i);
   assert.ok(text.includes(phrase));
   assert.doesNotMatch(text, /#issuecomment-/);
