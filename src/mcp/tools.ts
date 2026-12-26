@@ -670,7 +670,8 @@ const okproof_explain: ToolDefinition = {
     }
     const list = raw === undefined || raw === null ? [] : Array.isArray(raw) ? (raw as string[]) : [raw];
     const results = list.map((r) => resultsPath(ctx.cwd, r, 'results'));
-    const out = await explainCriterion({ id, dirs: [abs], results, shownDirs: [shown] }, { format: formatArg(args), strictAssertions: process.env.OKPROOF_STRICT_ASSERTIONS === '1' });
+    const policy = policyFromEnv();
+    const out = await explainCriterion({ id, dirs: [abs], results, shownDirs: [shown] }, { format: formatArg(args), strictAssertions: policy.strictAssertions, minLevel: policy.minLevel });
     if (!out.ok) throw new ToolFailure(out.error);
     return [EXPLAIN_NOTE, '', ...out.lines].join('\n');
   },
