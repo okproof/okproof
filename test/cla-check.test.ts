@@ -17,7 +17,29 @@ test('the CLA sentence is identical in CLA.md, CONTRIBUTING.md and the check', a
   }
   assert.equal(PHRASE, 'I have read the okproof CLA and I agree to it.');
   const clamd = await readFile(join(root, 'CLA.md'), 'utf8');
-  assert.match(clamd, /Draft only\. Have a lawyer review it/, 'the lawyer-review note stays until it has happened');
+  const approvedTerms = [
+    '# Contributor License Agreement',
+    '',
+    'By submitting a contribution to okproof you agree that:',
+    '',
+    '1. You wrote the contribution, or have the right to submit it.',
+    '2. You grant the okproof project (the okproof maintainers) a perpetual, worldwide, royalty-free, irrevocable license to use, modify, sublicense and relicense the contribution, including under commercial terms.',
+    '3. You keep the copyright in your contribution.',
+    '',
+  ].join('\n');
+  assert.ok(clamd.startsWith(approvedTerms), 'the repository reproduces the exact approved agreement text');
+  assert.match(clamd, /no claim of independent legal review/i);
+  const guide = await readFile(join(root, 'CONTRIBUTING.md'), 'utf8');
+  const template = await readFile(join(root, '.github', 'pull_request_template.md'), 'utf8');
+  for (const doc of [clamd, guide]) {
+    assert.ok(doc.includes('https://cla-assistant.io/okproof/okproof'));
+    assert.ok(doc.includes('license/cla'));
+  }
+  assert.ok(clamd.includes('https://gist.github.com/okproof/19649d497bd8c7e3eb610c9bda748c9f/70edb6373f99f2133d44d95e180c61c8cc4b27e5'));
+  assert.ok(template.includes('license/cla'));
+  assert.ok(template.includes(PHRASE));
+  assert.match(guide, /advisory/);
+  assert.match(guide, /DCO/);
 });
 
 test('isSignature is exact (trimmed) equality, nothing looser', () => {
