@@ -12,6 +12,7 @@
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
 Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
+TestNG: use JUnit XML (case IDs, assertions and retries may be lost).
 TAP reads only top-level tests; tags on indented subtests are ignored.
 A TAP plan (`1..N`) larger than the tests present, or `Bail out!`, marks the run
 incomplete. A TAP `# SKIP` directive may be spelled `# SKIPPED` (as TAP::Parser reads it). A Jest test file that failed

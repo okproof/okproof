@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
-import { MAX_RESULTS_BYTES, parseJUnit, readTag, skipDeclaration } from './junit.js';
+import { MAX_RESULTS_BYTES, TESTNG_PROLOGUE_CHARS, parseJUnit, readTag, skipDeclaration, testngReportKind, type TestNGReportKind } from './junit.js';
 import { parseCTRF } from './ctrf.js';
 import { sniffExtraFormat } from './formats.js';
 import type { TestOutcome } from './ledger.js';
@@ -42,6 +42,8 @@ export interface StreamedResults {
   bytes: number;
   /** The file has Playwright's attachment markers (JUnit only). */
   playwrightJUnit: boolean;
+  /** TestNG producer/root advisory from the bounded raw XML prologue, if recognized. */
+  testngReport?: TestNGReportKind;
 }
 
 // ----------------------------------------------------------------------------- JUnit
@@ -450,6 +452,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
     const ctrf = kind === 'ctrf' ? new CtrfScanner(detectBufferedOnly) : undefined;
     let marker = false;
     let overlap = '';
+    let prologue = '';
     let total = 0;
     for (;;) {
       const { bytesRead } = await fh.read(buf, 0, buf.length, null);
@@ -460,6 +463,7 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
       hash.update(piece);
       const text = decoder.write(piece);
       if (junit) {
+        if (prologue.length < TESTNG_PROLOGUE_CHARS) prologue += text.slice(0, TESTNG_PROLOGUE_CHARS - prologue.length);
         if (!marker) {
           const probe = overlap + text;
           marker = probe.includes('[[ATTACHMENT|');
@@ -472,7 +476,8 @@ export async function streamResultsFile(path: string, kind: 'junit' | 'ctrf', ch
     if (junit) {
       junit.feed(rest, true);
       const reduced = junit.text();
-      return { outcomes: parseJUnit(reduced), meta: inspectJUnit(reduced), sha256: hash.digest('hex'), bytes: total, playwrightJUnit: marker && reduced.includes('<testsuite') };
+      const testngReport = testngReportKind(prologue + rest.slice(0, Math.max(0, TESTNG_PROLOGUE_CHARS - prologue.length)));
+      return { outcomes: parseJUnit(reduced), meta: inspectJUnit(reduced), sha256: hash.digest('hex'), bytes: total, playwrightJUnit: marker && reduced.includes('<testsuite'), ...(testngReport === undefined ? {} : { testngReport }) };
     }
     ctrf!.feed(rest, true);
     return { outcomes: ctrf!.outcomes, meta: ctrf!.meta(), sha256: hash.digest('hex'), bytes: total, playwrightJUnit: false };

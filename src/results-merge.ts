@@ -12,7 +12,7 @@ import { parseCTRF } from './ctrf.js';
 import { commonRetryHistory } from './retry-history.js';
 import { EXTRA_FORMATS, convertExtraFormat } from './formats.js';
 import { inspectResults, type ResultsMeta } from './results-meta.js';
-import { MAX_RESULTS_BYTES, parseJUnit } from './junit.js';
+import { MAX_RESULTS_BYTES, parseJUnit, testngReportKind, type TestNGReportKind } from './junit.js';
 import { MAX_TESTS_PER_ENTRY, type TestOutcome } from './ledger.js';
 import { MAX_GLOB_CHARS, globMatch } from './lint.js';
 import { readResultsFileWithSize } from './results-file.js';
@@ -247,6 +247,12 @@ function looksLikePlaywrightJUnit(text: string): boolean {
   return text.includes('[[ATTACHMENT|') && text.includes('<testsuite');
 }
 
+function testngWarning(report: TestNGReportKind | undefined, file: string): string | undefined {
+  if (report === 'native') return `okproof: ${file} is native TestNG XML (testng-results), which is unsupported. Use TestNG's JUnit export instead and retain the runner exit status.`;
+  if (report === 'junit') return `okproof: ${file} is TestNG's legacy JUnit export; it may omit criterion tags, logical case identities, assertion counts and retry history. A skipped row does not establish a retry.`;
+  return undefined;
+}
+
 /** Reads, parses and merges every file the specs name. */
 export async function loadResults(
   specs: string[],
@@ -275,6 +281,8 @@ export async function loadResults(
     if (big) {
       total += big.bytes;
       if (big.playwrightJUnit) warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
+      const warning = testngWarning(big.testngReport, rel);
+      if (warning !== undefined) warnings.push(warning);
       warnings.push(`okproof: ${rel} is ${Math.round(big.bytes / (1024 * 1024))} MB; it was read as a stream.`);
       parts.push(big.outcomes);
       metas.push(big.meta);
@@ -292,6 +300,8 @@ export async function loadResults(
     if (looksLikePlaywrightJUnit(text)) {
       warnings.push(`okproof: ${rel} looks like Playwright's JUnit output, which shows a test that passed on retry as a plain pass, so a flaky test cannot be detected from it. Use the okproof reporter or CTRF for Playwright to get the flaky verdict.`);
     }
+    const warning = testngWarning(opts.format === undefined || opts.format === 'junit' ? testngReportKind(text) : undefined, rel);
+    if (warning !== undefined) warnings.push(warning);
     parts.push(parseResults(text, p, opts.format));
     try {
       metas.push(inspectResults(text, p, opts.format));

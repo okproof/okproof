@@ -161,7 +161,7 @@ jobs:
       # Refresh the SHA and version comment together after the new package is published.
       # Published runtime does not make a local Action from the PR checkout trustworthy.
       - id: okproof
-        uses: okproof/okproof@115bff6d9da38008ec14cd9aae149ea7f51db17f # v0.5.0
+        uses: okproof/okproof@fa3c653666a6f272b36085bef931de1daf5788ad # v0.6.1
         env:
           # The tests ran in the other workflow, so GITHUB_SHA here (the default branch, on workflow_run) says nothing about them.
           # This is the pull request head the gate already checked against GitHub's record of the run that produced the results.

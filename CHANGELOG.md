@@ -8,6 +8,16 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-26
+
+### Fixed
+
+- Preserve distinct native Allure case identities across unambiguous result files while retaining legacy merging for ambiguous, flaky, and oversized groups.
+- Compare uncounted JUnit wrappers' declared suite totals with the testcase rows those suites own, while retaining explicit root totals and all observed rows for baseline checks.
+- MCP explanations of fresh results now honor the configured minimum evidence level, so they no longer report an E2 pass when the gate requires E3.
+- Show wrong-build criterion counts in saved HTML run summaries when present, and clarify the revert receipt reader’s changed-source file coverage check.
+- Warn about unsupported native TestNG XML and the evidence limits of its legacy JUnit exporter.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed
