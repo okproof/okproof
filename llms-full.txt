@@ -23,9 +23,29 @@ okproof links acceptance criteria to test results. It shows what passed, what fa
 [![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/okproof/okproof.svg)](LICENSE)
 
-[Quick start](#quick-start) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Agents](#use-with-coding-agents) · [Docs](#documentation)
+[Enterprise demo](#enterprise-rollout) · [Quick start](#quick-start) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Agents](#use-with-coding-agents) · [Docs](#documentation)
 
 <a name="see-it-in-action"></a>
+<a name="enterprise-rollout"></a>
+
+## Enterprise rollout: see the acceptance gap
+
+A fictional multi-tenant feature-flag service exercises tenant authorization, deterministic allocation, idempotency, competing revisions, emergency kill and ordered audit history. The same six acceptance criteria are checked against real native JUnit results on the published **okproof 0.6.2**.
+
+[![Enterprise rollout recorded results: omitted check, runner exit 0 and gate exit 1; corrected checks, both exit 0; regression, both exit 1. A separate strict assertions control blocks with gate exit 1.](docs/assets/enterprise-rollout-poster.png)](docs/assets/enterprise-rollout-demo.mp4)
+
+**[Watch the 30-second recorded walkthrough (1080p MP4)](docs/assets/enterprise-rollout-demo.mp4)** · [Run the enterprise example and read the transcript](examples/enterprise-rollout/README.md)
+
+| Observed run | Native runner | Acceptance gate |
+| --- | --- | --- |
+| Emergency-kill check omitted | 5/5 passed, exit 0 | 5/6 met, exit 1 |
+| Missing check restored | 6/6 passed, exit 0 | 6/6 met, exit 0 |
+| Emergency-kill latch deliberately removed | 5/6 passed, exit 1 | 5/6 met, exit 1 |
+| Strict assertions control | 6/6 passed, exit 0 | 0/6 met, exit 1 |
+
+The first three runs use compatibility mode; the native JUnit reporter does not provide assertion counts. The separate strict run therefore blocks, rather than pretending the counts are known. These local runs do not compare criteria against a base branch and do not prove deployment or all possible behaviors. The video is a silent editorial replay of captured commands and output excerpts; the linked example includes the full record and reproduction steps.
+
+### A smaller first example
 
 ![Five requirements checked by okproof: three met, one failed and one untested](docs/assets/demo.svg)
 

@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>okproof: check acceptance-criterion evidence in pull requests</title>
-<meta name="description" content="okproof checks a pull request against the acceptance criteria in its issue, criterion by criterion, and gates the merge. Works with Playwright, Jest, Vitest, pytest and any runner that writes JUnit XML. No runtime dependencies.">
+<title>okproof: AI coding agent acceptance verification and CI merge gate</title>
+<meta name="description" content="Open-source acceptance verification for AI coding agents: connect requirements to real test evidence, expose missing proof, and gate pull requests in CI.">
 <link rel="canonical" href="https://okproof.github.io/okproof/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="okproof">
-<meta property="og:title" content="okproof: check acceptance-criterion evidence in pull requests">
-<meta property="og:description" content="Your agent says it's done. okproof evaluates each criterion's recorded evidence and gates the merge.">
+<meta property="og:title" content="okproof: AI coding agent acceptance verification and CI merge gate">
+<meta property="og:description" content="Green tests can miss a requirement. Verify recorded acceptance evidence before merging AI-agent changes.">
 <meta property="og:url" content="https://okproof.github.io/okproof/">
 <meta property="og:image" content="https://raw.githubusercontent.com/okproof/okproof/main/docs/assets/social-preview.png">
 <meta property="og:image:alt" content="okproof: acceptance evidence for pull requests">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="okproof: check acceptance-criterion evidence in pull requests">
-<meta name="twitter:description" content="Your agent says it's done. okproof evaluates each criterion's recorded evidence and gates the merge.">
+<meta name="twitter:title" content="okproof: AI coding agent acceptance verification and CI merge gate">
+<meta name="twitter:description" content="Green tests can miss a requirement. Verify recorded acceptance evidence before merging AI-agent changes.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/okproof/okproof/main/docs/assets/social-preview.png">
 <meta name="theme-color" content="#0a6b3a">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -42,12 +42,16 @@
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header"><div class="wrap"><a class="brand" href="index.html">okproof</a><nav aria-label="Main"><a href="index.html" aria-current="page">Home</a><a href="reference.html">Reference</a><a href="readme.html">Documentation</a><a href="why.html">Why</a><a href="trust.html">Trust model</a><a href="stable-ids.html">Stable ids</a><a href="changelog.html">Changelog</a><a href="https://github.com/okproof/okproof" rel="noopener">GitHub</a></nav></div></header>
-<main id="main" class="wrap">
-<section class="hero">
-<h1>Your agent says it's done. okproof checks the evidence, criterion by criterion.</h1>
-<p class="lead">okproof compares a pull request with the acceptance criteria in its issue. Each criterion receives a verdict, such as met, failed, unproven or untested. The configured merge check fails until every required criterion is met. It is for teams that let coding agents (or people) open pull requests and want evidence that the work does what the issue asked.</p>
-<p><a class="button" href="#quick-start">Quick start</a><a class="button secondary" href="reference.html">Read the reference</a><a class="button secondary" href="https://github.com/okproof/okproof" rel="noopener">View on GitHub</a></p>
+<main id="main" class="wrap showcase">
+<section class="hero enterprise-hero">
+<div class="hero-copy"><p class="eyebrow">Open-source acceptance verification · CI / MCP</p>
+<h1>Green tests are not the same as <span>proven requirements.</span></h1>
+<p class="lead">Connect acceptance criteria to recorded tests, expose missing evidence, and gate AI-agent changes in CI. Every criterion gets an explicit verdict under your configured evidence policy.</p>
+<p class="hero-actions"><a class="button" href="#quick-start">Get started</a><a class="button secondary" href="#enterprise-demo">Explore enterprise demo</a><a class="text-link" href="https://github.com/okproof/okproof" rel="noopener">View on GitHub</a><a class="text-link" href="#activity-title">Activity records</a></p></div>
+<div class="proof-diagram" aria-label="Conceptual evidence flow, not actual test results"><p class="diagram-kicker">How evidence reaches a merge gate</p><ol><li><span class="node-icon" aria-hidden="true">01</span><div><strong>Requirement</strong><small>What the issue actually asks</small></div></li><li><span class="node-icon" aria-hidden="true">02</span><div><strong>Native test evidence</strong><small>Observed runner results and tags</small></div></li><li><span class="node-icon" aria-hidden="true">03</span><div><strong>Criterion verdict</strong><small>Missing proof remains visible</small></div></li><li><span class="node-icon" aria-hidden="true">04</span><div><strong>Required CI gate</strong><small>Merge only under accepted policy</small></div></li></ol><p class="diagram-note">Conceptual workflow · not a live result</p></div>
 </section>
+<section class="activity-section" aria-labelledby="activity-title"><div class="section-heading"><p class="eyebrow">Project activity</p><h2 id="activity-title">Measured activity, dated and sourced.</h2></div>{{activity}}</section>
+<section class="enterprise-demo" aria-labelledby="enterprise-demo"><div class="section-heading"><p class="eyebrow">Executable enterprise walkthrough</p><h2 id="enterprise-demo">An evidence gate for a multi-tenant rollout service.</h2></div><p>Explore a fictional feature-flag service with tenant boundaries, deterministic rollout, idempotent changes, competing revisions and emergency rollback. The walkthrough separates a passing but incomplete test run, a fully exercised scenario, and an isolated regression. Read the actual native reports and gate output, not a simulated success counter. The walkthrough uses published v0.6.2 compatibility-mode evidence; native Node JUnit omits assertion counts, so strict assertions remain unproven without permitted additional evidence.</p>{{enterprisePoster}}<p><a class="button" href="{{enterpriseLink}}" rel="noopener">Run the enterprise walkthrough</a><a class="button secondary" href="trust.html">Read the evidence limits</a></p></section>
 
 <h2 id="quick-start">Quick start</h2>
 <p id="install">In an existing Node.js 20+ project with Playwright Test configured, run:</p>

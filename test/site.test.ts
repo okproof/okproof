@@ -86,6 +86,13 @@ test('site: Pages rebuilds when an index, its generator, or the version changes'
   for (const file of ['llms.txt', 'llms-full.txt', 'scripts/make-llms.mjs', 'package.json']) {
     assert.ok(workflow.includes(`- '${file}'`), `Pages should watch ${file}`);
   }
+  // The site builder now consumes the enterprise README and named media. Keep
+  // those triggers inside push.paths (not a comment or another job's input).
+  const pushPaths = workflow.match(/^  push:\r?\n    branches: \[main\]\r?\n    paths:\r?\n((?:      - '[^'\r\n]+'\r?\n)+)/m)?.[1];
+  assert.ok(pushPaths, 'Pages must watch paths for main pushes');
+  const filters = [...pushPaths.matchAll(/^      - '([^']+)'$/gm)].map(m => m[1]);
+  assert.ok(filters.includes('examples/enterprise-rollout/**'), 'README-only and other walkthrough source changes trigger Pages');
+  assert.ok(filters.includes('docs/assets/enterprise-rollout-*'), 'poster-only or video-only changes trigger Pages');
   assert.ok(workflow.includes('node scripts/make-llms.mjs --check'), 'Pages should reject a stale full index');
 });
 

@@ -6,6 +6,8 @@ on:
     paths:
       - 'site/**'
       - 'docs/*.md'
+      - 'examples/enterprise-rollout/**'
+      - 'docs/assets/enterprise-rollout-*'
       - 'README.md'
       - 'WHY.md'
       - 'CHANGELOG.md'

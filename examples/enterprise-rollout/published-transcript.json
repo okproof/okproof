@@ -1,0 +1,272 @@
+{
+  "version": "0.6.2",
+  "nodeVersion": "v24.24.0",
+  "policy": "default compatibility; strict unknown assertions control run separately",
+  "scenarios": [
+    {
+      "name": "missing",
+      "runnerCommand": "DEMO_OMIT_EMERGENCY=1 node --test --test-reporter=junit rollout.test.mjs",
+      "runnerExit": 0,
+      "runnerCounts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0
+      },
+      "gateCommand": "okproof gate --format junit --results results.xml",
+      "gateExit": 1,
+      "criteria": [
+        {
+          "id": "701.tenant-boundary",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.deterministic-allocation",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.idempotency",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.optimistic-revision",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.emergency-kill",
+          "verdict": "untested",
+          "level": 0,
+          "required": 2
+        },
+        {
+          "id": "701.audit-history",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        }
+      ],
+      "gateOutput": "warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.\n#701 criterion 701.emergency-kill is untested: Emergency kill takes precedence over competing rollout changes, latches disabled evaluation, and rejects stale or reopening writes.\n",
+      "evidence": "missing.junit.xml"
+    },
+    {
+      "name": "complete",
+      "runnerCommand": "node --test --test-reporter=junit rollout.test.mjs",
+      "runnerExit": 0,
+      "runnerCounts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "skipped": 0
+      },
+      "gateCommand": "okproof gate --format junit --results results.xml",
+      "gateExit": 0,
+      "criteria": [
+        {
+          "id": "701.tenant-boundary",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.deterministic-allocation",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.idempotency",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.optimistic-revision",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.emergency-kill",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.audit-history",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        }
+      ],
+      "gateOutput": "#701: 6/6 criteria met\nwarning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.\n",
+      "evidence": "complete.junit.xml"
+    },
+    {
+      "name": "regression",
+      "runnerCommand": "node --test --test-reporter=junit rollout.test.mjs",
+      "runnerExit": 1,
+      "runnerCounts": {
+        "tests": 6,
+        "pass": 5,
+        "fail": 1,
+        "skipped": 0
+      },
+      "gateCommand": "okproof gate --format junit --results results.xml",
+      "gateExit": 1,
+      "criteria": [
+        {
+          "id": "701.tenant-boundary",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.deterministic-allocation",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.idempotency",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.optimistic-revision",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.emergency-kill",
+          "verdict": "failed",
+          "level": 0,
+          "required": 2
+        },
+        {
+          "id": "701.audit-history",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        }
+      ],
+      "gateOutput": "warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.\n#701 criterion 701.emergency-kill is failed: Emergency kill takes precedence over competing rollout changes, latches disabled evaluation, and rejects stale or reopening writes.\n",
+      "evidence": "regression.junit.xml"
+    },
+    {
+      "name": "strict",
+      "runnerCommand": "node --test --test-reporter=junit rollout.test.mjs",
+      "runnerExit": 0,
+      "runnerCounts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "skipped": 0
+      },
+      "gateCommand": "okproof gate --format junit --results results.xml --strict-assertions",
+      "gateExit": 1,
+      "criteria": [
+        {
+          "id": "701.tenant-boundary",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        },
+        {
+          "id": "701.deterministic-allocation",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        },
+        {
+          "id": "701.idempotency",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        },
+        {
+          "id": "701.optimistic-revision",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        },
+        {
+          "id": "701.emergency-kill",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        },
+        {
+          "id": "701.audit-history",
+          "verdict": "unproven",
+          "level": 1,
+          "required": 2
+        }
+      ],
+      "gateOutput": "warning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.\n#701 criterion 701.tenant-boundary is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"tenant boundary rejects cross-tenant reads and writes [okproof:701.tenant-boundary]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. An authenticated operator cannot read or mutate another tenant's flag; a viewer cannot mutate its own tenant.\n#701 criterion 701.deterministic-allocation is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"deterministic tenant allocation expands monotonically [okproof:701.deterministic-allocation]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. Repeated evaluation for the same subject is stable and increasing the rollout preserves enabled subjects and 100 percent enables all sampled subjects.\n#701 criterion 701.idempotency is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"duplicate idempotency keys replay exact result without additional commits [okproof:701.idempotency]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. A repeated mutation key replays the committed result without an additional version or audit event; changed payload conflicts.\n#701 criterion 701.optimistic-revision is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"optimistic concurrency commits exactly one competing revision [okproof:701.optimistic-revision]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. Competing writes based on one revision commit exactly one update; the stale writer does not change committed state.\n#701 criterion 701.emergency-kill is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"emergency kill dominates stale and later rollout writes [okproof:701.emergency-kill]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. Emergency kill takes precedence over competing rollout changes, latches disabled evaluation, and rejects stale or reopening writes.\n#701 criterion 701.audit-history is UNPROVEN (insufficient assertion evidence): assertion counts are unknown for \"audit history is ordered tenant-scoped and excludes rejected writes [okproof:701.audit-history]\": use an assertion-aware reporter or qualifying source lint where permitted, then re-run. Audit history is ordered by committed revision, records actor and action, excludes rejected writes, and stays tenant-scoped.\n",
+      "evidence": "strict.junit.xml"
+    },
+    {
+      "name": "baseline",
+      "runnerCommand": "DEMO_OMIT_EMERGENCY=1 node --test --test-reporter=junit rollout.test.mjs",
+      "runnerExit": 0,
+      "runnerCounts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0
+      },
+      "gateCommand": "okproof gate --format junit --results results.xml --baseline 6",
+      "gateExit": 1,
+      "criteria": [
+        {
+          "id": "701.tenant-boundary",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.deterministic-allocation",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.idempotency",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.optimistic-revision",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        },
+        {
+          "id": "701.emergency-kill",
+          "verdict": "partial",
+          "level": 0,
+          "required": 2
+        },
+        {
+          "id": "701.audit-history",
+          "verdict": "met",
+          "level": 2,
+          "required": 2
+        }
+      ],
+      "gateOutput": "warning: the test results look incomplete: 5 testcases is fewer than the baseline of 6. A failing result may be missing; re-run the tests before trusting a met criterion.\nwarning: the criteria were not compared with a base branch, so a criterion edited after its tests were written (weakened) is not detected. Pass --base <ref> to the gate (the Action does this on pull requests); okproof doctor checks the setup.\n#701 criterion 701.emergency-kill is partial: the test run looks incomplete, so nothing covers it. no test claimed this in a run that looks incomplete: 5 testcases is fewer than the baseline of 6 Emergency kill takes precedence over competing rollout changes, latches disabled evaluation, and rejects stale or reopening writes.\n",
+      "evidence": "baseline.junit.xml"
+    }
+  ]
+}

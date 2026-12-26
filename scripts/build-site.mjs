@@ -1,6 +1,7 @@
 // Builds the static docs site (GitHub Pages) with no dependencies.
 //
 //   node scripts/build-site.mjs [--root <dir>] [--out <dir>]
+//   node scripts/build-site.mjs [--root <dir>] --write-activity-doc  # reviewed snapshot mirror
 //
 // Reads README.md, WHY.md, CHANGELOG.md and docs/*.md from --root (default: the
 // current directory), copies the hand-written files in <root>/site, converts the
@@ -9,7 +10,7 @@
 // (default <root>/_site). The markdown converter handles only the subset the
 // docs use and never passes raw HTML through: every character of the source is
 // escaped.
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 
 /** True for a regular file or folder, false for a symbolic link: the site is built from files in the repository, never from where a link points. */
 const notLink = (p) => !lstatSync(p).isSymbolicLink();
@@ -507,6 +508,8 @@ const DESCRIPTIONS = {
   'WHY.md':
     'The idea behind okproof: judge each acceptance criterion with evidence, count silence against the claim, and never let the author grade the work.',
   'CHANGELOG.md': 'Release notes for okproof, newest first.',
+  'examples/enterprise-rollout/README.md': 'Executable feature-flag rollout example demonstrating native tests, missing acceptance evidence, and merge-gate regression checks with okproof.',
+  'docs/README.md': 'Documentation for okproof: set up acceptance evidence, verify AI coding agent changes, configure merge gates, and explore the enterprise rollout walkthrough.',
   'docs/trust.md':
     'What okproof can and cannot guarantee, and why CODEOWNERS plus required review is the real control for proof files and ledgers.',
   'docs/stable-ids.md':
@@ -545,10 +548,12 @@ export function discoverSources(root) {
   if (existsSync(docs) && notLink(docs)) {
     for (const f of readdirSync(docs).filter((n) => n.endsWith('.md') && notLink(join(docs, n))).sort()) list.push(`docs/${f}`);
   }
+  const enterprise = 'examples/enterprise-rollout/README.md';
+  if (existsSync(join(root, enterprise)) && notLink(join(root, 'examples')) && notLink(join(root, 'examples', 'enterprise-rollout')) && notLink(join(root, enterprise)) && lstatSync(join(root, enterprise)).isFile()) list.push(enterprise);
   if (existsSync(join(root, 'CHANGELOG.md')) && notLink(join(root, 'CHANGELOG.md'))) list.push('CHANGELOG.md');
   return list.map((src) => {
     const base = basename(src, '.md').toLowerCase();
-    const out = src === 'README.md' ? 'reference.html' : `${base.replace(/[^a-z0-9-]/g, '-')}.html`;
+    const out = src === 'README.md' ? 'reference.html' : src === enterprise ? 'enterprise-rollout.html' : `${base.replace(/[^a-z0-9-]/g, '-')}.html`;
     return { src, out };
   });
 }
@@ -570,7 +575,7 @@ function layout({ title, description, canonical, body, active }) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:image" content="${SOCIAL_IMAGE}">
-<meta property="og:image:alt" content="okproof: every acceptance criterion proven by a passing test">
+<meta property="og:image:alt" content="okproof: acceptance evidence for pull requests">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
@@ -588,6 +593,80 @@ ${body}
 </body>
 </html>
 `;
+}
+
+// Reviewed aggregate data only. No credentials, network requests, or current-clock
+// dependency. A failed refresh must keep the last validated file unchanged.
+function keys(value, wanted) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === wanted.length && wanted.every(k => Object.hasOwn(value, k));
+}
+const dateMs = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? ms : NaN;
+};
+const period = (x, days) => dateMs(x.end) - dateMs(x.start) === (days - 1) * 86400000;
+const count = value => Number.isSafeInteger(value) && value >= 0;
+export function readActivity(root) {
+  let fd;
+  const path = join(root, 'site', 'activity-snapshot.json');
+  try {
+    if (!notLink(join(root, 'site'))) return null;
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const opened = fstatSync(fd), entry = lstatSync(path);
+    if (!opened.isFile() || !entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino || opened.size > 4096) return null;
+    // A fixed-size read also bounds a file that changes after fstat.
+    const bytes = Buffer.alloc(4097);
+    let length = 0;
+    while (length < bytes.length) {
+      const n = readSync(fd, bytes, length, bytes.length - length, null);
+      if (n === 0) break;
+      length += n;
+    }
+    if (length > 4096) return null;
+    const a = JSON.parse(bytes.subarray(0, length).toString('utf8'));
+    if (!keys(a, ['schemaVersion', 'github', 'npm']) || a.schemaVersion !== 1
+        || !keys(a.github, ['start', 'end', 'clones', 'uniqueCloners']) || !keys(a.npm, ['start', 'end', 'downloads'])
+        || !period(a.github, 14) || !period(a.npm, 7) || !count(a.github.clones) || !count(a.github.uniqueCloners)
+        || !count(a.npm.downloads) || a.github.uniqueCloners > a.github.clones) return null;
+    return a;
+  } catch { return null; }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const activityCaveat = 'These are activity counts, not unique people, installs, customers or adoption. Clone events and downloads can include automation and repeats. Reporting periods differ. This is a dated snapshot, not a live counter.';
+const unavailableActivity = 'Activity data unavailable. No verified snapshot was provided; counts are not estimated.';
+const sourceHref = a => `https://api.npmjs.org/downloads/point/${a.npm.start}:${a.npm.end}/okproof`;
+const activityRows = a => [
+  ['GitHub clone events', fmt(a.github.clones), a.github.start, a.github.end],
+  ['GitHub unique cloners (GitHub deduplication)', fmt(a.github.uniqueCloners), a.github.start, a.github.end],
+  ['npm package downloads', fmt(a.npm.downloads), a.npm.start, a.npm.end],
+];
+export function activityMarkdown(a) {
+  if (!a) return unavailableActivity;
+  return ['Verified historical reporting periods (UTC, inclusive).', '', '| Metric | Count | Reporting period (UTC) |', '| --- | ---: | --- |',
+    ...activityRows(a).map(([label, value, start, end]) => `| ${label} | ${value} | ${start} to ${end} |`), '',
+    `Sources: [GitHub Traffic](https://github.com/okproof/okproof/graphs/traffic) (repository push access required) · [npm downloads API](${sourceHref(a)}).`, '', activityCaveat].join('\n');
+}
+function activityHTML(a) {
+  if (!a) return `<p class="activity-unavailable">${unavailableActivity}</p>`;
+  return `<dl class="activity-grid">${activityRows(a).map(([label, value, start, end]) => `<div class="activity-card"><dt>${esc(label)}</dt><dd class="activity-count">${esc(value)}</dd><dd class="activity-period"><time datetime="${start}">${start}</time> to <time datetime="${end}">${end}</time> UTC</dd></div>`).join('')}</dl>
+<p class="activity-note">${activityCaveat}</p><p class="activity-note">Sources: <a href="https://github.com/okproof/okproof/graphs/traffic">GitHub Traffic</a> (push access required) · <a href="${esc(sourceHref(a))}">npm downloads API</a></p>`;
+}
+const ACTIVITY_BLOCK = /<!-- activity:start -->[\s\S]*?<!-- activity:end -->/;
+function renderActivityDoc(md, activity) {
+  return md.replace(ACTIVITY_BLOCK, `<!-- activity:start -->\n\n${activityMarkdown(activity)}\n\n<!-- activity:end -->`);
+}
+function enterprisePoster(root, out) {
+  const assets = join(root, 'docs', 'assets');
+  const path = join(assets, 'enterprise-rollout-poster.png');
+  // Only publish the exact named, repository-owned poster after the demo/media lane exists.
+  if (!existsSync(path) || !notLink(join(root, 'docs')) || !notLink(assets) || !notLink(path) || !lstatSync(path).isFile() || lstatSync(path).size > 4 * 1024 * 1024) return '';
+  copyFileSync(path, join(out, 'enterprise-rollout-poster.png'));
+  const video = join(assets, 'enterprise-rollout-demo.mp4');
+  const videoLink = existsSync(video) && notLink(video) && lstatSync(video).isFile() ? ` · <a href="${RAW_URL}docs/assets/enterprise-rollout-demo.mp4">Watch the recorded demo (MP4)</a>` : '';
+  return `<figure class="enterprise-poster"><img src="enterprise-rollout-poster.png" width="1600" height="900" loading="lazy" decoding="async" alt="Three real runs of the enterprise rollout demo comparing native test execution and okproof’s acceptance gate"><figcaption><a href="${REPO_URL}/tree/main/examples/enterprise-rollout">Read the executable walkthrough and transcript</a>${videoLink}.</figcaption></figure>`;
 }
 
 export function buildSite({ root = process.cwd(), out = join(root, '_site') } = {}) {
@@ -617,6 +696,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(publishedVersion)) {
     throw new Error('site/published-version.txt must contain a stable version (X.Y.Z)');
   }
+  const activity = readActivity(root);
   const sources = discoverSources(root);
   const outBySrc = new Map(sources.map((s) => [s.src, s.out]));
 
@@ -627,11 +707,12 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
   const siteDir = join(root, 'site');
   if (existsSync(siteDir) && notLink(siteDir)) {
     for (const f of readdirSync(siteDir)) {
-      if (f === 'published-version.txt') continue;
+      if (f === 'published-version.txt' || f === 'activity-snapshot.json') continue;
       const from = join(siteDir, f);
       if (!notLink(from)) continue;
       if (/\.(html|xml|txt|css|svg)$/.test(f)) {
-        const text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, publishedVersion);
+        let text = readFileSync(from, 'utf8').replace(/\{\{version\}\}/g, publishedVersion);
+        if (f === 'index.html') text = text.replace('{{activity}}', activityHTML(activity)).replace('{{enterprisePoster}}', enterprisePoster(root, out)).replace('{{enterpriseLink}}', outBySrc.get('examples/enterprise-rollout/README.md') ?? `${REPO_URL}/tree/main/examples/enterprise-rollout`);
         writeFileSync(join(out, f), text);
       } else copyFileSync(from, join(out, f));
     }
@@ -671,6 +752,7 @@ export function buildSite({ root = process.cwd(), out = join(root, '_site') } = 
       },
     };
     let md = readFileSync(join(root, src), 'utf8');
+    if (src === 'docs/README.md') md = renderActivityDoc(md, activity).replace('<!-- activity:start -->', '').replace('<!-- activity:end -->', '');
     // badge rows are noise on a docs page
     md = md.split(/\r?\n/).filter((l) => !/^\s*\[!\[.*\]\(.*\)\]\(.*\)\s*$/.test(l)).join('\n');
     md = withoutHtmlHeader(md);
@@ -707,6 +789,50 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     return k >= 0 ? args[k + 1] : undefined;
   };
   const root = opt('--root') ?? process.cwd();
+  if (args.includes('--write-activity-doc')) {
+    const activity = readActivity(root);
+    if (!activity) throw new Error('Cannot refresh the docs mirror without a valid aggregate snapshot');
+    const docs = join(root, 'docs');
+    const file = join(docs, 'README.md');
+    // Explicit local maintenance command; refuse obvious path redirection and
+    // read/write the same bounded file handle. Not a hostile-filesystem sandbox.
+    const rootEntry = lstatSync(root), parent = lstatSync(docs), initial = lstatSync(file);
+    if (!rootEntry.isDirectory() || !parent.isDirectory() || !initial.isFile()) {
+      throw new Error('Activity mirror requires a regular docs/README.md and non-symlink root/docs directories');
+    }
+    const fd = openSync(file, constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      const opened = fstatSync(fd), entry = lstatSync(file), currentParent = lstatSync(docs), currentRoot = lstatSync(root);
+      const same = (x, y) => x.dev === y.dev && x.ino === y.ino;
+      if (!opened.isFile() || !entry.isFile() || !same(initial, opened) || !same(entry, opened)
+          || !currentParent.isDirectory() || !same(parent, currentParent)
+          || !currentRoot.isDirectory() || !same(rootEntry, currentRoot)) throw new Error('Activity mirror path changed');
+      const bytes = Buffer.alloc(256 * 1024 + 1);
+      if (opened.size >= bytes.length) throw new Error('Activity mirror exceeds size limit');
+      let length = 0;
+      while (length < bytes.length) {
+        const n = readSync(fd, bytes, length, bytes.length - length, length);
+        if (!n) break;
+        length += n;
+      }
+      if (length >= bytes.length) throw new Error('Activity mirror exceeds size limit');
+      const current = bytes.subarray(0, length).toString('utf8');
+      if (!ACTIVITY_BLOCK.test(current)) throw new Error('Missing activity mirror markers');
+      const updated = Buffer.from(renderActivityDoc(current, activity));
+      if (updated.length >= bytes.length) throw new Error('Activity mirror exceeds size limit');
+      if (!updated.equals(bytes.subarray(0, length))) {
+        let written = 0;
+        while (written < updated.length) {
+          const n = writeSync(fd, updated, written, updated.length - written, written);
+          if (!n) throw new Error('Could not write activity mirror');
+          written += n;
+        }
+        ftruncateSync(fd, written);
+      }
+    } finally { closeSync(fd); }
+    console.log('Refreshed docs activity mirror from reviewed aggregate');
+    process.exit(0);
+  }
   const { out, pages } = buildSite({ root, out: opt('--out') ?? join(resolve(root), '_site') });
   console.log(`Built ${pages.length} pages into ${out}`);
 }

@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "github": { "start": "2026-12-12", "end": "2026-12-25", "clones": 10485, "uniqueCloners": 849 },
+  "npm": { "start": "2026-12-19", "end": "2026-12-25", "downloads": 1101 }
+}
