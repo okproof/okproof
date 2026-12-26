@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { devNull, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const source = fileURLToPath(new URL('../scripts/dco-check.mjs', import.meta.url));
@@ -12,17 +12,26 @@ const author = 'Original Author <author@example.org>';
 const committer = 'Commit Integrator <integrator@example.org>';
 
 function fixture(t: import('node:test').TestContext, ambient: NodeJS.ProcessEnv = process.env) {
-  const cwd = mkdtempSync(join(tmpdir(), 'okproof-dco-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const scratch = mkdtempSync(join(resolve(tmpdir()), 'okproof-dco-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const cwd = join(scratch, 'repo');
+  mkdirSync(cwd);
+  // Git for Windows does not reliably accept Node's device path as a config file.
+  // Use a genuinely empty regular file outside the fixture repository instead.
+  const configPath = join(scratch, 'empty-gitconfig');
+  writeFileSync(configPath, '', { flag: 'wx' });
   // No Git environment inherited from a developer shell may redirect these writes
   // to another repository or load caller config, hooks, identities or object stores.
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(ambient)
     .filter(([key]) => !/^GIT_/i.test(key)));
   Object.assign(env, {
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: configPath,
     GIT_AUTHOR_NAME: 'Original Author', GIT_AUTHOR_EMAIL: 'author@example.org',
     GIT_COMMITTER_NAME: 'Commit Integrator', GIT_COMMITTER_EMAIL: 'integrator@example.org',
   });
+  const globalConfig = statSync(env.GIT_CONFIG_GLOBAL!);
+  assert.ok(globalConfig.isFile(), 'the isolated global Git config must be a regular file');
+  assert.equal(globalConfig.size, 0, 'the isolated global Git config must be empty');
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env }).trim();
   git('init', '-q', '-b', 'main', '--template=');
   git('config', 'commit.gpgsign', 'false');
