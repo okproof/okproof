@@ -75,7 +75,10 @@ test('ledger markdown cells are one line and carry no live HTML, mentions, code 
       const row = md.split('\n').find((l) => l.startsWith('| 1.1'))!;
       assert.ok(row, 'the row stays on one line');
       assert.ok(row.endsWith('|'));
-      assert.doesNotMatch(row, /[<>`]/);
+      const withoutControlledSpans = row.replaceAll('`http://evil.test`', '').replaceAll('`http://evil.test/p.png`', '');
+      // A generated literal URL span is intentional; user-supplied code/HTML remains escaped.
+      if (h.includes('http://evil.test')) assert.match(row, /`http:\/\/evil\.test(?:\/p\.png)?`/);
+      assert.doesNotMatch(withoutControlledSpans, /[<>`]/);
       assert.doesNotMatch(row, /@\w/);
       assert.doesNotMatch(row, /\[x\]\(http:\/\/evil/);
       assert.doesNotMatch(row, /[\u0000-\u0008\u000b-\u001f]/);
@@ -84,7 +87,7 @@ test('ledger markdown cells are one line and carry no live HTML, mentions, code 
   }
   assert.equal(safeCell('plain text, 100% fine'), 'plain text, 100% fine');
   assert.equal(safeCell('a|b\\'), 'a\\|b\\\\');
-  assert.equal(safeCell('x &#10; y'), 'x &amp;#10; y');
+  assert.equal(safeCell('x &#10; y'), 'x `&#10;` y'); // visible literal entity, never an active newline
   assert.equal(safeCell('add a real assertion: a [okproof:7.1]'), 'add a real assertion: a [okproof:7.1]', 'a plain tag stays readable');
   assert.ok(!safeCell('[x](http://evil.test)').includes('](') && !safeCell('![i](http://e.test/p.png)').includes('!['), 'link and image syntax is broken');
   const titled = renderLedgerMarkdown({ ...ledger('t', 't'), title: 'Hi\n<b>@x</b>' });

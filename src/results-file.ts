@@ -1,12 +1,21 @@
 // Reading a test-results file (JUnit XML or CTRF JSON) with a byte cap before buffering.
-import { open } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, stat, type FileHandle } from 'node:fs/promises';
 import { MAX_RESULTS_BYTES } from './junit.js';
 
 export type CheckResultBytes = (bytes: number) => void;
 
+/** A stat before open rejects known FIFOs/devices. O_NONBLOCK on platforms
+ * that provide it also avoids blocking if a regular file is replaced by a FIFO
+ * before open. The caller checks the returned handle again before reading. */
+export async function openResultsFile(path: string): Promise<FileHandle> {
+  if (!(await stat(path)).isFile()) throw new Error(`${JSON.stringify(path)} is not a regular file; give the path of a test-results file.`);
+  return open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+}
+
 /** Reads completed results and returns the exact bytes read, including a possible UTF-8 byte-order mark. */
 export async function readResultsFileWithSize(path: string, max: number = MAX_RESULTS_BYTES, checkBytes?: CheckResultBytes): Promise<{ text: string; bytes: number }> {
-  const fh = await open(path, 'r');
+  const fh = await openResultsFile(path);
   try {
     const st = await fh.stat();
     // A FIFO or device reports size 0 and could then be read without end.

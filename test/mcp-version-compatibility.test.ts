@@ -95,8 +95,18 @@ for (const { requested, negotiated } of negotiations) {
     assert.deepEqual(Object.keys(called).sort(), ['id', 'jsonrpc', 'result']);
     assert.equal(called.jsonrpc, '2.0');
     assert.equal(called.id, 'status');
-    assert.deepEqual(Object.keys(called.result), ['content']);
-    assert.equal(called.result.content.length, 1);
+    if (negotiated === '2025-06-18') {
+      assert.equal(status.outputSchema.type, 'object');
+      assert.deepEqual(Object.keys(called.result).sort(), ['content','structuredContent']);
+      assert.equal(called.result.content.length, 2);
+      assert.deepEqual(JSON.parse(called.result.content[1].text), called.result.structuredContent);
+      assert.equal(called.result.structuredContent.done, false);
+      assert.equal(called.result.structuredContent.total, 1);
+    } else {
+      assert.equal(status.outputSchema, undefined);
+      assert.deepEqual(Object.keys(called.result), ['content']);
+      assert.equal(called.result.content.length, 1);
+    }
     const item = called.result.content[0];
     assert.deepEqual(Object.keys(item).sort(), ['text', 'type']);
     assert.equal(item.type, 'text');
