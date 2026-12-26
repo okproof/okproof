@@ -4,7 +4,7 @@
 #    `npm view okproof@<v> dist.integrity` prints it as base64, `node -e "console.log(Buffer.from('<base64>','base64').toString('hex'))"` makes it hex)
 #   docker run --rm -v "$PWD:/work" okproof/okproof:0.6.1 check
 # The base image is pinned by digest (node:22-alpine); Dependabot's docker ecosystem can keep it current.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 ARG OKPROOF_VERSION=0.6.1
 # SHA-512 (hex) of okproof-${OKPROOF_VERSION}.tgz as published on npm. The build fails if the download does not match.
