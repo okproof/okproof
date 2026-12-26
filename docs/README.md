@@ -1,5 +1,7 @@
 # okproof documentation
 
+**Ship with evidence, not assumptions.**
+
 Every page in this folder, grouped by what you are trying to do. New here? Read the [README](../README.md), then
 [Proof files, tags, ledger and the merge gate](proof-files-and-gate.md).
 

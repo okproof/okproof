@@ -29,6 +29,17 @@ test('enterprise homepage exposes dated verified aggregates, evidence walkthroug
   assert.equal(mirror, mod.activityMarkdown(mod.readActivity(repo)), 'reviewed GitHub docs mirror agrees with sole JSON record');
   assert.doesNotMatch(docs!, /activity:start|activity:end/);
 });
+test('public entry points share the approved product positioning without dropping evidence caveats', t => {
+  const out = mkdtempSync(join(tmpdir(), 'okproof-site-positioning-')); t.after(() => rmSync(out, { recursive: true, force: true }));
+  const [home, docs] = run(repo, out);
+  const line = 'Ship with evidence, not assumptions.';
+  const heading = home!.match(/<h1>([\s\S]*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '');
+  assert.equal(heading, line, 'homepage headline');
+  for (const html of [docs!, readFileSync(join(out, 'reference.html'), 'utf8')]) assert.ok(html.includes(line), 'rendered docs use approved line');
+  for (const name of ['README.md', 'docs/README.md', 'llms.txt', 'llms-full.txt']) assert.ok(readFileSync(join(repo, name), 'utf8').includes(line), `${name} uses approved line`);
+  for (const name of ['og:description', 'twitter:description']) assert.ok(home!.includes(`${name}" content="${line}`), `${name} uses approved line`);
+  assert.match(home!, /unknown counts need enabled and permitted source lint/);
+});
 test('invalid and missing activity sources never render invented or stale numbers; valid source updates both surfaces', t => {
   const root = mkdtempSync(join(tmpdir(), 'okproof-site-metrics-')); t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root,'site')); mkdirSync(join(root,'docs'));

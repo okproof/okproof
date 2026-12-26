@@ -7,9 +7,9 @@
 
 # okproof
 
-**A green build can still miss a requirement.**
+**Ship with evidence, not assumptions.**
 
-okproof links acceptance criteria to test results. It shows what passed, what failed, and what was never tested.
+okproof is an open-source acceptance-evidence layer for AI-agent-generated software. It links acceptance criteria to recorded test results, showing what passed, what failed, and what was never tested.
 
 [![npm](https://img.shields.io/npm/v/okproof.svg)](https://www.npmjs.com/package/okproof)
 [![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
