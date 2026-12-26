@@ -97,6 +97,45 @@ test('shard assessment aggregates owned counts but preserves unknown-shard and b
   assert.ok((await assessMetas([inspectJUnit(mixed), abort], {})).partial?.reasons.some(x => x.includes('aborted')));
 });
 
+test('native JUnit shard count errors cannot cancel when declared scopes exclude unrelated rows', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-count-shards-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const source = (direct: boolean) => 'import { describe, it, test } from "node:test"; describe("Palette",()=>{it("blue",()=>{});it("green",()=>{});});' + (direct ? 'test("direct",()=>{});' : '');
+  const native = async (file: string, direct: boolean) => {
+    await writeFile(join(cwd, file), source(direct));
+    const result = spawnSync(process.execPath, ['--test', '--test-reporter=junit', file], { cwd, env: cleanEnv({ NODE_TEST_CONTEXT: undefined }), encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const mixedXml = await native('mixed.test.mjs', true);
+  const wholeXml = await native('whole.test.mjs', false);
+  const mixedMeta = inspectJUnit(mixedXml);
+  const wholeMeta = inspectJUnit(wholeXml);
+  assert.deepEqual([mixedMeta.declared, scoped(mixedMeta), mixedMeta.testcases], [2, 2, 3]);
+  assert.deepEqual([wholeMeta.declared, scoped(wholeMeta), wholeMeta.testcases], [2, undefined, 2]);
+  assert.deepEqual(await assessMetas([mixedMeta, wholeMeta], {}), {});
+  const omitGreen = (xml: string) => xml.replace(/<testcase name="green"[^>]*\/>/, '');
+  const missingMeta = inspectJUnit(omitGreen(mixedXml));
+  const extraMeta = inspectJUnit(wholeXml.replace(/ tests="2"/, ' tests="1"'));
+  assert.deepEqual([missingMeta.declared, scoped(missingMeta), missingMeta.testcases], [2, 1, 2]);
+  assert.deepEqual([extraMeta.declared, extraMeta.testcases], [1, 2]);
+  assert.deepEqual((await assessMetas([missingMeta, wholeMeta], {})).partial?.reasons,
+    ['the report summary says 4 tests but holds 3 testcases within the declared count scopes']);
+  const reason = '2 reports disagree with their own declared test counts despite matching merged totals';
+  for (const pair of [[missingMeta, extraMeta], [extraMeta, missingMeta]]) {
+    assert.deepEqual((await assessMetas(pair, {})).partial?.reasons, [reason]);
+    assert.deepEqual((await assessMetas(pair, { OKPROOF_BASELINE: '5' })).partial?.reasons,
+      ['4 testcases is fewer than the baseline of 5', reason]);
+  }
+  // Uncounted shards and legacy raw-only aggregates retain the existing policy.
+  const unknown = inspectJUnit(wholeXml.replace(/ tests="2"/, ''));
+  assert.equal(unknown.declared, undefined);
+  assert.deepEqual(await assessMetas([missingMeta, extraMeta, unknown], {}), {});
+  const legacyMissing = inspectJUnit(omitGreen(wholeXml));
+  assert.deepEqual([legacyMissing.declared, legacyMissing.testcases], [2, 1]);
+  assert.deepEqual(await assessMetas([legacyMissing, extraMeta], {}), {});
+});
+
 test('native Node JUnit mixed suite and direct tests preserve verdicts and unmatched criterion stays untested', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-count-scope-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));

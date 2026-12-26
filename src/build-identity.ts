@@ -168,6 +168,15 @@ export async function assessMetas(metas: ResultsMeta[], env: Record<string, stri
     ...(metas.find((m) => m.openCase !== undefined)?.openCase !== undefined ? { openCase: metas.find((m) => m.openCase !== undefined)!.openCase } : {}),
   };
   const partial = assessCompleteness(merged, await resolveBaseline(env.OKPROOF_BASELINE));
+  // Do not let opposing count errors cancel each other when suite ownership
+  // applies. Keep the existing aggregate and unknown-shard policies otherwise.
+  if (declaredScopeTestcases !== undefined && declared === declaredScopeTestcases) {
+    const mismatched = metas.filter(m => m.declared !== (m.declaredScopeTestcases ?? m.testcases)).length;
+    if (mismatched > 0) {
+      partial.partial = true;
+      partial.reasons.push(`${mismatched} reports disagree with their own declared test counts despite matching merged totals`);
+    }
+  }
   if (partial.partial) out.partial = partial;
   return out;
 }
