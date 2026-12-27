@@ -38,6 +38,31 @@ test('direct working-tree change recommends only explicitly linked tagged tests;
   assert.deepEqual(r.tests.map((x: {name:string;file:string;reasons:string[]})=>[x.name,x.file,x.reasons]), [['advances','test/counter.test.js',['src/advance.js']]]);
   assert.deepEqual(plan(cwd),r);
 });
+test('advisory planner requires credible top-level title claims, not comments or dormant declarations [okproof:174.1][okproof:174.2]', async t => {
+  const cases = [
+    ['comment', '// TODO [okproof:1.1]\ntest("resets [okproof:1.2]", () => { assert.equal(0, 0); });', 'full'],
+    ['body string', 'test("resets [okproof:1.2]", () => { assert.equal("[okproof:1.1]", "[okproof:1.1]"); });', 'full'],
+    ['block comment', '/* test("fake [okproof:1.1]", () => {}); */\ntest("resets [okproof:1.2]", () => { assert.equal(0, 0); });', 'full'],
+    ['skipped parent', 'test.skip("parent", t => { t.test("advances [okproof:1.1]", () => {}); });\ntest("resets", () => {});', 'full'],
+    ['dormant callback', 'const never = () => { test("advances [okproof:1.1]", () => {}); };\ntest("resets", () => {});', 'full'],
+    ['weak runnable', 'test("advances [okproof:1.1]", () => {});', 'selected'],
+    ['no tag', 'test("resets", () => {});', 'full'],
+  ] as const;
+  for (const [label, source, mode] of cases) {
+    const cwd=await fixture(t);
+    await writeFile(join(cwd,'test/counter.test.js'), 'const {test}=require("node:test");\nconst assert=require("node:assert/strict");\n'+source+'\n');
+    git(cwd,'add','.'); git(cwd,'commit','-qm','set fixture inventory');
+    const actual=spawnSync(process.execPath,['--test','--test-reporter=tap',join(cwd,'test/counter.test.js')],{cwd,encoding:'utf8',env:{...process.env,NODE_TEST_CONTEXT:undefined}});
+    assert.equal(actual.status,0,actual.stdout+actual.stderr);
+    assert.match(actual.stdout, mode==='selected'?/advances \[okproof:1\.1\]/:/resets/);
+    if(mode==='full') assert.doesNotMatch(actual.stdout,/advances|fake/);
+    await writeFile(join(cwd,'src/advance.js'),'export const advance = n => n+2;\n');
+    const r=plan(cwd);
+    assert.equal(r.mode,mode,label);
+    if(mode==='selected') assert.deepEqual(r.tests.map((x:{name:string;criteria:string[]})=>[x.name,x.criteria]),[['advances',['1.1']]]);
+    else {assert.deepEqual(r.tests,[],label);assert.ok(r.reasons.some((x:{code:string;criterion:string})=>x.code==='no-tagged-test'&&x.criterion==='1.1'),label);}
+  }
+});
 test('shared dependency change recommends the full suite [okproof:174.2]', async t => {
   const cwd = await fixture(t);
   await writeFile(join(cwd, 'src/shared.js'), 'export const seed = 1;\n');

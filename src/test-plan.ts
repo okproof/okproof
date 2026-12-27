@@ -5,7 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveCriteriaBaseInfo } from './criteria-diff.js';
 import { gitText } from './git-util.js';
-import { analyzeFile, discoverTestFiles, MAX_FILE_BYTES } from './lint.js';
+import { analyzeFile, discoverTestFiles, MAX_FILE_BYTES, plannerTitleClaims } from './lint.js';
 import { parseProof, readProofFileSafe, readRegularFileCapped } from './proof.js';
 import { isTestFile, repoRoot } from './worktree.js';
 
@@ -199,25 +199,34 @@ export async function createTestPlan(cwd:string, baseRef:string, linksPath:strin
       const scan=await discoverTestFiles(root,'.',true,true).catch(()=>undefined);
       if(!scan || scan.notes.length || !scan.files.length || !(await supportedInventory(root,scan.files).catch(()=>false))) reasons.push({code:'test-inventory-incomplete'});
       const covered=new Set<string>();
+      let uncertainTitle = false;
       for(const file of reasons.length ? [] : scan!.files) {
         try {
           const r=await readRegularFileCapped(file,MAX_FILE_BYTES);
           if('skipped' in r) {reasons.push({code:'test-inventory-incomplete'}); break;}
           const found=analyzeFile(file,r.text);
           if(found.tags.length>=5000) {reasons.push({code:'test-inventory-incomplete'}); break;}
+          const wanted = found.tags.filter(tag => criteria.has(tag.id));
+          if (!wanted.length) continue;
+          const titles = plannerTitleClaims(file, r.text);
+          const matchedTags = new Set<string>();
           for(const t of found.tests) {
             if(t.suite) continue; // suite tags do not identify runnable leaf tests
-            const claimed=[...new Set(t.ids.filter(id=>criteria.has(id)))].sort(ordered);
+            const credible = titles?.get(`${t.line}\0${t.name}`);
+            const claimed=[...new Set(t.ids.filter(id=>criteria.has(id) && credible?.has(id)))].sort(ordered);
             if(!claimed.length) continue;
+            for (const id of claimed) matchedTags.add(`${t.line}\0${id}`);
             claimed.forEach(id=>covered.add(id));
             const paths=[...new Set(claimed.flatMap(id=>[...criteria.get(id)!]))].sort(ordered);
             selected.push({file:relative(root,file).split(sep).join('/'),line:t.line,name:t.name,criteria:claimed,reasons:paths});
             if(selected.length>MAX_TESTS) break;
           }
+          if (wanted.some(tag => !matchedTags.has(`${tag.line}\0${tag.id}`))) uncertainTitle = true;
           if(selected.length>MAX_TESTS) {reasons.push({code:'test-limit'});break;}
         } catch {reasons.push({code:'test-inventory-incomplete'});break;}
       }
       for(const id of ids) if(!covered.has(id)) reasons.push({code:'no-tagged-test',criterion:id});
+      if (uncertainTitle && reasons.length===0) reasons.push({code:'test-inventory-incomplete'});
     }
   }
   selected.sort((a,b)=>ordered(a.file,b.file)||a.line-b.line||ordered(a.name,b.name));

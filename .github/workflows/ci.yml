@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # One required leg verifies immutable README targets against the actual Git history.
+          fetch-depth: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '0' || '1' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
@@ -42,11 +44,13 @@ jobs:
         id: install
       - name: Build compiled package
         id: build
-        run: npm run build
+        run: npm run build && node scripts/test-build-receipt.mjs record
       # The browser and verifier tests need Node 22 (global WebSocket); on Node 20 they skip themselves, so this leg covers everything else.
       - name: Run full test suite
         id: suite
-        run: node scripts/test.mjs
+        env:
+          OKPROOF_TEST_VERIFY_README_PINS: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '1' || '0' }}
+        run: node scripts/test.mjs --require-build-receipt
       # Independently collect required checks after a suite failure, but not
       # after cancellation or an unsuccessful prerequisite. The failed step
       # remains fatal to this job; none of these checks makes it green.
@@ -96,7 +100,7 @@ jobs:
       - name: Coverage report (informational)
         if: matrix.node == 22 && matrix.os == 'ubuntu-latest'
         continue-on-error: true
-        run: node scripts/test.mjs --coverage
+        run: node scripts/test.mjs --require-build-receipt --coverage
       - name: Pack smoke test
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.node == 22 && matrix.os == 'ubuntu-latest' }}
         run: npm run smoke -- --runner-matrix

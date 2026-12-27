@@ -17,6 +17,7 @@ import { finalize } from '../src/finalize.js';
 import { buildReportHtml } from '../src/report.js';
 import { parseProof } from '../src/proof.js';
 import { applyMapping, parseMapping } from '../src/mapping.js';
+import { createEvidencePacket } from '../src/evidence-packet.js';
 
 const fixture = (name: string) => readFileSync(new URL('../../test/fixtures/testng-otr/' + name, import.meta.url), 'utf8');
 const parse = (xml: string) => parseResults(xml, 'report.xml', 'testng-otr');
@@ -324,6 +325,29 @@ test('TestNG OTR ambiguous title mapping preserves both observed verdicts in eit
   assert.equal(buildLedger(proof,mapped(other,'halfOfThemPass')).entries[0]?.verdict,'met');
 });
 
+test('evidence packet recommends resolving ambiguous OTR title mapping instead of additional assertions', () => {
+  const outcomes=mapped(parse(twoRows(['5','7'])),'halfOfThemPass');
+  const policy={minLevel:2,strictAssertions:true,tagScope:'test',allowQuarantined:false,requireRedFirst:false,acceptManual:false,requireIssues:[],requireBase:false,refuseCommittedLedgers:true};
+  for (const tests of [outcomes,outcomes.map(o=>({...o,assertions:2}))]) {
+    const ledger=buildLedger(proof,tests,{strictAssertions:true});
+    assert.equal(ledger.proven,false);
+    assert.equal(ledger.entries[0]?.verdict,'unproven');
+    const source=Buffer.from(JSON.stringify(ledger));
+    const packet=JSON.parse(createEvidencePacket(source,policy,4096));
+    assert.equal(packet.entries[0].reasonCode,'recorded-unproven');
+    assert.equal(packet.entries[0].nextStepCode,'resolve-ambiguous-title-mapping');
+    const prior=structuredClone(packet);
+    prior.entries[0].nextStepCode='collect-qualifying-assertion-evidence';
+    const delta=JSON.parse(createEvidencePacket(source,policy,4096,prior));
+    assert.equal(delta.entries.length,1,'older v1 advice must be refreshed');
+    assert.equal(delta.entries[0].nextStepCode,'resolve-ambiguous-title-mapping');
+  }
+  const unique=buildLedger(proof,mapped(parse(fixture('first-attempt-success.events.xml')),'passes'),{strictAssertions:true});
+  assert.equal(unique.entries[0]?.verdict,'unproven');
+  const packet=JSON.parse(createEvidencePacket(Buffer.from(JSON.stringify(unique)),policy,4096));
+  assert.equal(packet.entries[0].nextStepCode,'collect-qualifying-assertion-evidence');
+});
+
 test('CLI and MCP report ambiguous TestNG OTR duplicate-title mapping, preserving failure precedence',async t=>{
   const cwd=await mkdtemp(join(tmpdir(),'testng-otr-ambiguous-'));
   t.after(()=>rm(cwd,{recursive:true,force:true}));
@@ -349,6 +373,37 @@ test('CLI and MCP report ambiguous TestNG OTR duplicate-title mapping, preservin
     assert.equal(status.todo[0].verdict,expected);
     assert.match(status.todo[0].action,/ambiguous.*TestNG OTR/i);
   }
+});
+
+test('ambiguous OTR mapping is criterion-local in CLI and MCP explanations', async t => {
+  const cwd=await mkdtemp(join(tmpdir(),'okproof-otr-criterion-local-'));
+  t.after(()=>rm(cwd,{recursive:true,force:true}));
+  await mkdir(join(cwd,'.okproof'));
+  await writeFile(join(cwd,'.okproof','501.md'),'## #501 Neutral trial\n- [ ] {#shared} EUR behavior\n- [ ] {#other} USD behavior\n');
+  await writeFile(join(cwd,'.okproof','mapping.json'),JSON.stringify({'501.shared':['converts on EUR'],'501.other':['converts on USD']}));
+  // A synthetic reduction of the pinned genuine report, retaining three
+  // complete invocation nodes; this is not a new producer run.
+  const xml=fixture('parameters-and-factory.events.xml').replace(/<e:started id="7"[\s\S]*?<\/e:started>\n?/,'').replace(/<e:finished id="7"[\s\S]*?<\/e:finished>\n?/,'');
+  assert.equal(parse(xml).length,3);
+  await writeFile(join(cwd,'report.xml'),xml);
+  const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url));
+  const opts=['--results','report.xml','--format','testng-otr'];
+  const run=(args:string[])=>spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8',env:cleanEnv({}),timeout:30000});
+  const gate=run(['gate',...opts,'--json']);assert.equal(gate.status,1,gate.stdout+gate.stderr);
+  const rows=JSON.parse(gate.stdout).dirs[0].ledgers[0].criteria;
+  assert.deepEqual(rows.map((r:{id:string;verdict:string})=>[r.id,r.verdict]),[['501.shared','unproven'],['501.other','met']]);
+  const tool=tools.find(x=>x.name==='okproof_explain')!;
+  for(const [id,verdict,count,ambiguous] of [['501.shared','unproven',2,true],['501.other','met',1,false]] as const) {
+    const result=run(['explain',id,...opts,'--json']);assert.equal(result.status,0,result.stderr);
+    const doc=JSON.parse(result.stdout);assert.equal(doc.verdict,verdict);assert.equal(doc.tests.length,count);
+    assert.equal(/ambiguous TestNG OTR/i.test(doc.why),ambiguous);
+    const mcp=await runTool(tool,{id,results:'report.xml',format:'testng-otr'},{cwd},true);
+    assert.notEqual(mcp.isError,true);
+    const m=mcp.structuredContent as {verdict:string;tests:unknown[];why:string};
+    assert.equal(m.verdict,verdict);assert.equal(m.tests.length,count);assert.equal(/ambiguous TestNG OTR/i.test(m.why),ambiguous);
+  }
+  const strict=run(['explain','501.other',...opts,'--strict-assertions','--json']);assert.equal(strict.status,0,strict.stderr);
+  const s=JSON.parse(strict.stdout);assert.equal(s.verdict,'unproven');assert.doesNotMatch(s.why,/ambiguous TestNG OTR/i);
 });
 
 test('one retry history is one logical row, not an ambiguous title mapping',()=>{

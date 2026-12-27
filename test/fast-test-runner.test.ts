@@ -35,8 +35,8 @@ test('fast script runs its exact stable subset, not unrelated files, and adverti
   assert.doesNotMatch(fast.stdout, /outside sentinel/);
   const scripts = JSON.parse(readFileSync(pkg, 'utf8')).scripts;
   assert.equal(scripts['test:fast'], 'npm run build && node scripts/test.mjs --fast');
-  assert.equal(scripts.test, 'npm run build && node scripts/test.mjs');
-  assert.equal(scripts['test:coverage'], 'npm run build && node scripts/test.mjs --coverage');
+  assert.equal(scripts.test, 'npm run build && node scripts/test-build-receipt.mjs record && node scripts/test.mjs --require-build-receipt');
+  assert.equal(scripts['test:coverage'], 'npm run build && node scripts/test-build-receipt.mjs record && node scripts/test.mjs --require-build-receipt --coverage');
   assert.equal(scripts.prepublishOnly, 'npm test');
 });
 

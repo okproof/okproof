@@ -126,6 +126,7 @@ test('Pages layout fits desktop/mobile, follows light theme, and exposes a keybo
           await page.evaluate('document.querySelector(".mobile-menu summary").focus()');
           await page.press('Enter');
           assert.equal(await page.evaluate('document.querySelector(".mobile-menu").open'), true);
+          assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".mobile-menu nav")).animationName'), 'none', 'reduced-motion disables the open menu animation');
           await page.press('Tab');
           assert.equal(await page.evaluate('document.activeElement.closest(".mobile-menu nav") !== null'), true);
           assert.equal(await page.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid');

@@ -6,6 +6,7 @@ import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { win32 } from 'node:path';
 import { parseLedgerText, VERDICTS, type LedgerEntry, type Verdict } from './ledger.js';
 import { MAX_JSON_BYTES } from './proof.js';
+import { testngOtrMappingAmbiguity } from './mapping-ambiguity.js';
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -40,8 +41,10 @@ const advice: Record<Verdict, readonly [string, string]> = {
   partial: ['recorded-partial', 'collect-complete-results'],
   'wrong-build': ['recorded-wrong-build', 'verify-intended-build-and-rerun'],
 };
+const ambiguityStep = 'resolve-ambiguous-title-mapping';
 function packetEntry(e: LedgerEntry) {
-  const [reasonCode, nextStepCode] = advice[e.verdict];
+  const [reasonCode, defaultStep] = advice[e.verdict];
+  const nextStepCode = e.verdict === 'unproven' && testngOtrMappingAmbiguity(e) ? ambiguityStep : defaultStep;
   return {
     id: e.id, verdict: e.verdict, ...(e.level === undefined ? {} : { level: e.level }),
     ...(e.required === undefined ? {} : { required: e.required }), reasonCode, nextStepCode,
@@ -68,7 +71,8 @@ function priorEntries(value: unknown, issue: string, policyDigest: string): { le
   for (const current of value.entries) {
     if (!record(current) || !criterionId(current.id, issue) || !digest(current.entryDigest) || entries.has(current.id)
       || typeof current.verdict !== 'string' || !(VERDICTS as readonly string[]).includes(current.verdict)
-      || current.reasonCode !== advice[current.verdict as Verdict][0] || current.nextStepCode !== advice[current.verdict as Verdict][1]
+      || current.reasonCode !== advice[current.verdict as Verdict][0]
+      || (current.nextStepCode !== advice[current.verdict as Verdict][1] && !(current.verdict === 'unproven' && current.nextStepCode === ambiguityStep))
       || (current.level !== undefined && !level(current.level)) || (current.required !== undefined && !level(current.required))) return fail();
     entries.set(current.id, current);
   }

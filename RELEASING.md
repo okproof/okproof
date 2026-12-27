@@ -135,7 +135,8 @@ package. Then update the marker, README installation pins (including the exact
 agent snippet), stable release link and version-tagged README documentation and
 media URLs, Docker pin and Action example version annotations in
 `docs/github-action.md` together through a reviewed follow-up on main. Verify
-that each updated URL exists at the published tag. Keep immutable historical
+that each updated URL exists at the published tag (the full-history release test
+requires every pinned README path to resolve). Keep immutable historical
 walkthrough/media commits pinned unless a new recording is independently verified. The
 generated `init --agents` guidance always uses its installed package version;
 the README copy remains on the reviewed published version until that follow-up.

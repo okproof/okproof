@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, mkdte
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { verifyBuildReceipt } from './test-build-receipt.mjs';
 
 const dir = join('dist', 'test');
 // A contributor convenience only. Deterministic core contracts, no browser,
@@ -51,6 +52,10 @@ function testFiles(root, suffix, names = [], prefix = '') {
 }
 let files;
 try {
+  if (process.argv.includes('--require-build-receipt')) {
+    verifyBuildReceipt();
+    console.log('Verified exact test build receipt.');
+  }
   const wanted = testFiles('test', '.test.ts').map((name) => name.slice(0, -3) + '.js');
   const observed = testFiles(dir, '.test.js');
   const compiled = new Set(observed);

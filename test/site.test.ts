@@ -99,6 +99,7 @@ test('site: Pages rebuilds when an index, its generator, or the version changes'
   const filters = [...pushPaths.matchAll(/^      - '([^']+)'$/gm)].map(m => m[1]);
   assert.ok(filters.includes('examples/enterprise-rollout/**'), 'README-only and other walkthrough source changes trigger Pages');
   assert.ok(filters.includes('docs/assets/enterprise-rollout-*'), 'poster-only or video-only changes trigger Pages');
+  assert.ok(filters.includes('docs/assets/evidence-gate/logo-light.svg'), 'logo-only changes trigger Pages');
   assert.ok(workflow.includes('node scripts/make-llms.mjs --check'), 'Pages should reject a stale full index');
 });
 

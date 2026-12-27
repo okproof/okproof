@@ -21,8 +21,8 @@ test('native pytest CI is isolated to the existing Ubuntu Node 22 job after its 
   assert.ok(workflow.indexOf(build) < workflow.indexOf(suite));
   assert.ok(workflow.indexOf(suite) < workflow.indexOf(setup));
   assert.ok(workflow.indexOf(setup) < workflow.indexOf(native));
-  assert.match(build, /id: build[\s\S]*run: npm run build/);
-  assert.match(suite, /id: suite[\s\S]*run: node scripts\/test\.mjs/);
+  assert.match(build, /id: build[\s\S]*run: npm run build && node scripts\/test-build-receipt\.mjs record/);
+  assert.match(suite, /id: suite[\s\S]*run: node scripts\/test\.mjs --require-build-receipt/);
   for (const block of [setup, native]) {
     assert.ok(block.includes(designated));
     assert.ok(block.includes("!cancelled() && steps.build.outcome == 'success'"));

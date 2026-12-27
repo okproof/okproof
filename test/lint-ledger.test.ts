@@ -1,12 +1,12 @@
 import { cleanEnv } from './helpers/clean-env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeSource, applyLintToOutcomes, globMatch, lintTests, scanBraces } from '../src/lint.js';
+import { analyzeSource, applyLintToOutcomes, globMatch, lintTests, lintOutcomes, scanBraces } from '../src/lint.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
@@ -29,6 +29,27 @@ async function project(strongBody = "assert.equal(await download('a file'), 'a f
 
 const run = (root: string, argv: string[]) =>
   spawnSync(process.execPath, [cli, ...argv], { cwd: root, encoding: 'utf8', env: cleanEnv({ OKPROOF_NO_COMMENT: '1', GITHUB_ACTIONS: '' }) });
+
+test('untagged unknown-count results do not affect tagged lint identity advisories', async t => {
+  const root=await project(); t.after(()=>rm(root,{recursive:true,force:true}));
+  const controls=[
+    {title:'download a file [okproof:1.2]',status:'passed',file:'ui/a.test.ts'},
+    {title:'different test [okproof:1.2]',status:'passed',file:'ui/a.test.ts'},
+    {title:'known count [okproof:1.2]',status:'passed',assertions:1},
+    {title:'failed [okproof:1.2]',status:'failed'},
+  ];
+  const options={dir:root,tests:'ui'};
+  const baseline=await lintOutcomes(controls,options);
+  assert.equal(baseline.upgraded.length,1);
+  assert.equal(baseline.identityWarningCriteria.size,1);
+  assert.deepEqual([...baseline.identityWarningCriteria.values()],[['1.2']]);
+  const unrelated=Array.from({length:20000},(_,i)=>({title:`unrelated ${i}`,status:'passed'}));
+  const combined=await lintOutcomes([...unrelated,...controls],options);
+  assert.deepEqual(combined.outcomes.slice(0,unrelated.length),unrelated);
+  assert.deepEqual(combined.outcomes.slice(unrelated.length),baseline.outcomes);
+  assert.deepEqual(combined.lines,baseline.lines);
+  assert.deepEqual(combined.identityWarningCriteria,baseline.identityWarningCriteria);
+});
 
 test('ingest without --lint trusts the runner: a no-assertion test is met', async () => {
   const root = await project();

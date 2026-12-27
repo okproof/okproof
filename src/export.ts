@@ -222,7 +222,22 @@ export async function runExportCommand(args: string[]): Promise<number> {
     }
     try {
       const text = await evidencePacketFromFiles(inputs[0]!, packetPolicy, packetBytes, packetSince);
-      await new Promise<void>((resolve, reject) => process.stdout.write(text, error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => {
+        const stdout = process.stdout;
+        const onError = (error: Error): void => reject(error);
+        stdout.once('error', onError);
+        try {
+          stdout.write(text, error => {
+            // Writable emits its error after the failing callback; keep the
+            // listener until that event or successful completion.
+            if (error) onError(error);
+            else { stdout.off('error', onError); resolve(); }
+          });
+        } catch (error) {
+          stdout.off('error', onError);
+          reject(error);
+        }
+      });
       return 0;
     } catch (error) {
       // File/JSON errors may expose source paths or user-supplied strings. The

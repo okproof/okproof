@@ -75,6 +75,15 @@ test('complete-run policy only blocks confirmed omissions and explicit aborts, p
     const oldDoc = JSON.parse(ordinary.stdout);
     const newDoc = JSON.parse(strict.stdout);
     assert.deepEqual(newDoc.dirs, oldDoc.dirs, c.name + ': all individual verdicts and evidence are unchanged');
+    // For the complete baseline and explicit run-policy controls, assert the
+    // criterion evidence is nonempty and still met; the run-level gate decides separately.
+    if (['full','baseline deficit','file baseline deficit','generic environment metadata advisory','explicit run abort property'].includes(c.name)) {
+      const criteria=oldDoc.dirs.flatMap((d:{ledgers:{criteria:{verdict:string}[]}[]})=>d.ledgers).flatMap((l:{criteria:{verdict:string}[]})=>l.criteria);
+      assert.ok(criteria.length>0,c.name);
+      assert.ok(criteria.every((row:{verdict:string})=>row.verdict==='met'),c.name);
+    }
+    if (c.name==='baseline deficit'||c.name==='file baseline deficit') assert.match(newDoc.problems.join('\n'),/1 testcases is fewer than the baseline of 2/);
+    if(c.name==='explicit run abort property') assert.match(newDoc.problems.join('\n'),/report marks the run as aborted/);
     assert.equal(newDoc.ok, !c.block);
     assert.equal(newDoc.problems.some((p: string) => p.includes('--require-complete-run')), c.block);
     if (c.block) {

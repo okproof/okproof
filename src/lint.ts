@@ -162,6 +162,8 @@ function regexText(body: string): string {
   return body.replace(/\\[a-zA-Z]/g, ' ');
 }
 
+interface PlannerLexicalScan { spans: { start: number; end: number; depth: number }[]; uncertain: boolean }
+
 interface Scan {
   /** The scanned text with strings, comments and regex literals blanked. */
   code: string;
@@ -177,7 +179,7 @@ interface Scan {
  * the depth it had at `tagIdx` (the close of the test call), at EOF, or after
  * MAX_BODY_CHARS.
  */
-export function scanBraces(src: string, from: number, tagIdx: number): Scan {
+export function scanBraces(src: string, from: number, tagIdx: number, planner?: PlannerLexicalScan): Scan {
   const n = src.length;
   const limit = Math.min(n, from + MAX_BODY_CHARS);
   const parts: string[] = [];
@@ -205,6 +207,7 @@ export function scanBraces(src: string, from: number, tagIdx: number): Scan {
       blank(nl === -1 ? n : nl);
     } else if (c === '/' && next === '*') {
       const close = src.indexOf('*/', i + 2);
+      if (planner && close === -1) planner.uncertain = true;
       blank(close === -1 ? n : close + 2);
     } else if (c === '/' && (lineStart || last === '' || REGEX_PREV.includes(last) || (isIdentChar(last) && afterReturn(src, i)))) {
       let j = i + 1;
@@ -230,6 +233,7 @@ export function scanBraces(src: string, from: number, tagIdx: number): Scan {
         blank(j + 1);
         last = 'a';
       } else {
+        if (planner) planner.uncertain = true;
         last = c;
         i++;
       }
@@ -238,6 +242,10 @@ export function scanBraces(src: string, from: number, tagIdx: number): Scan {
       let j = i + 1;
       while (j < n && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
       lit(i + 1, Math.min(j, n));
+      if (planner) {
+        if (src[j] !== c || planner.spans.length >= MAX_LITS) planner.uncertain = true;
+        else planner.spans.push({ start: i, end: j, depth });
+      }
       blank(Math.min(n, src[j] === '\n' ? j : j + 1));
       last = 'a';
       lineStart = false;
@@ -245,6 +253,9 @@ export function scanBraces(src: string, from: number, tagIdx: number): Scan {
       let j = i + 1;
       while (j < n && src[j] !== '`') j += src[j] === '\\' ? 2 : 1;
       lit(i + 1, Math.min(j, n));
+      // The lint scanner is deliberately not a JS parser for interpolated
+      // templates. Do not narrow a planner inventory around uncertain syntax.
+      if (planner && (src[j] !== '`' || src.slice(i + 1, j).includes('${'))) planner.uncertain = true;
       blank(Math.min(n, j + 1));
       last = 'a';
       lineStart = false;
@@ -268,6 +279,36 @@ export function scanBraces(src: string, from: number, tagIdx: number): Scan {
   const end = Math.min(i, n);
   parts.push(src.slice(codeStart, end));
   return { code: parts.join(''), lits, end };
+}
+
+/** Advisory planner-only static title associations, not proof of execution.
+ * Restrict selection to simple JS/TS literal test titles with a callback;
+ * unsupported syntax/languages or capped scans require a full-suite plan. */
+export function plannerTitleClaims(path: string, src: string): Map<string, Set<string>> | undefined {
+  if (!/\.(?:[cm]?js|[cm]?ts)$/.test(path)) return undefined; // JSX/TSX syntax is intentionally unsupported.
+  const lexical: PlannerLexicalScan = { spans: [], uncertain: false };
+  const scan = scanBraces(src, 0, src.length, lexical);
+  if (lexical.uncertain || scan.end < src.length) return undefined;
+  const result = new Map<string, Set<string>>();
+  const cache = { pos: 0, line: 1, nl: -1 };
+  for (const { start, end, depth } of lexical.spans) {
+    if (depth !== 1) continue; // Nested declarations may never run (skipped parent/dormant callback).
+    const title = src.slice(start + 1, end);
+    if (!title.includes('[okproof:') || title.includes('\n') || title.length > MAX_LIT_CHARS) continue;
+    const prefixStart = Math.max(0, start - PREFIX_WINDOW);
+    const prefix = src.slice(prefixStart, start);
+    const call = /(?<![\w$.])(?:test|it)\s*\(\s*$/.exec(prefix);
+    if (!call || (call.index === 0 && prefixStart > 0 && (isIdentChar(src[prefixStart - 1]) || src[prefixStart - 1] === '.'))) continue;
+    const suffix = src.slice(end + 1, end + 1 + PREFIX_WINDOW);
+    if (!/^\s*,\s*(?:async\s*)?(?:function\b|(?:\([^()\r\n]*\)|[\w$]+)\s*=>)/.test(suffix)) continue;
+    const ids = claimedCriteria(title);
+    if (!ids.length) continue;
+    const key = `${lineAt(src, start, cache)}\0${stripTags(title)}`;
+    const prior = result.get(key) ?? new Set<string>();
+    for (const id of ids) prior.add(id);
+    result.set(key, prior);
+  }
+  return result;
 }
 
 /** Blank Python strings (including triple-quoted) and # comments. */
@@ -1167,6 +1208,7 @@ export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcome
   for (const o of applied.outcomes) {
     if (o.status !== 'passed' || o.assertions !== undefined) continue;
     const ids = claimedCriteria(o.title);
+    if (ids.length === 0) continue; // no criterion can receive this advisory
     const asserting = lint.asserting.filter(f => f.ids.some(id => ids.includes(id)));
     if (!asserting.length || asserting.some(f => sameFile(f.file, o.file) && matchTestName(f.name ?? '', o.title) !== undefined)) continue;
     const affected = ids.filter(id => asserting.some(f => f.ids.includes(id)));

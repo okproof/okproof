@@ -30,9 +30,9 @@
   ],
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p .",
-    "test": "npm run build && node scripts/test.mjs",
+    "test": "npm run build && node scripts/test-build-receipt.mjs record && node scripts/test.mjs --require-build-receipt",
     "test:fast": "npm run build && node scripts/test.mjs --fast",
-    "test:coverage": "npm run build && node scripts/test.mjs --coverage",
+    "test:coverage": "npm run build && node scripts/test-build-receipt.mjs record && node scripts/test.mjs --require-build-receipt --coverage",
     "check": "node scripts/dist-fresh.mjs && node dist/src/cli.js check",
     "demo": "npm run build && node examples/demo/run-demo.mjs",
     "smoke": "node scripts/dist-fresh.mjs && node scripts/pack-smoke.mjs",

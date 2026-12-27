@@ -95,3 +95,21 @@ test('inventory check preserves first-failure and retry policy without rerunning
   assert.equal(readFileSync(join(p.cwd, 'first-count'), 'utf8'), '1');
   assert.equal(readFileSync(join(p.cwd, 'second-count'), 'utf8'), '12');
 });
+
+
+test('required build receipt rejects same-name source and compiled content drift before executing tests',t=>{
+  const p=fixture(t);
+  mkdirSync(join(p.cwd,'src'));mkdirSync(join(p.cwd,'dist','src'));
+  writeFileSync(join(p.cwd,'src','hello.ts'),'export const x=1;');
+  writeFileSync(join(p.cwd,'dist','src','hello.js'),'export const x=1;');
+  for(const name of ['package.json','package-lock.json','tsconfig.json'])writeFileSync(join(p.cwd,name),'{}');
+  const receipt=fileURLToPath(new URL('../../scripts/test-build-receipt.mjs',import.meta.url));
+  const record=()=>{const r=spawnSync(process.execPath,[receipt,'record'],{cwd:p.cwd,encoding:'utf8'});assert.equal(r.status,0,r.stderr);};
+  const missing=p.run('--require-build-receipt');assert.notEqual(missing.status,0);assert.doesNotMatch(missing.stdout,/first control/);
+  record();const exact=p.run('--require-build-receipt');assert.equal(exact.status,0,exact.stdout+exact.stderr);assert.match(exact.stdout,/Verified exact test build receipt/);
+  for(const target of [join(p.source,'first.test.ts'),join(p.compiled,'first.test.js')]){
+    const before=readFileSync(target);writeFileSync(target,Buffer.concat([before,Buffer.from('// changed same name\n')]));
+    const stale=p.run('--require-build-receipt');assert.notEqual(stale.status,0);assert.match(stale.stderr,/Build receipt mismatch/);assert.doesNotMatch(stale.stdout,/first control/);
+    writeFileSync(target,before);
+  }
+});

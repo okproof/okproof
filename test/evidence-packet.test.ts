@@ -39,6 +39,7 @@ test('reject mismatched policy and partial or tampered prior [okproof:175.3]',()
  assert.throws(()=>render(source,4096,prior,{...policy,minLevel:3}),/prior/i);
  assert.throws(()=>render(source,4096,{...prior,omissions:{...prior.omissions,changedForBudget:1}}),/prior/i);
  assert.throws(()=>render(source,4096,{...prior,entries:[prior.entries[0],prior.entries[0]]}),/prior/i);
+ assert.throws(()=>render(source,4096,{...prior,entries:[prior.entries[0],prior.entries[0],prior.entries[2]]}),/prior/i);
 });
 test('fails closed on invalid input and rejects duplicate criterion IDs [okproof:175.4]',()=>{
  assert.throws(()=>render(Buffer.from('{')),/ledger/i);
@@ -50,7 +51,8 @@ test('legacy identity is unknown, not derived [okproof:175.1]',()=>{
  const obj=JSON.parse(render(legacy));assert.equal(obj.commit,null);assert.equal(obj.proofSha256,null);
 });
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,6 +82,32 @@ test('CLI produces bounded packet and exact-byte digest without changing ledger 
  const legacy=runExport('--format','metadata',l);assert.equal(legacy.status,0,legacy.stderr);
  assert.ok(!legacy.stdout.includes('175.2'));
 });
+test('CLI packet output drains a delayed reader and reports early pipe closure [okproof:175.5]', {timeout:15000}, async t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-pipe-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json');
+ const large=ledger(Array.from({length:1500},(_,i)=>entry(`175.${i+1}`,'untested')));
+ writeFileSync(l,large);writeFileSync(p,JSON.stringify(policy));
+ const expected=render(large,1000000);
+ const args=[cli,'export','--format','evidence-packet','--max-bytes','1000000','--policy',p,l];
+ const delayed=spawn(process.execPath,args,{stdio:['ignore','pipe','pipe']});
+ t.after(()=>{ if(delayed.exitCode===null) delayed.kill(); });
+ const done=once(delayed,'close'); const chunks:Buffer[]=[];
+ let err='';delayed.stderr.setEncoding('utf8').on('data',value=>err+=value);
+ await once(delayed.stdout,'readable');
+ delayed.stdout.on('data',chunk=>chunks.push(chunk));delayed.stdout.resume();
+ assert.equal((await done)[0],0,err);
+ assert.equal(Buffer.concat(chunks).toString('utf8'),expected);
+ const closed=spawn(process.execPath,args,{stdio:['ignore','pipe','pipe']});
+ t.after(()=>{ if(closed.exitCode===null) closed.kill(); });
+ const closedDone=once(closed,'close');let closedErr='';
+ closed.stderr.setEncoding('utf8').on('data',value=>closedErr+=value);
+ closed.stdout.destroy();
+ assert.equal((await closedDone)[0],2,closedErr);
+ assert.match(closedErr,/could not read or write the evidence packet/);
+ assert.doesNotMatch(closedErr,/Unhandled|node:events/);
+});
+
 test('CLI rejects invalid combinations and inputs without output or input-path leaks [okproof:175.4]', t => {
  const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-'));
  t.after(()=>rmSync(dir,{recursive:true,force:true}));

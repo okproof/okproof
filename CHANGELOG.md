@@ -36,6 +36,9 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 - Explain unmatched asserting source evidence in CLI and MCP without increasing an unknown assertion count or changing the proof verdict.
 - Clarify installed export capability prerequisites and stdout behavior for evidence-packet mode, and document independent gate blockers and CLI-only native reader/policy scope for agents.
 
+- Polish the package README with version-pinned portable links and a clearer quick start, and align the Pages documentation layout with accessible responsive navigation, preserved evidence details and regression coverage.
+- Benchmark fresh samples separately and capture pre-validation peak process RSS while retaining semantic validation; older RSS measurements must be rerun for comparison.
+
 ### Fixed
 
 - Accept newline-separated Action results paths and globs while keeping policy environment values single-line. Validate differential proof’s single result path before worktree execution and expose the existing optional tests-list gate manifest through an Action input.
@@ -49,6 +52,8 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 - Preserve existing incomplete-run advisories in matrix and MCP status structured JSON without altering verdicts, stderr or human/HTML matrix output; keep fresh result-file diagnostic warnings available in MCP status and explanation.
 - Recognize buffered TAP subtest results as leaf evidence instead of treating a group summary as an executed assertion; preserve skipped/TODO and failed subtests and explicit suite-level tag scope.
 - Speed up issue-body checklist comparisons while preserving matching and drift output.
+- Restrict advisory test planning to credible literal test-title associations; fall back to the full suite for uncertain inventory or unsupported syntax. Avoid redundant unmatched-source diagnostic scans without changing evidence verdicts.
+- Provide explicit ambiguous-title packet guidance and a bounded diagnostic for closed stdout pipes.
 
 ## [0.6.2] - 2026-12-26
 

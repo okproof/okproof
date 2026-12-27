@@ -1,8 +1,7 @@
 # Repeatable ingestion and source-scan benchmarks
 
-Use the optional benchmark when investigating changes to proof parsing, result
-ingestion, mapping, or source lint. It runs locally, makes no network requests,
-does not change a proof verdict, and is not a pull-request timing gate.
+Optional local benchmark for proof parsing, ingestion, mapping and lint.
+No network, verdict changes or PR timing gate.
 
 From a Git checkout with Node 20 or newer:
 
@@ -23,10 +22,10 @@ cleans it up afterwards. There are two profiles:
 Workloads: proof parsing, JUnit/CTRF ingestion, mapping, and TypeScript/Python
 source discovery and lint. No browser, pipeline, or above-cap streaming.
 Reports record fixture sizes and fingerprint, Git revision/build-input
-cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in a
-separate Node process without `NODE_OPTIONS`; the first iteration warms up.
-Semantic fixture checks are outside timing; peak RSS includes startup,
-warm-up, samples and validation. Cache, host load and hardware affect timings.
+cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in
+Node workers without `NODE_OPTIONS`; each warms up before timing.
+Fresh process per sample; RSS includes startup, warm-up and both retained
+results, not validation. Validate both afterwards. Rerun older RSS contracts.
 
 ## Record a baseline and compare
 
@@ -46,7 +45,7 @@ node scripts/benchmark.mjs --compare /tmp/okproof-baseline.json /tmp/okproof-can
 ~~~
 
 Keep the baseline report. Mismatched environments, fixtures, sample counts
-or validation contracts are refused. The legacy comparison flags elapsed median or peak RSS increases
+or validation/measurement contracts are refused. The legacy comparison flags elapsed median or peak RSS increases
 of at least 50% **and** 5 ms or 16 MiB, respectively. Findings are advisory;
 invalid reports fail. Repeat on a quiet host before drawing conclusions.
 

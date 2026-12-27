@@ -62,9 +62,11 @@ test('CI compiles once before the unchanged full suite and retains fatal job che
   const install = find('id: install'), build = find('id: build'), suite = find('id: suite');
   assert.ok(matrix.indexOf(install) < matrix.indexOf(build) && matrix.indexOf(build) < matrix.indexOf(suite));
   assert.match(install, /run: npm ci --ignore-scripts/);
-  assert.match(build, /run: npm run build/);
-  assert.match(suite, /run: node scripts\/test\.mjs/);
-  assert.equal(JSON.parse(readFileSync('package.json','utf8')).scripts.test, 'npm run build && node scripts/test.mjs');
+  assert.match(build, /run: npm run build && node scripts\/test-build-receipt\.mjs record/);
+  assert.match(suite, /run: node scripts\/test\.mjs --require-build-receipt/);
+  assert.ok(matrix.includes("fetch-depth: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '0' || '1' }}"));
+  assert.ok(suite.includes("OKPROOF_TEST_VERIFY_README_PINS: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 22 && '1' || '0' }}"));
+  assert.equal(JSON.parse(readFileSync('package.json','utf8')).scripts.test, 'npm run build && node scripts/test-build-receipt.mjs record && node scripts/test.mjs --require-build-receipt');
   for (const key of ['install','build','suite']) {
     const block = find('id: ' + key);
     assert.doesNotMatch(block, /^        (?:continue-on-error:|if:)/m);

@@ -13,6 +13,8 @@ const script = fileURLToPath(import.meta.url);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const schemaVersion = 1;
 const validationContract = 'semantic-v1';
+const measurementContract = 'fresh-sample-pre-validation-v1';
+const legacyMeasurement = 'process-hwm-including-validation';
 const profiles = {
   small: { criteria: 12, outcomes: 120, mappingEntries: 120, sourceFiles: 6, sourceTests: 60 },
   large: { criteria: 200, outcomes: 12_000, mappingEntries: 12_000, sourceFiles: 120, sourceTests: 6_000 },
@@ -130,6 +132,17 @@ function validateWork(workload, counts, observed) {
 
 async function measure(checkout, dir, profile, workload, samples) {
   if (!Object.hasOwn(profiles, profile) || !validSamples(samples)) throw new Error('Invalid worker parameters.');
+  if (samples > 1) {
+    // Fresh processes prevent validation allocations from one measured sample
+    // contaminating the high-water mark or GC of a later sample.
+    const rows = Array.from({ length: samples }, () => JSON.parse(execFileSync(process.execPath,
+      [script, '--worker', checkout, dir, profile, workload, '1'],
+      { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' }, timeout: 120_000 })));
+    if (rows.some(row => row.profile !== profile || row.workload !== workload || row.sampleMs?.length !== 1))
+      throw new Error('Unexpected benchmark sample response.');
+    const sampleMs = rows.map(row => row.sampleMs[0]);
+    return { profile, workload, sampleMs, medianMs: median(sampleMs), peakRssKiB: Math.max(...rows.map(row => row.peakRssKiB)) };
+  }
   const counts = profiles[profile];
   const load = (mod) => import(pathToFileURL(join(checkout, 'dist', 'src', mod + '.js')).href);
   let run;
@@ -159,15 +172,16 @@ async function measure(checkout, dir, profile, workload, samples) {
     }
     default: throw new Error('Unknown benchmark workload.');
   }
-  const sampleMs = [];
-  for (let i = 0; i <= samples; i++) {
-    const start = performance.now();
-    const observed = await run();
-    const elapsed = performance.now() - start;
-    validateWork(workload, counts, observed);
-    if (i > 0) sampleMs.push(elapsed);
-  }
-  return { profile, workload, sampleMs, medianMs: median(sampleMs), peakRssKiB: process.resourceUsage().maxRSS };
+  // Retain both actual results until the memory sample is captured; validating
+  // afterwards still rejects every semantically wrong warm-up or measurement.
+  const warmup = await run();
+  const start = performance.now();
+  const observed = await run();
+  const elapsed = performance.now() - start;
+  const peakRssKiB = process.resourceUsage().maxRSS;
+  validateWork(workload, counts, warmup);
+  validateWork(workload, counts, observed);
+  return { profile, workload, sampleMs: [elapsed], medianMs: elapsed, peakRssKiB };
 }
 
 function compare(base, candidate) {
@@ -177,6 +191,9 @@ function compare(base, candidate) {
   }
   if ((base.validationContract ?? 'counts-only') !== (candidate.validationContract ?? 'counts-only')) {
     throw new Error('Benchmark validation contracts differ; rerun both with the same harness.');
+  }
+  if ((base.measurementContract ?? legacyMeasurement) !== (candidate.measurementContract ?? legacyMeasurement)) {
+    throw new Error('Benchmark measurement contracts differ; rerun both with the same harness.');
   }
   if (!isDeepStrictEqual(base.environment, candidate.environment)) throw new Error('Benchmark environments differ.');
   if (base.samples !== candidate.samples) throw new Error('Benchmark sample counts differ.');
@@ -201,7 +218,7 @@ function compare(base, candidate) {
       }
     }
   }
-  return { schemaVersion, policy, baseline: base.build, candidate: candidate.build, regressions };
+  return { schemaVersion, validationContract: base.validationContract ?? 'counts-only', measurementContract: base.measurementContract ?? legacyMeasurement, policy, baseline: base.build, candidate: candidate.build, regressions };
 }
 
 function pairedBuild(checkout) {
@@ -301,7 +318,7 @@ function pairedReport(args) {
     if (!isDeepStrictEqual(baseline, pairedBuild(A)) || !isDeepStrictEqual(candidate, pairedBuild(B))) {
       throw new Error('A paired checkout changed during measurement.');
     }
-    return { schemaVersion, validationContract, mode: 'paired', baseline, candidate, environment, pairs, fixtures,
+    return { schemaVersion, validationContract, measurementContract, mode: 'paired', baseline, candidate, environment, pairs, fixtures,
       policy: { effectPercent, absoluteFloors: floors, uncertainty: 'observed-score-range' }, measurements };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -349,7 +366,7 @@ function report(args) {
         measurements.push(JSON.parse(output));
       }
     }
-    return JSON.stringify({ schemaVersion, validationContract, build, environment, samples, fixtures, measurements }, null, 2);
+    return JSON.stringify({ schemaVersion, validationContract, measurementContract, build, environment, samples, fixtures, measurements }, null, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

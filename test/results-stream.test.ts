@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile, stat, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, stat, readFile } from 'node:fs/promises';
 import { closeSync, openSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanEnv } from './helpers/clean-env.js';
 import { parseJUnit, MAX_RESULTS_BYTES } from '../src/junit.js';
 import { parseCTRF } from '../src/ctrf.js';
 import { inspectCtrf, inspectJUnit } from '../src/results-meta.js';
@@ -251,6 +252,24 @@ console.log(JSON.stringify(out));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('strict run-completeness evaluates an entirely passing streamed report without changing criterion evidence', {timeout:120000}, async t => {
+  const cwd=await mkdtemp(join(tmpdir(),'okproof-complete-stream-'));
+  t.after(()=>rm(cwd,{recursive:true,force:true}));
+  await mkdir(join(cwd,'.okproof'));
+  await writeFile(join(cwd,'.okproof','7.md'),'## #7 Palette\n- [ ] Blue token accepted\n');
+  const xml=join(cwd,'all-pass.xml'), count=225, noise='N'.repeat(250_000);
+  writeBig(xml,`<testsuite tests="${count}">`,i=>`<testcase name="case ${i} [okproof:7.1]" assertions="1"><system-out><![CDATA[${noise}]]></system-out></testcase>`,count,'</testsuite>');
+  assert.ok((await stat(xml)).size > MAX_RESULTS_BYTES);
+  const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url));
+  const run=(baseline:number,strict:boolean)=>spawnSync(process.execPath,[cli,'gate','--results',xml,'--baseline',String(baseline),'--json',...(strict?['--require-complete-run']:[])],{cwd,encoding:'utf8',env:cleanEnv({}),timeout:30000});
+  const complete=run(count,true), ordinary=run(count+1,false), strict=run(count+1,true);
+  for(const [result,status] of [[complete,0],[ordinary,0],[strict,1]] as const){assert.equal(result.status,status,result.stdout+result.stderr);assert.match(result.stdout+result.stderr,/read as a stream/);}
+  const a=JSON.parse(complete.stdout), b=JSON.parse(ordinary.stdout), c=JSON.parse(strict.stdout);
+  assert.deepEqual(a.dirs,b.dirs);assert.deepEqual(b.dirs,c.dirs);
+  const rows=a.dirs[0].ledgers[0].criteria;assert.equal(rows.length,1);assert.equal(rows[0].verdict,'met');assert.equal(rows[0].tests,count);
+  assert.equal(a.ok,true);assert.equal(c.ok,false);assert.match(c.problems.join('\n'),/225 testcases is fewer than the baseline of 226/);
 });
 
 test('bounded reader routing agrees on nested CTRF metadata and buffered-only reports with early and late shape fields', async () => {
