@@ -31,6 +31,11 @@ test('site: real docs build, and every page has title, description and canonical
     assert.match(t, /<title>[^<]{5,}<\/title>/, `${p} title`);
     assert.match(t, /<meta name="description" content="[^"]{20,}"/, `${p} description`);
     assert.match(t, /<link rel="canonical" href="https:\/\/okproof\.github\.io\/okproof\/[^"]*">/, `${p} canonical`);
+    assert.deepEqual([...t.matchAll(/<meta name="robots" content="([^"]+)"/g)].map(m => m[1]),
+      [p === '404.html' ? 'noindex' : 'index, follow'], `${p} robots directive`);
+    const active = t.replace(/<!--[\s\S]*?-->/g, '');
+    assert.equal(/<meta\b[^>]*\bname\s*=\s*["']?google-site-verification\b/i.test(active), false, `${p} verification must remain inactive`);
+    if (p === 'index.html') assert.match(t, /<!-- Google Search Console verification: inactive until an approved token is supplied\. -->/);
   }
   assert.match(read(out, 'index.html'), /"@type": "SoftwareApplication"/);
   const canonical = /<link rel="canonical" href="([^"]*)">/.exec(read(out, 'index.html'));
