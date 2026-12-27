@@ -796,17 +796,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const file = join(docs, 'README.md');
     // Explicit local maintenance command; refuse obvious path redirection and
     // read/write the same bounded file handle. Not a hostile-filesystem sandbox.
-    const rootEntry = lstatSync(root), parent = lstatSync(docs), initial = lstatSync(file);
-    if (!rootEntry.isDirectory() || !parent.isDirectory() || !initial.isFile()) {
-      throw new Error('Activity mirror requires a regular docs/README.md and non-symlink root/docs directories');
+    const rootEntry = lstatSync(root), parent = lstatSync(docs);
+    if (!rootEntry.isDirectory() || !parent.isDirectory()) {
+      throw new Error('Activity mirror requires non-symlink root/docs directories');
     }
+    // Open the leaf before checking it, never use a path-based check to authorize
+    // a later open. No reads or writes occur until the opened object is validated.
     const fd = openSync(file, constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
-      const opened = fstatSync(fd), entry = lstatSync(file), currentParent = lstatSync(docs), currentRoot = lstatSync(root);
       const same = (x, y) => x.dev === y.dev && x.ino === y.ino;
-      if (!opened.isFile() || !entry.isFile() || !same(initial, opened) || !same(entry, opened)
-          || !currentParent.isDirectory() || !same(parent, currentParent)
-          || !currentRoot.isDirectory() || !same(rootEntry, currentRoot)) throw new Error('Activity mirror path changed');
+      const validateOpened = () => {
+        const opened = fstatSync(fd), entry = lstatSync(file), currentParent = lstatSync(docs), currentRoot = lstatSync(root);
+        if (!opened.isFile() || opened.nlink !== 1 || !entry.isFile() || !same(entry, opened)
+            || !currentParent.isDirectory() || !same(parent, currentParent)
+            || !currentRoot.isDirectory() || !same(rootEntry, currentRoot)) throw new Error('Activity mirror path changed or has multiple links');
+        return opened;
+      };
+      const opened = validateOpened();
       const bytes = Buffer.alloc(256 * 1024 + 1);
       if (opened.size >= bytes.length) throw new Error('Activity mirror exceeds size limit');
       let length = 0;
@@ -821,6 +827,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const updated = Buffer.from(renderActivityDoc(current, activity));
       if (updated.length >= bytes.length) throw new Error('Activity mirror exceeds size limit');
       if (!updated.equals(bytes.subarray(0, length))) {
+        const current = validateOpened();
+        if (current.size !== opened.size || current.mtimeMs !== opened.mtimeMs || current.ctimeMs !== opened.ctimeMs) {
+          throw new Error('Activity mirror changed while reading');
+        }
         let written = 0;
         while (written < updated.length) {
           const n = writeSync(fd, updated, written, updated.length - written, written);

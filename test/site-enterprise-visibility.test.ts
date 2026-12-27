@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -93,4 +93,22 @@ test('explicit activity mirror refresh refuses symlinked document or parent', t 
   symlinkSync(join(root,'outside'),join(root,'docs'),process.platform === 'win32' ? 'junction' : 'dir');
   assert.notEqual(refresh().status,0, 'symlink parent must be refused');
   assert.equal(readFileSync(target,'utf8'),original);
+});
+
+
+test('activity refresh refuses multiply linked documents and still updates an ordinary mirror', t => {
+  const root = mkdtempSync(join(tmpdir(), 'okproof-activity-link-')); t.after(() => rmSync(root,{recursive:true,force:true}));
+  mkdirSync(join(root, 'site')); mkdirSync(join(root, 'docs'));
+  writeFileSync(join(root, 'site/activity-snapshot.json'), JSON.stringify(snapshot));
+  const outside = join(root, 'other.md'), doc = join(root, 'docs/README.md');
+  const original = '# Docs\n\n<!-- activity:start -->\n\nOld figures\n\n<!-- activity:end -->\n';
+  writeFileSync(outside, original); linkSync(outside, doc);
+  const refresh = () => spawnSync(process.execPath, [join(repo, 'scripts/build-site.mjs'), '--root', root, '--write-activity-doc'], {encoding:'utf8'});
+  assert.notEqual(refresh().status, 0, 'hard-linked mirror must be rejected');
+  assert.equal(readFileSync(outside, 'utf8'), original);
+  rmSync(doc); writeFileSync(doc, original);
+  const result = refresh(); assert.equal(result.status, 0, result.stderr);
+  const updated = readFileSync(doc, 'utf8'); assert.match(updated, /10,485/);
+  assert.equal(refresh().status, 0); assert.equal(readFileSync(doc, 'utf8'), updated);
+  assert.equal(readFileSync(outside, 'utf8'), original);
 });
