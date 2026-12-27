@@ -77,8 +77,13 @@ test('strict overclaiming fails even if every claim is otherwise met; genuine in
   assert.deepEqual(sarif.runs[0].results.filter((r: any) => r.ruleId === 'okproof/strict-relevance-overclaim').map((r: any) => r.partialFingerprints['okproof/criterionId']), ids.map(id => `71.${id}`));
   const invalid = p.run(cli, 'gate', '--results', 'missing.xml', '--lint', '--strict-relevance', '--json');
   assert.equal(invalid.status, 2);
-  assert.equal(invalid.stdout.trim(), '');
-  assert.match(invalid.stderr, /Could not read test results/);
+  assert.equal(invalid.stderr, '');
+  const error = JSON.parse(invalid.stdout);
+  assert.equal(error.schemaVersion, 1);
+  assert.equal(error.command, 'gate');
+  assert.equal(error.ok, false);
+  assert.equal(error.error.code, 'read_error');
+  assert.match(error.error.message, /Could not read test results/);
 });
 
 for (const [language, criterion, related, unrelated] of [

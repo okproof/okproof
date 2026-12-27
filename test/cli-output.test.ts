@@ -64,7 +64,7 @@ test('check --json retains every record under stdout backpressure, with success 
   }
 });
 
-test('check retains stderr findings and usage and execution errors keep their exit code', { timeout: 60_000 }, async (t) => {
+test('JSON commands retain stderr findings and distinguish structured usage and read errors [okproof:124.1]', { timeout: 60_000 }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'okproof-cli-errors-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await mkdir(join(cwd, '.okproof'));
@@ -80,12 +80,68 @@ test('check retains stderr findings and usage and execution errors keep their ex
 
   const usage = await run(cwd, ['check', '--json', '--unknown-flag']);
   assert.equal(usage.code, 2);
-  assert.equal(usage.stdout, '');
-  assert.match(usage.stderr, /Unknown option --unknown-flag/);
+  assert.equal(usage.stderr, '');
+  const usagePacket = JSON.parse(usage.stdout);
+  assert.equal(usagePacket.error.code, 'usage_error');
+  assert.match(usagePacket.error.message, /Unknown option --unknown-flag/);
   const failure = await run(cwd, ['check', '--json', '--issue-body', 'not-a-file.md']);
   assert.equal(failure.code, 2);
-  assert.equal(failure.stdout, '');
-  assert.match(failure.stderr, /ENOENT.*not-a-file\.md/);
+  assert.equal(failure.stderr, '');
+  const failurePacket = JSON.parse(failure.stdout);
+  assert.equal(failurePacket.error.code, 'read_error');
+  assert.match(failurePacket.error.message, /ENOENT.*not-a-file\.md/);
+  const gate = await run(cwd, ['gate', '--results', 'missing.xml', '--json']);
+  assert.equal(gate.code, 2);
+  assert.equal(gate.stderr, '');
+  assert.equal(JSON.parse(gate.stdout).error.code, 'read_error');
+  const notFound = await run(cwd, ['explain', 'missing.1', '--json']);
+  assert.equal(notFound.code, 2);
+  assert.equal(notFound.stderr, '');
+  assert.equal(JSON.parse(notFound.stdout).error.code, 'usage_error');
+});
+
+test('check --json distinguishes skipped proof files from structured errors on exit 2', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-skipped-proof-json-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, '.okproof'));
+  await writeFile(join(cwd, '.okproof', '7.md'), '## #7 Proof fixture\n- [ ] One criterion\n');
+  const success = await run(cwd, ['check', '--json']);
+  assert.equal(success.code, 0);
+  assert.equal(success.stderr, '');
+  assert.equal(JSON.parse(success.stdout).dirs[0].proofs.length, 1);
+
+  // An ordinary directory with a proof filename is skipped on every platform.
+  await mkdir(join(cwd, '.okproof', '8.md'));
+  const skipped = await run(cwd, ['check', '--json']);
+  assert.equal(skipped.code, 2);
+  assert.equal(skipped.stdout, '', 'a skipped proof must not emit a partial or structured document');
+  assert.match(skipped.stderr, /8\.md": not read, it is not a regular file\./);
+
+  const usage = await run(cwd, ['check', '--json', '--unknown-flag']);
+  assert.equal(usage.code, 2);
+  assert.equal(usage.stderr, '');
+  assert.equal(JSON.parse(usage.stdout).error.code, 'usage_error');
+});
+
+test('explicit command-first JSON and the default check keep their invocation boundaries', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-command-forms-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, '.okproof'));
+  await writeFile(join(cwd, '.okproof', '7.md'), '## #7 Command fixture\n- [ ] One criterion\n');
+  const implicit = await run(cwd, []);
+  const explicit = await run(cwd, ['check']);
+  assert.equal(implicit.code, 0);
+  assert.deepEqual(implicit, explicit);
+  const json = await run(cwd, ['check', '--json']);
+  assert.equal(json.code, 0);
+  assert.equal(json.stderr, '');
+  assert.equal(JSON.parse(json.stdout).command, 'check');
+  for (const args of [['--json'], ['--json', 'check']]) {
+    const invalid = await run(cwd, args);
+    assert.equal(invalid.code, 2);
+    assert.equal(invalid.stdout, '');
+    assert.match(invalid.stderr, /Unknown command "--json"/);
+  }
 });
 
 test('early help, version and usage errors wait for queued output', { timeout: 60_000 }, async (t) => {

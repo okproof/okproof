@@ -88,7 +88,14 @@ test('CLI gate uses explicit reader with incomplete, default, and strict control
   assert.equal(gate('hierarchy.xml').status,0);
   assert.equal(gate('report.xml',[],'hierarchy.xml').status,0);
   const short=gate('report.xml',[],'11');
-  assert.notEqual(short.status,0);assert.match(short.stderr,/JUnit Platform OTR: incomplete experimental report/);
+  assert.equal(short.status,2,short.stdout+short.stderr);
+  assert.equal(short.stderr,'');
+  const shortError=JSON.parse(short.stdout);
+  assert.equal(shortError.schemaVersion,1);
+  assert.equal(shortError.command,'gate');
+  assert.equal(shortError.ok,false);
+  assert.equal(shortError.error.code,'read_error');
+  assert.match(shortError.error.message,/JUnit Platform OTR: incomplete experimental report/);
   assert.equal(gate('report.xml',['--strict-assertions']).status,1);
   const status=await runTool(tools.find(x=>x.name==='okproof_status')!,{results:'report.xml',format:'junit-otr',json:true},{cwd});
   assert.notEqual(status.isError,true,status.content[0]?.text);

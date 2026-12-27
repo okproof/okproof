@@ -1,3 +1,4 @@
+import { RESULT_FORMATS } from './formats.js';
 // `okproof gate`: the command behind the merge gate. It gates each proof folder on
 // its own ledgers (never mixing two folders' ledgers), prints one result, and can
 // publish the same result as a GitHub check run.
@@ -5,6 +6,7 @@ import { alternateCiClaim } from './ci.js';
 import { buildSarif } from './sarif.js';
 import { positionalIdWarnings } from './stable-ids.js';
 import { errorMessage } from './errors.js';
+import { printCliError, type CliErrorCode } from './cli-error.js';
 import { readdir } from 'node:fs/promises';
 import { safeWriteFile } from './safe-write.js';
 import { join, relative, resolve, sep } from 'node:path';
@@ -116,23 +118,24 @@ async function duplicateIssues(dirs: string[]): Promise<string[]> {
 }
 
 export async function runGate(list: string[], opts: RunGateOptions): Promise<number> {
+  const json = opts.json === true || list.includes('--json');
+  const failure = (code: CliErrorCode, message: string): 2 => printCliError('gate', json, code, message);
   let a: GateArgs;
   try {
     a = parseGateArgs(list);
   } catch (e) {
-    console.error(errorMessage(e));
-    return 2;
+    return failure('usage_error', errorMessage(e));
   }
-  const json = opts.json === true || a.json;
   // In JSON mode stdout is exactly one document; everything else is stderr.
   const say = (line: string): void => (json ? console.error(line) : console.log(line));
+  if (a.results.length > 0 && opts.format !== undefined && !(RESULT_FORMATS as readonly string[]).includes(opts.format)) {
+    return failure('usage_error', `Unknown --format "${opts.format}". Use ${RESULT_FORMATS.join(', ')}.`);
+  }
   if (opts.lint && a.results.length === 0) {
-    console.error('--lint needs --results: lint marks tests from a test run, and there is no run to mark.');
-    return 2;
+    return failure('usage_error', '--lint needs --results: lint marks tests from a test run, and there is no run to mark.');
   }
   if (opts.proofMatchesBase && a.results.length === 0) {
-    console.error('--proof-matches-base needs --results: E4 is only attested for a ledger rebuilt from the test results of this job.');
-    return 2;
+    return failure('usage_error', '--proof-matches-base needs --results: E4 is only attested for a ledger rebuilt from the test results of this job.');
   }
   const allowQuarantined = opts.allowQuarantined === true || a.allowQuarantined;
   const acceptManual = a.acceptManual || process.env.OKPROOF_ACCEPT_MANUAL === '1';
@@ -158,8 +161,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
       loaded = await loadResults(a.results, { format: opts.format, expectedShards: a.expectedShards });
       provenanceWarnings.push(...trackedResultWarnings(loaded.sourcePaths));
     } catch (e) {
-      console.error(`Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
-      return 2;
+      return failure('read_error', `Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
     }
   }
 
@@ -169,14 +171,12 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
   let testsList: TestsList | undefined;
   if (testsListFile !== undefined) {
     if (!loaded) {
-      console.error(`--tests-list needs --results: it checks the tagged results against the suite's real test list.`);
-      return 2;
+      return failure('usage_error', `--tests-list needs --results: it checks the tagged results against the suite's real test list.`);
     }
     try {
       testsList = await readTestsList(testsListFile);
     } catch (e) {
-      console.error(errorMessage(e));
-      return 2;
+      return failure('read_error', errorMessage(e));
     }
   }
 
@@ -185,8 +185,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
     try {
       replays = await readReplays(a.replays);
     } catch (e) {
-      console.error(errorMessage(e));
-      return 2;
+      return failure('read_error', errorMessage(e));
     }
   }
 
@@ -203,16 +202,14 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
         if (json) warnings.push(warning);
       }
     } catch (e) {
-      console.error(`--base: ${errorMessage(e)}`);
-      return 2;
+      return failure('read_error', `--base: ${errorMessage(e)}`);
     }
   }
 
   let onlyIssues: string[] | undefined;
   if (a.changedOnly) {
     if (!criteriaRoot || !criteriaBase) {
-      console.error('--changed-only needs --base <ref>: the issues to judge are the ones the change touches.');
-      return 2;
+      return failure('usage_error', '--changed-only needs --base <ref>: the issues to judge are the ones the change touches.');
     }
     const touched = changedIssues(criteriaRoot, criteriaBase, a.dirs, [...a.requireIssues, ...parseIssueList(process.env.OKPROOF_REQUIRE_ISSUES ?? '')]);
     // Nothing touched: judge everything rather than nothing, so --changed-only can never turn a required check into a pass.
@@ -278,8 +275,7 @@ export async function runGate(list: string[], opts: RunGateOptions): Promise<num
           },
         });
       } catch (e) {
-        console.error(`Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
-        return 2;
+        return failure('read_error', `Could not read test results from ${a.results.join(', ')}: ${errorMessage(e)}`);
       }
     }
     const result = await evaluateGate(dir, { allowEmpty: a.allowEmpty, requireVerify: a.requireVerify, ledgers, allowPreexisting: a.allowPreexisting, allowUncovered: a.allowUncovered, allowSurvivors: a.allowSurvivors, requireRedFirst, acceptManual, minLevel: opts.minLevel, replays, requireReplays: a.requireReplays, ...(onlyIssues ? { issues: onlyIssues } : {}), ...(criteriaRoot && criteriaBase && !a.skipCriteriaCheck ? { criteria: { root: criteriaRoot, dirRel: proofDirRelative(criteriaRoot, dir), baseSha: criteriaBase, allow: allowCriteriaChange } } : {}), ...(criteriaRoot && criteriaBase && !a.skipTamperCheck && dir === a.dirs[0] ? { tamper: { root: criteriaRoot, baseSha: criteriaBase, allow: allowTestChange } } : {}) });

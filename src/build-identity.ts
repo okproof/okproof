@@ -139,7 +139,7 @@ export async function assessMeta(meta: ResultsMeta | undefined, env: Record<stri
   const format=meta?.format;
   const otr=format==='testng-otr'||format==='junit-otr';
   const native = otr ? format : (format==='nunit'||format==='cucumber-messages') ? format : undefined;
-  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, format==='go-json'?'go-json':native);
+  const baseline = await resolveBaseline(env.OKPROOF_BASELINE, format === 'go-json' || format === 'robot-json' ? format : native);
   const partial = assessCompleteness(meta, baseline);
   if(otr && partial.partial) throw new Error((format==='junit-otr'?'JUnit Platform OTR':'TestNG OTR')+': incomplete experimental report. '+partial.reasons.join(' '));
   if(native && !otr && partial.partial) throw new Error(native + ': incomplete native report. ' + partial.reasons.join(' '));
