@@ -1,7 +1,7 @@
 // Compact, advisory context for an agent. A packet is not a ledger, approval,
 // signature, independent verification, or a claim about the historical policy.
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { parseLedgerText, VERDICTS, type LedgerEntry, type Verdict } from './ledger.js';
 import { MAX_JSON_BYTES } from './proof.js';
@@ -140,16 +140,24 @@ export function createEvidencePacket(source: Buffer, policyInput: unknown, maxBy
   return JSON.stringify(packet) + '\n';
 }
 
+/** Match the preflight, opened handle, and named leaf identity and content-change metadata.
+ * The byte digest still binds only the actual bytes read, not a mutable filesystem path.
+ */
+function samePacketInput(a: BigIntStats, b: BigIntStats): boolean {
+  return a.isFile() && b.isFile() && a.dev === b.dev && a.ino === b.ino
+    && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
 /** Read exact raw bytes once from a bounded no-follow regular-file handle. */
 async function readPacketInput(path: string): Promise<Buffer> {
-  const before = await lstat(path);
+  const before = await lstat(path, { bigint: true });
   if (!before.isFile() || before.isSymbolicLink()) throw new Error('invalid input file');
   const fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
-    const info = await fh.stat();
-    const after = await lstat(path);
-    if (!info.isFile() || info.size > MAX_JSON_BYTES || !after.isFile() || after.isSymbolicLink()
-        || (info.ino !== 0 && after.ino !== 0 && (info.ino !== after.ino || info.dev !== after.dev))) throw new Error('invalid input file');
+    const info = await fh.stat({ bigint: true });
+    const after = await lstat(path, { bigint: true });
+    if (!info.isFile() || info.size > BigInt(MAX_JSON_BYTES)
+        || !samePacketInput(before, info) || !samePacketInput(info, after)) throw new Error('invalid input file');
     const buffer = Buffer.allocUnsafe(64 * 1024);
     let total = 0;
     const chunks: Buffer[] = [];
@@ -160,6 +168,12 @@ async function readPacketInput(path: string): Promise<Buffer> {
       if (total > MAX_JSON_BYTES) throw new Error('input exceeds file limit');
       chunks.push(Buffer.from(buffer.subarray(0, bytesRead)));
     }
+    // A completed packet must not silently represent a file that was rewritten,
+    // truncated, grown, or replaced while the handle was being consumed.
+    const finished = await fh.stat({ bigint: true });
+    const named = await lstat(path, { bigint: true });
+    if (BigInt(total) !== info.size || !samePacketInput(info, finished)
+        || !samePacketInput(finished, named)) throw new Error('invalid input file');
     return Buffer.concat(chunks, total);
   } finally { await fh.close(); }
 }

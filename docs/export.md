@@ -65,7 +65,6 @@ usual details; keep them for reviewers authorized to see those details.
 
 ```sh
 npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json ledger-175.json > packet.json
-npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json --since packet.json ledger-175-new.json
 ```
 
 Required policy keys:
@@ -74,6 +73,6 @@ Required policy keys:
 {"minLevel":2,"strictAssertions":true,"tagScope":"test","allowQuarantined":false,"requireRedFirst":false,"acceptManual":false,"requireIssues":[],"requireBase":false,"refuseCommittedLedgers":true}
 ```
 
-One validated ledger; compact stdout JSON, newline included in byte cap. Records exact ledger SHA-256, recorded commit/proof digest (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), existing verdicts and advisory codes. Never regrades. Non-met first, then met, stable ID order; budget omissions counted, fails without output if envelope cannot fit. Excludes free text, test details, paths and URLs; IDs/digests/policy can still disclose information (use metadata for aggregates).
+One validated ledger. JSON byte cap includes newline. Ledger SHA-256, recorded identity (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), verdicts/advice. Non-met first, ID order; count omissions, fail if envelope cannot fit. Excludes text, test details, paths/URLs. For aggregate sharing use metadata.
 
-`--since` requires a complete full v1 same-issue/policy packet; only matching stored-entry digests and visible decisions omitted; changes (even hidden fields) reconsidered, removed and unchanged counts separate. Prior is caller-supplied, not authenticated. Retain the original ledger. Does not run tests, write inputs, attest or affect gates.
+`--since packet.json`: complete v1 same-issue/policy baseline. Omit only matching digests and decisions; hidden edits reconsidered. Separate removed/unchanged counts. Prior unauthenticated; retain ledger. No regrading, tests, writes, attestation or gate changes.

@@ -109,3 +109,70 @@ test('a prior packet with modified actual policy or false provenance is rejected
  assert.throws(()=>render(source,4096,{...prior,policy:{...prior.policy,minLevel:3}}),/prior/i);
  assert.throws(()=>render(source,4096,{...prior,policyProvenance:'historical-verified'}),/prior/i);
 });
+
+import fsp, { rename, utimes, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { evidencePacketFromFiles } from '../src/evidence-packet.js';
+
+test('packet input rejects a real regular-file substitution between preflight and open [okproof:175.4]', async t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-packet-identity-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json'), replacement=join(dir,'replacement.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ const substitute=ledger([entry('175.1','met'),entry('175.2','untested'),entry('175.9','failed')]);
+ assert.equal(substitute.length,source.length);assert.notDeepEqual(substitute,source);writeFileSync(replacement,substitute);
+ assert.equal(await evidencePacketFromFiles(l,p,4096),render());
+ const original=fsp.open;
+ let swapped=false;
+ fsp.open=(async (...args:unknown[])=>{
+   if(!swapped && args[0]===l) {
+     swapped=true;await rename(l,join(dir,'original.json'));await rename(replacement,l);
+   }
+   return Reflect.apply(original,fsp,args);
+ }) as typeof original;
+ syncBuiltinESMExports();
+ try {await assert.rejects(evidencePacketFromFiles(l,p,4096),/invalid input file/i);assert.equal(swapped,true);}
+ finally {fsp.open=original;syncBuiltinESMExports();}
+ assert.deepEqual(readFileSync(l),substitute);
+ assert.equal(await evidencePacketFromFiles(l,p,4096),render(substitute));
+});
+
+test('packet input rejects in-place mutation during its bounded read [okproof:175.4]', async t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-packet-mutation-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ const substitute=ledger([entry('175.1','met'),entry('175.2','untested'),entry('175.9','failed')]);
+ assert.equal(substitute.length,source.length);assert.notDeepEqual(substitute,source);
+ const original=fsp.open;
+ let changed=false;
+ fsp.open=(async (...args:unknown[])=>{
+   const fh=await Reflect.apply(original,fsp,args);
+   if(args[0]===l) {
+     const read=fh.read.bind(fh);
+     fh.read=(async (...readArgs:unknown[])=>{
+       if(!changed) {changed=true;await writeFile(l,substitute);await utimes(l,1000000000,1000000000);}
+       return Reflect.apply(read,fh,readArgs);
+     }) as typeof fh.read;
+   }
+   return fh;
+ }) as typeof original;
+ syncBuiltinESMExports();
+ try {await assert.rejects(evidencePacketFromFiles(l,p,4096),/invalid input file/i);assert.equal(changed,true);}
+ finally {fsp.open=original;syncBuiltinESMExports();}
+ assert.deepEqual(readFileSync(l),substitute);
+});
+
+test('packet inputs refuse directories and FIFOs without reading or hanging [okproof:175.4]', async t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-packet-nonregular-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const p=join(dir,'policy.json'), fifo=join(dir,'fifo.json');
+ writeFileSync(p,JSON.stringify(policy));
+ await assert.rejects(evidencePacketFromFiles(dir,p,4096),/invalid input file/i);
+ if(process.platform==='win32') return;
+ const make=spawnSync('mkfifo',[fifo],{encoding:'utf8'});
+ if(make.error && (make.error as NodeJS.ErrnoException).code==='ENOENT') {t.diagnostic('mkfifo unavailable');return;}
+ assert.equal(make.status,0,make.stderr);
+ const r=spawnSync(process.execPath,[cli,'export','--format','evidence-packet','--max-bytes','4096','--policy',p,fifo],{encoding:'utf8',timeout:30000});
+ assert.ifError(r.error);assert.equal(r.status,2);assert.equal(r.stdout,'');
+});

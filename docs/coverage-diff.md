@@ -45,4 +45,4 @@ With `--json`, either branch option adds a separate `branches` object. Its `stat
 
 ## Plan tests before running them
 
-`okproof test-plan --base origin/main --links links.json --json` suggests tagged tests. Links: `{"schemaVersion":1,"links":[{"path":"src/a.ts","criteria":["1.1"]},{"path":"src/shared.ts","shared":true}]}`. Exact tracked paths, manifest identical to base. Ignored unmapped inputs are outside Git analysis: map them or run full suite. Unknown/ambiguous links, shared/structural changes, unsupported/linked/incomplete inventory or missing tests mean full suite. Static advisory only; no execution, dependency inference, evidence or gate changes.
+`okproof test-plan --base origin/main --links links.json --json` suggests tagged tests. Links: `{"schemaVersion":1,"links":[{"path":"src/a.ts","criteria":["1.1"]},{"path":"src/shared.ts","shared":true}]}`. Exact tracked paths, manifest identical to base. Map ignored inputs or run full suite. Uncertain links/inventory, shared/structural changes, missing tests: full suite. Advisory; no execution, inferred dependencies, evidence or gate changes.

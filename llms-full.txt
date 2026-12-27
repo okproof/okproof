@@ -1255,7 +1255,7 @@ With `--json`, either branch option adds a separate `branches` object. Its `stat
 
 ## Plan tests before running them
 
-`okproof test-plan --base origin/main --links links.json --json` suggests tagged tests. Links: `{"schemaVersion":1,"links":[{"path":"src/a.ts","criteria":["1.1"]},{"path":"src/shared.ts","shared":true}]}`. Exact tracked paths, manifest identical to base. Ignored unmapped inputs are outside Git analysis: map them or run full suite. Unknown/ambiguous links, shared/structural changes, unsupported/linked/incomplete inventory or missing tests mean full suite. Static advisory only; no execution, dependency inference, evidence or gate changes.
+`okproof test-plan --base origin/main --links links.json --json` suggests tagged tests. Links: `{"schemaVersion":1,"links":[{"path":"src/a.ts","criteria":["1.1"]},{"path":"src/shared.ts","shared":true}]}`. Exact tracked paths, manifest identical to base. Map ignored inputs or run full suite. Uncertain links/inventory, shared/structural changes, missing tests: full suite. Advisory; no execution, inferred dependencies, evidence or gate changes.
 
 ---
 
@@ -1577,6 +1577,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_CI_PROVIDER` | CLI, MCP, reporters | Explicit alternate provider identity metadata: `gitlab-ci`, `azure-pipelines`, `circleci`, or `bitbucket-pipelines`. Claims only, not validated test evidence ([trust](trust.md)). |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
+| `OKPROOF_REQUIRE_COMPLETE_RUN` | CLI, Action | `1`: opt in to [strict run completeness](proof-first.md#optional-run-level-gate); default off. |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |
@@ -1778,7 +1779,6 @@ usual details; keep them for reviewers authorized to see those details.
 
 ```sh
 npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json ledger-175.json > packet.json
-npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json --since packet.json ledger-175-new.json
 ```
 
 Required policy keys:
@@ -1787,9 +1787,9 @@ Required policy keys:
 {"minLevel":2,"strictAssertions":true,"tagScope":"test","allowQuarantined":false,"requireRedFirst":false,"acceptManual":false,"requireIssues":[],"requireBase":false,"refuseCommittedLedgers":true}
 ```
 
-One validated ledger; compact stdout JSON, newline included in byte cap. Records exact ledger SHA-256, recorded commit/proof digest (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), existing verdicts and advisory codes. Never regrades. Non-met first, then met, stable ID order; budget omissions counted, fails without output if envelope cannot fit. Excludes free text, test details, paths and URLs; IDs/digests/policy can still disclose information (use metadata for aggregates).
+One validated ledger. JSON byte cap includes newline. Ledger SHA-256, recorded identity (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), verdicts/advice. Non-met first, ID order; count omissions, fail if envelope cannot fit. Excludes text, test details, paths/URLs. For aggregate sharing use metadata.
 
-`--since` requires a complete full v1 same-issue/policy packet; only matching stored-entry digests and visible decisions omitted; changes (even hidden fields) reconsidered, removed and unchanged counts separate. Prior is caller-supplied, not authenticated. Retain the original ledger. Does not run tests, write inputs, attest or affect gates.
+`--since packet.json`: complete v1 same-issue/policy baseline. Omit only matching digests and decisions; hidden edits reconsidered. Separate removed/unchanged counts. Prior unauthenticated; retain ledger. No regrading, tests, writes, attestation or gate changes.
 
 ---
 
@@ -1904,6 +1904,7 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `differential` (`off` default, or `on`, with `test-command` and one literal results file path; see Differential proof),
 `tests-list` (optional manifest path from the current job; with fresh results the gate fails any tagged result title absent from the manifest),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
+`require-complete-run` (default `false`: requires gate/fresh results; see [run-level gate](proof-first.md#optional-run-level-gate)),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
 `max-claims` (default 3),
@@ -2897,6 +2898,10 @@ In an incomplete run, criteria with no evidence get the verdict **`partial`** (n
 Limits: the summary check is `!=`, so a report that repeats testcases (reruns) may be called incomplete; this only affects criteria that had no evidence anyway. Without a baseline, a run that is complete but small is not detected.
 
 Opt in with `gate --results 'reports/*.json' --expected-shards 2` (one group, N=1..1000). Only native Playwright JSON `config.shard` identifies shards. Missing, duplicate, incompatible or unidentified reports warn without changing verdicts/exits. An empty shard can satisfy presence, not proof. Filenames/counts do not identify shards. Supply reports from one run: matching indices cannot verify run/build/attempt or expected tests. Without the flag, behavior is unchanged.
+
+### Optional run-level gate
+
+`okproof gate --results report.xml --baseline 100 --require-complete-run` (or `OKPROOF_REQUIRE_COMPLETE_RUN=1`, Action `require-complete-run: true`). Fresh results required. Block explicit abort/truncation or comparable baseline deficits, even with met criteria; retain criterion grades, default behavior and warnings. Text/JSON/check reports the reason; Action `proven=false`. Ambiguous/unknown legacy counts and shard warnings remain advisory; count equality does not establish expected identity, run binding or completeness.
 
 ## Wrong build
 
