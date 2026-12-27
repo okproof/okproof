@@ -249,7 +249,7 @@ export async function runExportCommand(args: string[]): Promise<number> {
     return 2;
   }
   if (!format || inputs.length === 0) {
-    console.error(EXPORT_USAGE);
+    console.error(`${EXPORT_USAGE}\n${PACKET_USAGE}`);
     return 2;
   }
   let runs: ReportRun[];

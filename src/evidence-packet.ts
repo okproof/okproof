@@ -2,7 +2,8 @@
 // signature, independent verification, or a claim about the historical policy.
 import { createHash } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, type FileHandle } from 'node:fs/promises';
+import { win32 } from 'node:path';
 import { parseLedgerText, VERDICTS, type LedgerEntry, type Verdict } from './ledger.js';
 import { MAX_JSON_BYTES } from './proof.js';
 
@@ -140,7 +141,7 @@ export function createEvidencePacket(source: Buffer, policyInput: unknown, maxBy
   return JSON.stringify(packet) + '\n';
 }
 
-/** Match the preflight, opened handle, and named leaf identity and content-change metadata.
+/** Match the opened handle and named leaf identity and content-change metadata.
  * The byte digest still binds only the actual bytes read, not a mutable filesystem path.
  */
 function samePacketInput(a: BigIntStats, b: BigIntStats): boolean {
@@ -148,16 +149,33 @@ function samePacketInput(a: BigIntStats, b: BigIntStats): boolean {
     && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 
-/** Read exact raw bytes once from a bounded no-follow regular-file handle. */
+/** Windows device/pipe namespaces and DOS device components are not regular-file inputs.
+ * Check path syntax without a filesystem preflight; normal local and UNC paths remain eligible.
+ */
+function rejectWindowsDevicePath(path: string): void {
+  const normalized = win32.normalize(path);
+  const withoutDrive = normalized.replace(/^[a-z]:/i, '');
+  if (/^\\\\[.?]\\/.test(normalized) || /^\\\\[^\\]+\\(?:pipe|mailslot|ipc\$)(?:\\|$)/i.test(normalized)
+      || withoutDrive.includes(':')
+      || withoutDrive.split('\\').some(part => /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:[ .]|$)/i.test(part))) {
+    throw new Error('invalid input file');
+  }
+}
+
+/** Acquire the descriptor before inspecting filesystem metadata. No path check authorizes a later open. */
 async function readPacketInput(path: string): Promise<Buffer> {
-  const before = await lstat(path, { bigint: true });
-  if (!before.isFile() || before.isSymbolicLink()) throw new Error('invalid input file');
-  const fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  if (process.platform === 'win32') rejectWindowsDevicePath(path);
+  let fh: FileHandle;
+  try {
+    fh = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch {
+    throw new Error('invalid input file');
+  }
   try {
     const info = await fh.stat({ bigint: true });
-    const after = await lstat(path, { bigint: true });
+    const namedAtOpen = await lstat(path, { bigint: true });
     if (!info.isFile() || info.size > BigInt(MAX_JSON_BYTES)
-        || !samePacketInput(before, info) || !samePacketInput(info, after)) throw new Error('invalid input file');
+        || !samePacketInput(info, namedAtOpen)) throw new Error('invalid input file');
     const buffer = Buffer.allocUnsafe(64 * 1024);
     let total = 0;
     const chunks: Buffer[] = [];

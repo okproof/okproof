@@ -58,6 +58,14 @@ import { fileURLToPath } from 'node:url';
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const runExport = (...args: string[]) => spawnSync(process.execPath, [cli, 'export', ...args], { encoding: 'utf8' });
 
+test('general export usage lists the separate evidence-packet contract [okproof:175.5]', () => {
+ for (const args of [[], ['--format','csv']]) {
+  const result=runExport(...args);assert.equal(result.status,2);assert.equal(result.stdout,'');
+  assert.match(result.stderr,/Usage: okproof export --format csv\|xray\|stats\|metadata/);
+  assert.match(result.stderr,/Usage: okproof export --format evidence-packet --max-bytes N --policy <policy\.json> \[--since <prior-packet\.json>\] <ledger\.json>/);
+ }
+});
+
 test('CLI produces bounded packet and exact-byte digest without changing ledger [okproof:175.5]', t => {
  const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-'));
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
@@ -114,7 +122,28 @@ import fsp, { rename, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { evidencePacketFromFiles } from '../src/evidence-packet.js';
 
-test('packet input rejects a real regular-file substitution between preflight and open [okproof:175.4]', async t => {
+test('packet input opens the file before path inspection [okproof:175.4]', async t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-packet-open-first-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ const originalOpen=fsp.open, originalLstat=fsp.lstat;
+ let acquired=false, inspected=false;
+ fsp.open=(async (...args:unknown[])=>{
+   const handle=await Reflect.apply(originalOpen,fsp,args);
+   if(args[0]===l) acquired=true;
+   return handle;
+ }) as typeof originalOpen;
+ fsp.lstat=(async (...args:unknown[])=>{
+   if(args[0]===l) {assert.ok(acquired,'path inspection must follow handle acquisition');inspected=true;}
+   return Reflect.apply(originalLstat,fsp,args);
+ }) as typeof originalLstat;
+ syncBuiltinESMExports();
+ try {assert.equal(await evidencePacketFromFiles(l,p,4096),render());assert.ok(acquired&&inspected);}
+ finally {fsp.open=originalOpen;fsp.lstat=originalLstat;syncBuiltinESMExports();}
+});
+
+test('packet input rejects a real regular-file substitution after handle acquisition [okproof:175.4]', async t => {
  const dir=mkdtempSync(join(tmpdir(),'okproof-packet-identity-'));
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const l=join(dir,'ledger.json'), p=join(dir,'policy.json'), replacement=join(dir,'replacement.json');
@@ -125,10 +154,15 @@ test('packet input rejects a real regular-file substitution between preflight an
  const original=fsp.open;
  let swapped=false;
  fsp.open=(async (...args:unknown[])=>{
+   const handle=await Reflect.apply(original,fsp,args);
    if(!swapped && args[0]===l) {
-     swapped=true;await rename(l,join(dir,'original.json'));await rename(replacement,l);
+     const stat=handle.stat.bind(handle);
+     handle.stat=(async (...statArgs:unknown[])=>{
+       if(!swapped) {swapped=true;await rename(l,join(dir,'original.json'));await rename(replacement,l);}
+       return Reflect.apply(stat,handle,statArgs);
+     }) as typeof handle.stat;
    }
-   return Reflect.apply(original,fsp,args);
+   return handle;
  }) as typeof original;
  syncBuiltinESMExports();
  try {await assert.rejects(evidencePacketFromFiles(l,p,4096),/invalid input file/i);assert.equal(swapped,true);}
@@ -163,12 +197,35 @@ test('packet input rejects in-place mutation during its bounded read [okproof:17
  assert.deepEqual(readFileSync(l),substitute);
 });
 
+test('Windows non-file path syntax is rejected before any filesystem operation [okproof:175.4]', async () => {
+ // Exercise the platform-specific lexical guard on every runner. No device or
+ // remote path is opened; the wrappers fail if any filesystem call is attempted.
+ const originalOpen=fsp.open, originalLstat=fsp.lstat;
+ const platform=Object.getOwnPropertyDescriptor(process,'platform')!;
+ let calls=0;
+ const unexpected=async()=>{calls++;throw new Error('unexpected filesystem access');};
+ fsp.open=unexpected as unknown as typeof originalOpen;
+ fsp.lstat=unexpected as unknown as typeof originalLstat;
+ Object.defineProperty(process,'platform',{...platform,value:'win32'});
+ syncBuiltinESMExports();
+ try {
+   for(const input of [String.raw`\\.\pipe\fixture`,String.raw`\\?\GLOBALROOT\fixture`,String.raw`\\example.invalid\pipe\fixture`,String.raw`C:\fixture\NUL.json`,String.raw`C:\fixture\ledger.json:stream`]) {
+     await assert.rejects(evidencePacketFromFiles(input,'policy.json',4096),/invalid input file/i);
+   }
+   assert.equal(calls,0);
+ } finally {
+   fsp.open=originalOpen;fsp.lstat=originalLstat;
+   Object.defineProperty(process,'platform',platform);syncBuiltinESMExports();
+ }
+});
+
 test('packet inputs refuse directories and FIFOs without reading or hanging [okproof:175.4]', async t => {
  const dir=mkdtempSync(join(tmpdir(),'okproof-packet-nonregular-'));
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const p=join(dir,'policy.json'), fifo=join(dir,'fifo.json');
  writeFileSync(p,JSON.stringify(policy));
  await assert.rejects(evidencePacketFromFiles(dir,p,4096),/invalid input file/i);
+ await assert.rejects(evidencePacketFromFiles(join(dir,'missing.json'),p,4096),/invalid input file/i);
  if(process.platform==='win32') return;
  const make=spawnSync('mkfifo',[fifo],{encoding:'utf8'});
  if(make.error && (make.error as NodeJS.ErrnoException).code==='ENOENT') {t.diagnostic('mkfifo unavailable');return;}

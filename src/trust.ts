@@ -49,7 +49,8 @@ export interface FromResultsOptions {
   cwd?: string;
   strictAssertions?: boolean;
   lint?: LintRequest;
-  report?: (line: string) => void;
+  /** Diagnostics are global unless they carry an exact affected criterion list. */
+  report?: (line: string, criterionIds?: readonly string[]) => void;
   /** Optional dedicated reporter for result-file diagnostics. */
   reportResultsWarning?: (line: string) => void;
   /** Optional dedicated reporter for the existing incomplete-run warning. */

@@ -76,3 +76,5 @@ Required policy keys:
 One validated ledger. JSON byte cap includes newline. Ledger SHA-256, recorded identity (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), verdicts/advice. Non-met first, ID order; count omissions, fail if envelope cannot fit. Excludes text, test details, paths/URLs. For aggregate sharing use metadata.
 
 `--since packet.json`: complete v1 same-issue/policy baseline. Omit only matching digests and decisions; hidden edits reconsidered. Separate removed/unchanged counts. Prior unauthenticated; retain ledger. No regrading, tests, writes, attestation or gate changes.
+
+Windows device, verbatim-namespace and alternate-stream paths are refused.

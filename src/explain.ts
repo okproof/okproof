@@ -194,7 +194,9 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
           ledgers = await ledgersFromResults(dir, results, {
             format: opts.format, cwd: opts.cwd, literal: opts.literal, strictAssertions: opts.strictAssertions, lint: opts.lint, minLevel: opts.minLevel,
             tagScope: opts.tagScope, allowQuarantined: opts.allowQuarantined, acceptManual: policyFromEnv().acceptManual,
-            report: (l) => quiet.push(l),
+            report: (line, criterionIds) => {
+              if (!criterionIds || criterionIds.includes(id)) quiet.push(line);
+            },
             reportResultsWarning: (line) => { if (!warnings.includes(line)) warnings.push(line); },
           });
         } catch (e) {
