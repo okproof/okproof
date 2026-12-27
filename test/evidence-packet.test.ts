@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createEvidencePacket } from '../src/evidence-packet.js';
+const policy = {minLevel:2,strictAssertions:true,tagScope:'test',allowQuarantined:false,requireRedFirst:false,acceptManual:false,requireIssues:[],requireBase:false,refuseCommittedLedgers:true};
+const entry=(id:string,verdict:string,text='SECRET café 工程')=>({id,text,verdict,tests:[]});
+const ledger=(entries:unknown[])=>Buffer.from(JSON.stringify({schemaVersion:1,issue:'175',title:'secret title',entries,proven:false,run:{commit:'1'.repeat(40)},proof_sha256:'2'.repeat(64),results:[{path:'private/path',sha256:'3'.repeat(64)}]}));
+const source=ledger([entry('175.1','met'),entry('175.2','untested'),entry('175.3','failed')]);
+const render=(b=source,maxBytes=4096,prior?:unknown,p:unknown=policy)=>createEvidencePacket(b,p,maxBytes,prior);
+test('packet is bounded, deterministic and priority ordered with recorded identity [okproof:175.1]',()=>{
+ const text=render();const obj=JSON.parse(text);
+ assert.equal(render(),text);
+ assert.equal(Buffer.byteLength(text),text.length);
+ assert.equal(obj.ledgerSha256,createHash('sha256').update(source).digest('hex'));
+ assert.equal(obj.commit,'1'.repeat(40));assert.equal(obj.proofSha256,'2'.repeat(64));
+ assert.equal(obj.advisory,true);
+ assert.deepEqual(obj.entries.map((e:{id:string})=>e.id),['175.2','175.3','175.1']);
+ assert.equal(obj.omissions.changedForBudget,0);
+ assert.equal(obj.policyProvenance,'caller-supplied-not-ledger-verified');
+ assert.ok(!/SECRET|secret title|private\/path/.test(text));
+});
+test('small byte budget keeps priority and declares omissions [okproof:175.2]',()=>{
+ const large=ledger(Array.from({length:70},(_,i)=>entry(`175.${i+1}`,i===69?'failed':'met')));
+ const full=render(large,64000);const cap=Math.floor(Buffer.byteLength(full)/2);
+ const text=render(large,cap);const obj=JSON.parse(text);assert.ok(Buffer.byteLength(text)<=cap);
+ assert.equal(obj.entries[0].id,'175.70');assert.ok(obj.omissions.changedForBudget>0);
+ assert.equal(obj.entries.length+obj.omissions.changedForBudget,70);assert.throws(()=>render(large,16),/budget/i);
+});
+test('delta omits only unchanged entries and accounts for removed entries [okproof:175.3]',()=>{
+ const prior=JSON.parse(render());
+ const changed=ledger([entry('175.1','met'),entry('175.2','untested','changed'),entry('175.4','flaky')]);
+ const obj=JSON.parse(render(changed,4096,prior));
+ assert.deepEqual(obj.entries.map((e:{id:string})=>e.id),['175.2','175.4']);
+ assert.equal(obj.omissions.unchangedAgainstPrior,1);assert.equal(obj.omissions.removedSincePrior,1);
+ assert.equal(obj.baselineLedgerSha256,prior.ledgerSha256);
+});
+test('reject mismatched policy and partial or tampered prior [okproof:175.3]',()=>{
+ const prior=JSON.parse(render());
+ assert.throws(()=>render(source,4096,prior,{...policy,minLevel:3}),/prior/i);
+ assert.throws(()=>render(source,4096,{...prior,omissions:{...prior.omissions,changedForBudget:1}}),/prior/i);
+ assert.throws(()=>render(source,4096,{...prior,entries:[prior.entries[0],prior.entries[0]]}),/prior/i);
+});
+test('fails closed on invalid input and rejects duplicate criterion IDs [okproof:175.4]',()=>{
+ assert.throws(()=>render(Buffer.from('{')),/ledger/i);
+ assert.throws(()=>render(ledger([entry('175.1','untested'),entry('175.1','failed')])),/criterion/i);
+ assert.throws(()=>render(source,4096,undefined,{...policy,secret:'DO NOT LEAK'}),/policy/i);
+});
+test('legacy identity is unknown, not derived [okproof:175.1]',()=>{
+ const legacy=Buffer.from(JSON.stringify({issue:'175',title:'legacy',entries:[entry('175.1','untested')],proven:false}));
+ const obj=JSON.parse(render(legacy));assert.equal(obj.commit,null);assert.equal(obj.proofSha256,null);
+});
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+const runExport = (...args: string[]) => spawnSync(process.execPath, [cli, 'export', ...args], { encoding: 'utf8' });
+
+test('CLI produces bounded packet and exact-byte digest without changing ledger [okproof:175.5]', t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json'), prior=join(dir,'packet.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ const args=['--format','evidence-packet','--max-bytes','4096','--policy',p,l];
+ const r=runExport(...args);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,render());
+ assert.deepEqual(readFileSync(l),source);
+ writeFileSync(prior,r.stdout);
+ const d=runExport(...args,'--since',prior);assert.equal(d.status,0,d.stderr);
+ assert.equal(JSON.parse(d.stdout).omissions.unchangedAgainstPrior,3);
+ const legacy=runExport('--format','metadata',l);assert.equal(legacy.status,0,legacy.stderr);
+ assert.ok(!legacy.stdout.includes('175.2'));
+});
+test('CLI rejects invalid combinations and inputs without output or input-path leaks [okproof:175.4]', t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger-private-canary.json'), p=join(dir,'policy-private-canary.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ const base=['--format','evidence-packet','--max-bytes','4096','--policy',p,l];
+ for(const args of [base.slice(0,-1),[...base,l],[...base,'--out',l],[...base,'--format','csv'],['--format','csv','--policy',p,l],['--format','evidence-packet','--max-bytes','1.1','--policy',p,l]]) {
+  const r=runExport(...args);assert.equal(r.status,2,r.stderr);assert.equal(r.stdout,'');
+  assert.doesNotMatch(r.stderr,/private-canary/);assert.deepEqual(readFileSync(l),source);
+ }
+ writeFileSync(p,'{ private-canary-secret');
+ const bad=runExport(...base);assert.equal(bad.status,2);assert.equal(bad.stdout,'');assert.doesNotMatch(bad.stderr,/private-canary/);
+});
+test('packet input rejects symbolic links and malformed UTF-8 [okproof:175.4]', t => {
+ const dir=mkdtempSync(join(tmpdir(),'okproof-evidence-packet-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const l=join(dir,'ledger.json'), p=join(dir,'policy.json'), link=join(dir,'link.json');
+ writeFileSync(l,source);writeFileSync(p,JSON.stringify(policy));
+ try {symlinkSync(l,link,'file');} catch (error) { if (process.platform==='win32' && (error as NodeJS.ErrnoException).code==='EPERM') {t.skip('Windows symlink privilege unavailable');return;} throw error;}
+ const args=['--format','evidence-packet','--max-bytes','4096','--policy',p];
+ const r=runExport(...args,link);assert.equal(r.status,2);assert.equal(r.stdout,'');
+ writeFileSync(l,Buffer.concat([source,Buffer.from([0xff])]));
+ const malformed=runExport(...args,l);assert.equal(malformed.status,2);assert.equal(malformed.stdout,'');
+});
+
+test('prior claimed digest cannot suppress a contradictory visible verdict [okproof:175.3]',()=>{
+ const prior=JSON.parse(render());
+ const row=prior.entries.find((e:{id:string})=>e.id==='175.3');
+ Object.assign(row,{verdict:'met',reasonCode:'recorded-met',nextStepCode:'inspect-full-evidence'});
+ const delta=JSON.parse(render(source,4096,prior));
+ assert.deepEqual(delta.entries.map((e:{id:string;verdict:string})=>[e.id,e.verdict]),[['175.3','failed']]);
+});
+test('a prior packet with modified actual policy or false provenance is rejected [okproof:175.3]',()=>{
+ const prior=JSON.parse(render());
+ assert.throws(()=>render(source,4096,{...prior,policy:{...prior.policy,minLevel:3}}),/prior/i);
+ assert.throws(()=>render(source,4096,{...prior,policyProvenance:'historical-verified'}),/prior/i);
+});

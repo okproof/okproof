@@ -134,6 +134,29 @@ test('explicit confined lint opt-in gives actual native JUnit strict gate/status
   assert.equal(resultOf(strictExclude.replies[1]).structuredContent.verdict, 'unproven');
 });
 
+test('MCP reports unmatched asserting source without upgrading an unknown report count', t => {
+  const cwd = project(t); native(cwd);
+  // The genuine report retains the original runtime identity. A differently
+  // named source test with the same criterion is not equivalent evidence.
+  writeFileSync(join(cwd, 'palette.test.mjs'), `import { test } from 'node:test'; import assert from 'node:assert/strict';\nconst palette = ['blue'];\ntest('asserts indexed color [okproof:77.blue]', () => { assert.equal(palette[0], 'blue'); });\n`);
+  const message = /asserting source.*could not be associated with the reported test identity/;
+  const calls = [
+    { name: 'okproof_status', arguments: { results: 'results.xml', json: true } },
+    { name: 'okproof_status', arguments: { results: 'results.xml', json: true, lint: true } },
+    { name: 'okproof_explain', arguments: { id: '77.blue', results: 'results.xml', lint: true } },
+  ];
+  const [before, status, explain] = session(cwd, calls).replies.map(resultOf);
+  assert.doesNotMatch(before.structuredContent.warnings.join(' '), message);
+  assert.equal(status.structuredContent.done, false);
+  assert.equal(status.structuredContent.todo[0].verdict, 'unproven');
+  assert.match(status.structuredContent.warnings.join(' '), message);
+  assert.equal(explain.structuredContent.verdict, 'unproven');
+  assert.equal(explain.structuredContent.level, 1);
+  assert.equal(explain.structuredContent.tests[0].assertions, undefined);
+  assert.match(explain.structuredContent.warnings.join(' '), message);
+  assert.match(explain.content[0].text, message);
+});
+
 test('lint strict relevance is a visible status blocker matching gate, even when a report passed', t => {
   const cwd = project(t); native(cwd, 'unrelated controls [okproof:77.blue]', 'assert.equal(2 + 2, 4)');
   const g = cliRun(cwd, ['gate','--results','results.xml','--lint','palette.test.mjs','--strict-relevance','--json']);

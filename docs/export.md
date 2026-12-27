@@ -60,3 +60,20 @@ criterion text, test names, file names, paths, evidence references, commit IDs, 
 Metadata export does not verify source trust or change verdicts. Counts and CI run IDs can still reveal information:
 review the JSON before sharing. The HTML report and original export formats are unchanged and still contain their
 usual details; keep them for reviewers authorized to see those details.
+
+## Bounded evidence packet (advisory)
+
+```sh
+npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json ledger-175.json > packet.json
+npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json --since packet.json ledger-175-new.json
+```
+
+Required policy keys:
+
+```json
+{"minLevel":2,"strictAssertions":true,"tagScope":"test","allowQuarantined":false,"requireRedFirst":false,"acceptManual":false,"requireIssues":[],"requireBase":false,"refuseCommittedLedgers":true}
+```
+
+One validated ledger; compact stdout JSON, newline included in byte cap. Records exact ledger SHA-256, recorded commit/proof digest (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), existing verdicts and advisory codes. Never regrades. Non-met first, then met, stable ID order; budget omissions counted, fails without output if envelope cannot fit. Excludes free text, test details, paths and URLs; IDs/digests/policy can still disclose information (use metadata for aggregates).
+
+`--since` requires a complete full v1 same-issue/policy packet; only matching stored-entry digests and visible decisions omitted; changes (even hidden fields) reconsidered, removed and unchanged counts separate. Prior is caller-supplied, not authenticated. Retain the original ledger. Does not run tests, write inputs, attest or affect gates.

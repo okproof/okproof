@@ -1130,6 +1130,9 @@ export interface LintOutcomesResult {
   ok: boolean;
 }
 
+/** A diagnostic prefix for unmatched static assertion evidence (not a grading signal). */
+export const UNMATCHED_ASSERTING_SOURCE = 'okproof lint: asserting source could not be associated with the reported test identity:';
+
 /** Run lint and apply its weak findings to `outcomes`. Relevance stays advisory unless strictRelevance. */
 export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcomesOptions = {}): Promise<LintOutcomesResult> {
   const lint = await lintTests({ dir: options.dir, tests: options.tests, proofDir: options.proofDir, strictRelevance: options.strictRelevance, maxClaims: options.maxClaims, confinedScan: options.confinedScan, tagScope: options.tagScope });
@@ -1154,6 +1157,17 @@ export async function lintOutcomes(outcomes: TestOutcome[], options: LintOutcome
   for (const m of applied.marked) lines.push(`okproof lint: marked weak (no real assertion): ${m}`);
   for (const m of withheld) lines.push(`okproof lint: withheld (test.fail/fixme/skip annotation; use the okproof Playwright reporter for the real result): ${m}`);
   for (const m of applied.upgraded) lines.push(`okproof lint: real assertion found (runner reported no count): ${m}`);
+  // A similar criterion tag is not a source/runtime identity match. Report
+  // the discrepancy only for a passed outcome still missing assertion counts
+  // after lint, and only when the selected source actually contains a tagged
+  // asserting test. Never fill in a count or infer which test ran.
+  for (const o of applied.outcomes) {
+    if (o.status !== 'passed' || o.assertions !== undefined) continue;
+    const ids = claimedCriteria(o.title);
+    const asserting = lint.asserting.filter(f => f.ids.some(id => ids.includes(id)));
+    if (!asserting.length || asserting.some(f => sameFile(f.file, o.file) && matchTestName(f.name ?? '', o.title) !== undefined)) continue;
+    lines.push(`${UNMATCHED_ASSERTING_SOURCE} ${o.title}; the scoped scan found real assertions for a claimed criterion, but its source title or file does not match this report. Assertion count remains unknown. Use an assertion-aware report or preserve the source test identity, then re-run.`);
+  }
   for (const o of lint.overclaims) lines.push(`okproof lint: over-claiming: test '${o.test}' claims ${o.ids.length} criteria (${o.ids.join(', ')}), more than ${o.max}`);
   for (const u of lint.unrelated) lines.push(`okproof lint: possibly unrelated: test '${u.test}' claims ${u.id} but never mentions ${u.missing.join(', ')}`);
   const ok = options.strictRelevance !== true || (lint.unrelated.length === 0 && lint.overclaims.length === 0);

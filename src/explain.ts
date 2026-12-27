@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { proofDirs, takeValues } from './args.js';
 import type { EvidenceLevel } from './evidence.js';
 import { formatLevel, weakAssertionGuidance } from './evidence.js';
+import { UNMATCHED_ASSERTING_SOURCE } from './lint.js';
 import { staleness } from './gate.js';
 import { assertionOriginResolver, parseLedgerText, verdictLabel, type Ledger, type LedgerEntry } from './ledger.js';
 import { policyFromEnv } from './policy.js';
@@ -216,6 +217,14 @@ export async function explainCriterion(req: ExplainRequest, opts: ExplainOptions
           }
         } catch {
           /* no ledger yet */
+        }
+      }
+      // CLI has not historically echoed the whole lint scan. Include this
+      // actionable advisory in its existing warnings field; MCP already
+      // exposes every scoped lint diagnostic via quiet below.
+      if (!req.includeStructured) {
+        for (const line of quiet) {
+          if (line.startsWith(UNMATCHED_ASSERTING_SOURCE) && !warnings.includes(line)) warnings.push(line);
         }
       }
       const x = explainEntry(proof, criterion, entry, source);
