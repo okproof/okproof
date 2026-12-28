@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 
 const repository = 'okproof/okproof';
 const severities = ['Critical', 'High', 'Medium', 'Low'];
@@ -9,6 +8,7 @@ const maxInputBytes = 400_000;
 async function request(url, token, body) {
   const response = await fetch(url, {
     method: body === undefined ? 'GET' : 'POST',
+    redirect: 'error',
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
@@ -44,7 +44,10 @@ function parseFindings(payload) {
       throw new Error('Invalid finding');
     }
   }
-  return payload;
+  return {
+    complete: payload.complete,
+    findings: payload.findings.map(({ severity, path, line, detail }) => ({ severity, path, line, detail })),
+  };
 }
 
 function plain(value) {
@@ -106,7 +109,12 @@ async function main(mode) {
       'docs/maintainers/pr-review.md',
       '.agents/skills/okproof-pr-review/SKILL.md',
     ].map(path => git('show', `${base}:${path}`)).join('\n\n');
-    const skill = readFileSync('.agents/skills/combined-code-review/SKILL.md', 'utf8');
+    const workflowSha = process.env.GITHUB_WORKFLOW_SHA;
+    if (!sha.test(workflowSha) || git('rev-parse', 'HEAD').trim() !== workflowSha) {
+      throw new Error('The review script must run from the trusted workflow revision');
+    }
+    // Read the checked-in Git blob. Never open a filesystem path for the prompt.
+    const skill = git('show', `${workflowSha}:.agents/skills/combined-code-review/SKILL.md`);
     const input = JSON.stringify({ number, base, head, mergeBase, paths, patch });
     if (Buffer.byteLength(input) > maxInputBytes) throw new Error('Patch exceeds automated review budget');
     if (!(await current())) return;
