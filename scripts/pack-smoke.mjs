@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -273,6 +273,60 @@ ${init.stdout}${init.stderr}`);
           ['1.1', 'met'], ['1.2', partial ? 'untested' : 'met'],
         ], `${name}: gate reported the wrong criterion verdicts`);
         ok(`${name} installed ${installed.version}: ${partial ? 'uncovered criterion blocks the gate' : 'fully covered criteria pass'}`);
+        if (name === 'node-junit') {
+          // Exercise the installed package's exact CLI/MCP contract on the same
+          // real report; no runner assertion count is inferred from the title.
+          assert.doesNotMatch(output, /\bassertions=/);
+          const installedCli = join(cwd, 'node_modules', 'okproof', installed.bin.okproof);
+          for (const lint of [false, true]) {
+            const opts = lint ? ['--lint', file] : [];
+            const expected = ['1.1', '1.2'].map(id => [
+              id, partial && id === '1.2' ? 'untested' : lint ? 'met' : 'unproven',
+            ]);
+            const passing = lint && !partial;
+            const gate = JSON.parse(requireExit('strict gate', consumerCli(
+              'gate', '--results', results, '--strict-assertions', '--json', ...opts,
+            ), passing ? 0 : 1));
+            assert.equal(gate.ok, passing);
+            const actual = gate.dirs.flatMap(dir => dir.ledgers.flatMap(ledger =>
+              ledger.criteria.map(({ id, verdict }) => [id, verdict])));
+            assert.deepEqual(actual, expected, 'installed strict CLI verdicts');
+
+            const rpc = (method, params, id) => ({ jsonrpc: '2.0', method, ...(params ? { params } : {}), ...(id ? { id } : {}) });
+            const resultArgs = { results, ...(lint ? { lint: file } : {}) };
+            const calls = [
+              rpc('initialize', { protocolVersion: '2025-06-18' }, 1),
+              rpc('notifications/initialized'),
+              rpc('tools/call', { name: 'okproof_status', arguments: { ...resultArgs, json: true } }, 2),
+              ...expected.map(([id], index) => rpc('tools/call', {
+                name: 'okproof_explain', arguments: { id, ...resultArgs },
+              }, 3 + index)),
+            ];
+            const response = requireExit('strict MCP stdio', run(process.execPath, [installedCli, 'mcp'], {
+              cwd, env: { ...env, OKPROOF_STRICT_ASSERTIONS: '1' },
+              input: calls.map(call => JSON.stringify(call)).join('\n') + '\n', timeout: 30_000,
+            }));
+            const replies = response.trim().split('\n').map(line => JSON.parse(line));
+            assert.deepEqual(replies.map(reply => reply.id), [1, 2, 3, 4]);
+            for (const reply of replies.slice(1)) {
+              assert.equal(reply.error, undefined);
+              assert.notEqual(reply.result?.isError, true, JSON.stringify(reply.result));
+            }
+            const status = replies[1].result.structuredContent;
+            assert.equal(status.done, passing);
+            assert.deepEqual(status.todo.map(({ id, verdict }) => [id, verdict]).sort(), expected.filter(([, verdict]) => verdict !== 'met').sort());
+            assert.deepEqual(replies.slice(2).map(reply => {
+              const { id, verdict, tests, why } = reply.result.structuredContent;
+              if (verdict !== 'untested') {
+                assert.equal(tests[0].assertionOrigin, lint ? 'lint' : 'unspecified');
+                if (!lint) assert.equal(tests[0].assertions, undefined);
+                assert.match(why, lint ? /source lint/i : /assertion/i);
+              }
+              return [id, verdict];
+            }), expected, 'installed strict MCP explanation verdicts');
+            ok(`installed CLI/MCP strict native JUnit parity: ${partial ? 'partial' : 'complete'}, ${lint ? 'explicit lint' : 'unknown counts'} [okproof:245.4]`);
+          }
+        }
       }
     }
     console.log('Installed runner compatibility matrix passed.');
@@ -288,6 +342,22 @@ ${init.stdout}${init.stderr}`);
       fail(`import ${subpath}: ${err.message}`);
     }
   }
+  // 6. Exercise named imports and public types through Node's package export
+  // resolution, not absolute internal files. The fixture is also compiled and
+  // executed against the previous published package when the contract is added.
+  // Copy only the already extracted archive; no dependency install or network.
+  const consumer = join(work, 'typed-consumer');
+  mkdirSync(join(consumer, 'node_modules'), { recursive: true });
+  cpSync(pkgDir, join(consumer, 'node_modules', 'okproof'), { recursive: true });
+  copyFileSync(join(root, 'test', 'fixtures', 'pack-api', 'consumer.mts.txt'), join(consumer, 'consumer.mts'));
+  const compile = run(process.execPath, [
+    join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '--ignoreConfig',
+    '--strict', '--skipLibCheck', '--target', 'ES2022', '--module', 'NodeNext',
+    '--types', 'node', '--typeRoots', join(root, 'node_modules', '@types'), 'consumer.mts',
+  ], { cwd: consumer, env });
+  expect('packed consumer TypeScript entry points', compile, 0);
+  if (compile.status === 0) expect('packed consumer named exports and behavior',
+    run(process.execPath, ['consumer.mjs'], { cwd: consumer, env }), 0);
   // Keep only the exact archive that passed every smoke check. Never overwrite a
   // prior release candidate, and reject changes to the input during testing.
   if (retain && failures.length === 0) {

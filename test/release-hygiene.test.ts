@@ -48,6 +48,13 @@ test('the published tarball stays small and holds no tests, fixtures or sources 
   assert.ok(info.unpackedSize < 2 * 1024 * 1024, `unpacked size ${info.unpackedSize} bytes should stay under 2 MB`);
 });
 
+test('release validates README pins using the full checkout before packaging', () => {
+  const workflow=read('.github/workflows/release.yml');
+  const beforePack=workflow.split('- name: Smoke-test and retain the stamped archive')[0]!;
+  assert.match(beforePack,/fetch-depth: 0/);
+  assert.match(beforePack,/- run: npm test\r?\n        env:\r?\n(?:          #.*\r?\n)?          OKPROOF_TEST_VERIFY_README_PINS: "1"/);
+});
+
 test('official release accepts only canonical stable SemVer tag names', () => {
   const workflow = read('.github/workflows/release.yml');
   const guard = workflow.split('- name: Release is a vX.Y.Z tag on main')[1]!.split('- name: Tag matches package version')[0]!;

@@ -64,6 +64,9 @@ jobs:
       - run: npm ci --ignore-scripts
       # The tests run on the unstamped source, exactly as CI ran them.
       - run: npm test
+        env:
+          # This release checkout contains historical tags and commit objects.
+          OKPROOF_TEST_VERIFY_README_PINS: "1"
       # Then this commit is written into src/release-info.ts and the package is rebuilt, so the
       # published package can print `uses: okproof/okproof@<this sha> # vX.Y.Z` from
       # `okproof init --workflow`. The tests run again on the stamped build below.
@@ -73,12 +76,13 @@ jobs:
         run: |
           node scripts/stamp-release.mjs
           npm run build
+          node scripts/test-build-receipt.mjs record
           grep -q "$RELEASE_SHA" dist/src/release-info.js || { echo "::error::the build does not carry the release commit"; exit 1; }
       # The bytes that ship are the stamped build, so the suite runs on it too (the build above is reused).
       - name: Test the stamped build
         env:
           OKPROOF_TEST_EXPECT_RELEASE_COMMIT: ${{ github.sha }}
-        run: node scripts/test.mjs
+        run: node scripts/test.mjs --require-build-receipt
       # Pack the stamped build and exercise it in fresh consumer projects
       # (the same matrix CI runs, plus the stamped-commit checks), before attesting or publishing.
       - name: Smoke-test and retain the stamped archive

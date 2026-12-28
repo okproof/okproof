@@ -8,8 +8,8 @@ Source file: README.md
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/evidence-gate/logo-dark.svg">
-    <img src="docs/assets/evidence-gate/logo-light.svg" alt="okproof" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/okproof/okproof/v0.6.2/docs/assets/evidence-gate/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/okproof/okproof/v0.6.2/docs/assets/evidence-gate/logo-light.svg" alt="" width="240">
   </picture>
 </p>
 
@@ -17,56 +17,22 @@ Source file: README.md
 
 **Ship with evidence, not assumptions.**
 
-A green build can still miss a requirement.
+A green build can still miss a requirement. okproof links acceptance criteria for AI-agent-written software to test results: what passed, failed, or was never tested.
 
-okproof is an open-source acceptance-evidence layer for AI-agent-generated software. It links acceptance criteria to recorded test results, showing what passed, what failed, and what was never tested.
+[Stable release 0.6.2](https://github.com/okproof/okproof/releases/tag/v0.6.2) · Node.js 20+ · [Apache-2.0](https://github.com/okproof/okproof/blob/v0.6.2/LICENSE)
 
-[![npm](https://img.shields.io/npm/v/okproof.svg)](https://www.npmjs.com/package/okproof)
-[![CI](https://github.com/okproof/okproof/actions/workflows/ci.yml/badge.svg)](https://github.com/okproof/okproof/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/okproof/okproof.svg)](LICENSE)
-
-[Enterprise demo](#enterprise-rollout) · [Quick start](#quick-start) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Agents](#use-with-coding-agents) · [Docs](#documentation)
-
-<a name="see-it-in-action"></a>
-<a name="enterprise-rollout"></a>
-
-## Enterprise rollout: see the acceptance gap
-
-A fictional multi-tenant feature-flag service exercises tenant authorization, deterministic allocation, idempotency, competing revisions, emergency kill and ordered audit history. The same six acceptance criteria are checked against real native JUnit results on the published **okproof 0.6.2**.
-
-[![Enterprise rollout recorded results: omitted check, runner exit 0 and gate exit 1; corrected checks, both exit 0; regression, both exit 1. A separate strict assertions control blocks with gate exit 1.](docs/assets/enterprise-rollout-poster.png)](docs/assets/enterprise-rollout-demo.mp4)
-
-**[Watch the 30-second recorded walkthrough (1080p MP4)](docs/assets/enterprise-rollout-demo.mp4)** · [Run the enterprise example and read the transcript](examples/enterprise-rollout/README.md)
-
-| Observed run | Native runner | Acceptance gate |
-| --- | --- | --- |
-| Emergency-kill check omitted | 5/5 passed, exit 0 | 5/6 met, exit 1 |
-| Missing check restored | 6/6 passed, exit 0 | 6/6 met, exit 0 |
-| Emergency-kill latch deliberately removed | 5/6 passed, exit 1 | 5/6 met, exit 1 |
-| Strict assertions control | 6/6 passed, exit 0 | 0/6 met, exit 1 |
-
-The first three runs use compatibility mode; the native JUnit reporter does not provide assertion counts. The separate strict run therefore blocks, rather than pretending the counts are known. These local runs do not compare criteria against a base branch and do not prove deployment or all possible behaviors. The video is a silent editorial replay of captured commands and output excerpts; the linked example includes the full record and reproduction steps.
-
-### A smaller first example
-
-![Five requirements checked by okproof: three met, one failed and one untested](docs/assets/demo.svg)
-
-**NOT DONE · 3 met · 1 failed · 1 untested**
-
-A note disappears after reload. Export has no test. The gate exits 1, even though the agent claimed all five requirements were done. [Run the demo](examples/demo/README.md) or [read the ledger](examples/demo/out/ledger-101.md). The demo uses deliberate defects and a scripted verifier.
+[Quick start](#quick-start) · [Enterprise walkthrough](#enterprise-rollout) · [Test runners](#bring-your-own-tests) · [CI](#in-ci) · [Coding agents](#use-with-coding-agents) · [Docs](#documentation)
 
 <a name="what-proven-means-exactly"></a>
 <a name="evidence-levels"></a>
-
-> [!IMPORTANT]
-> Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](docs/trust.md).
-
 <a name="quick-start-30-seconds"></a>
 <a name="install"></a>
 
+> **Important:** Strict mode does not count unknown assertion counts unless supported source lint supplies evidence. Lint is a heuristic, not a runtime count. The CLI's compatibility default can accept unknown counts; a known-zero count cannot supply proof. Manual evidence is explicit opt-in. A passing gate is not proof of correctness. CI trust requires fresh job results, CODEOWNERS and required review. See [what okproof trusts](https://github.com/okproof/okproof/blob/v0.6.2/docs/trust.md).
+
 ## Quick start
 
-Use Node.js 22+ for this example. No browser or API key needed.
+Node.js 22+; no browser or API key needed.
 
 ```bash
 mkdir okproof-first-proof
@@ -118,6 +84,28 @@ npx okproof report --out proof.html .okproof
 
 Open `proof.html` to inspect the local ledger. A fresh gate does not need a saved ledger.
 
+<a name="see-it-in-action"></a>
+<a name="enterprise-rollout"></a>
+
+## Enterprise rollout: see the acceptance gap
+
+Six fictional feature-flag requirements checked against native JUnit results on **okproof 0.6.2**.
+
+![Recorded enterprise rollout: missing evidence and regression block the gate; corrected evidence passes.](https://raw.githubusercontent.com/okproof/okproof/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/assets/enterprise-rollout-poster.png)
+
+| Observed run | Runner | Gate |
+| --- | --- | --- |
+| Emergency-kill test omitted | 5/5 pass, exit 0 | 5/6 met, exit 1 |
+| Missing test restored | 6/6 pass, exit 0 | 6/6 met, exit 0 |
+| Latch deliberately removed | 5/6 pass, exit 1 | 5/6 met, exit 1 |
+| Strict assertions | 6/6 pass, exit 0 | 0/6 met, exit 1 |
+
+The first three runs use compatibility mode with unknown assertion counts; the strict control blocks. These fixtures do not prove deployment, all behavior or base-branch verification. [Watch the recorded walkthrough (30s, MP4)](https://raw.githubusercontent.com/okproof/okproof/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/assets/enterprise-rollout-demo.mp4) · [Reproduce and inspect the captured transcript](https://github.com/okproof/okproof/blob/3c20994c346181ab4088e844e08b43d23dfe6aa2/examples/enterprise-rollout/README.md). The video is a silent replay of recorded output.
+
+### A smaller first example
+
+Deliberate-defect [note demo](https://github.com/okproof/okproof/blob/v0.6.2/examples/demo/README.md) (3 met, 1 failed, 1 untested; exit 1). [Read the ledger](https://github.com/okproof/okproof/blob/v0.6.2/examples/demo/out/ledger-101.md).
+
 <a name="how-it-works"></a>
 <a name="what-makes-okproof-useful"></a>
 <a name="how-okproof-thinks"></a>
@@ -127,29 +115,27 @@ Open `proof.html` to inspect the local ledger. A fresh gate does not need a save
 
 ## Bring your own tests
 
-Keep your existing runner. Give okproof the results and a criterion tag.
-
-- **Playwright:** [native okproof reporter](docs/recipes/playwright.md) (counts `expect` steps and detects retries). Plain Playwright JUnit can hide retry passes.
-- **JUnit:** [Vitest, Jest, pytest, Cypress, Go and other producers](docs/recipes/e2e-junit.md).
-- **CTRF, TAP, TRX and more:** [results formats](docs/results-formats.md) · [all recipes](docs/recipes/README.md).
+- **Playwright:** [native okproof reporter](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/playwright.md) (counts `expect` steps and detects retries). Plain Playwright JUnit can hide retry passes.
+- **JUnit:** [Vitest, Jest, pytest, Cypress, Go and other producers](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/e2e-junit.md).
+- **CTRF, TAP, TRX and more:** [results formats](https://github.com/okproof/okproof/blob/v0.6.2/docs/results-formats.md).
 
 <a name="ci-integration"></a>
 
 ## In CI
 
-For an existing Playwright project with proof 142, scaffold a starter workflow:
+For existing Playwright tests and proof 142, scaffold a workflow:
 
 ```bash
 npx okproof init --issue 142 --title "Toy palette" --workflow --runner playwright
 ```
 
-Pick your runner and reuse your proof's issue number. Review the workflow, protect the proof files and workflow with CODEOWNERS and required reviews, and make the gate a required check. CI must evaluate fresh results from its own test run, not a committed ledger.
+Use your runner and issue number. Protect proof and workflow files with CODEOWNERS and required review. Require the gate on fresh CI results, not a committed ledger.
 
-[GitHub Action](docs/github-action.md) · [Fork pull requests](docs/fork-pull-requests.md)
+[GitHub Action](https://github.com/okproof/okproof/blob/v0.6.2/docs/github-action.md) · [Fork pull requests](https://github.com/okproof/okproof/blob/v0.6.2/docs/fork-pull-requests.md)
 
 ## Use with coding agents
 
-Run `okproof mcp` through a compatible client's stdio configuration:
+MCP stdio configuration:
 
 ```json
 {
@@ -162,7 +148,7 @@ Run `okproof mcp` through a compatible client's stdio configuration:
 }
 ```
 
-Use fresh results in the gate. `init --agents` scaffolds instructions; Claude Code hooks provide local feedback. Neither replaces CI enforcement.
+`init --agents` scaffolds instructions; hooks give local feedback. Neither replaces fresh CI enforcement.
 
 <a name="okproof-definition-of-done"></a>
 
@@ -190,13 +176,13 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 </details>
 
-[Agent setup](docs/agent-platforms.md) · [Claude Code hooks](docs/agent-hooks.md)
+[Agent setup](https://github.com/okproof/okproof/blob/v0.6.2/docs/agent-platforms.md) · [Claude Code hooks](https://github.com/okproof/okproof/blob/v0.6.2/docs/agent-hooks.md)
 
 ## Documentation
 
-- [Proof files and the gate](docs/proof-files-and-gate.md) · [Evidence levels](docs/evidence-levels.md) · [Assertions](docs/assertion-proof.md)
-- [Differential and revert checks](docs/differential-and-revert.md) · [Browser verifier](docs/verifier.md) · [Known limits](docs/known-limits.md)
-- [Full documentation](docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](docs/ROADMAP.md)
+- [Recipes](https://github.com/okproof/okproof/blob/v0.6.2/docs/recipes/README.md) · [Assertions](https://github.com/okproof/okproof/blob/v0.6.2/docs/assertion-proof.md) · [Differential/revert](https://github.com/okproof/okproof/blob/v0.6.2/docs/differential-and-revert.md) · [Browser verifier](https://github.com/okproof/okproof/blob/v0.6.2/docs/verifier.md)
+- [Proof files and the gate](https://github.com/okproof/okproof/blob/v0.6.2/docs/proof-files-and-gate.md) · [Evidence levels](https://github.com/okproof/okproof/blob/v0.6.2/docs/evidence-levels.md) · [Known limits](https://github.com/okproof/okproof/blob/v0.6.2/docs/known-limits.md)
+- [Docs index](https://github.com/okproof/okproof/blob/v0.6.2/docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](https://github.com/okproof/okproof/blob/v0.6.2/docs/ROADMAP.md)
 
 <a name="what-we-are-building-toward"></a>
 <a name="project"></a>
@@ -205,9 +191,9 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 
 ---
 
-Examples use npm **0.6.2**. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. `main` may contain unreleased features; minor versions may break APIs before 1.0. See [releases](https://github.com/okproof/okproof/releases).
+Main may contain unreleased features. CLI/MCP: Node 20+; browser verifier: Node 22+. No runtime dependencies. APIs may change before 1.0. [Releases](https://github.com/okproof/okproof/releases)
 
-[Contribute](CONTRIBUTING.md) · [Credits](CONTRIBUTING.md#contributors) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Changelog](CHANGELOG.md) · [Project activity](docs/README.md#project-activity)
+[Contribute and credits](https://github.com/okproof/okproof/blob/v0.6.2/CONTRIBUTING.md) · [Security](https://github.com/okproof/okproof/blob/v0.6.2/SECURITY.md) · [Changelog](https://github.com/okproof/okproof/blob/v0.6.2/CHANGELOG.md) · [Dated project activity](https://github.com/okproof/okproof/blob/3c20994c346181ab4088e844e08b43d23dfe6aa2/docs/README.md#project-activity)
 
 ---
 
@@ -371,20 +357,20 @@ Source file: docs/ROADMAP.md
 
 # Roadmap
 
-Intentions in priority order, not promises. The live discussion is in the issue tracker; open an issue to argue for a change. A change to a decision recorded in [adr/](adr/) needs a new ADR. What is already built is in the [changelog](../CHANGELOG.md).
+Plans, not promises. See [v1 readiness #451](https://github.com/okproof/okproof/issues/451) and the [incremental milestones](https://github.com/okproof/okproof/milestones). Discuss changes in issues; [adr/](adr/) changes need a new ADR. Delivered work: [changelog](../CHANGELOG.md).
 
-## Now (0.x hardening)
+## Now (v0.7.0 preparation)
 
 - Keep the gate honest: forged or stale evidence must never lift a criterion.
-- One argument parser and command table for every command (strict flags exist on `check` and `verify`).
-- Publish the launchers (PyPI, crates.io, container image) from CI; they are built on every pull request.
-- Register npm trusted publishing, so no long-lived token exists (the release workflow is ready).
+- Unify argument parsing and command tables (strict flags exist on `check` and `verify`).
+- Draft v1 [proof-record fixtures](spec/fixtures/README.md) and reader tests shipped by v0.6.2; improve conformance, not stability claims.
+- npm trusted publishing worked for v0.6.2. CI builds/tests Python, Rust and Docker launchers; registry publication from CI remains planned.
+- Verify v0.7.0 acceptance, diagnostics and compatibility before publication.
 
 ## Next
 
 - Live issue readers for GitLab, Bitbucket, Jira and Linear (file exports are read today).
-- A published benchmark of the verifier, with opt-in live-API tests.
-- Conformance fixtures for the proof record specification ([spec/](spec/acceptance-proof-record.md)).
+- A published verifier benchmark with opt-in live-API tests.
 - A criterion-quality lint; a status badge for adopter repositories.
 
 ## Later, not built
@@ -395,7 +381,7 @@ Intentions in priority order, not promises. The live discussion is in the issue 
 
 ## Toward 1.0
 
-1.0 means the file formats (proof file, ledger, JSON output) are frozen with a deprecation window of at least two minor releases, the public API in `src/index.ts` is trimmed to what is documented, and at least one independent reviewer has been through the security-relevant code. Until then, expect minor versions to change behaviour; every change is in [CHANGELOG.md](../CHANGELOG.md), with a Breaking heading when it breaks something.
+No fixed date. Follow [release policy](../RELEASING.md): pre-v1 fixes are patches; new capabilities or breaking changes require a minor release. v1 stabilizes proof, ledger and JSON formats and documented exports. Require independent security review, migrations, at least two minor releases of deprecation, and exact candidate and package verification. Readiness, not patch count.
 
 ## Not planned
 
@@ -664,16 +650,17 @@ and how to apply it on the platforms that run agents unattended.
 
 | Exit code of `npx okproof gate --results <file>` | Meaning | What the agent does |
 | --- | --- | --- |
-| 0 | Every criterion is met | It may say the task is done. |
-| 1 | Not proven | Keep working. The output names each unmet criterion and what to do about it. |
+| 0 | Selected gate passed | It may report the task done. |
+| 1 | Not proven | Address the unmet criteria or independent gate blockers. |
 | 2 | Usage or read error (no results file, bad flag, unreadable proof file) | Fix the command or run the tests first; this is not a verdict. |
 
 For read-only local evaluation from a current report, call the MCP tool `okproof_status` with `{"results": "results.xml"}`
 (`okproof mcp`). Replace the path with one current JUnit XML or CTRF JSON report inside the working directory; for
-multiple reports use `okproof gate --results`. okproof 0.5.0 returns text from the status tool. Published 0.6.2 advertises the JSON option.
-On a version whose installed tool schema advertises `json` (including published 0.6.2), pass
+multiple reports and `go-json` or `robot-json` use CLI `gate --results`; those formats are not supported over MCP.
+okproof 0.5.0 returns text from the status tool.
+When the installed schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
-one remediation todo per unmet or independently gate-blocked criterion. If the ledger row is met but the gate fails an
+one todo per unmet criterion. In v0.7.0 this includes independent gate blockers. If a ledger row is met but the gate fails an
 independent check (for example a stale criterion tag hash), its todo uses the existing `failed` verdict with an explicitly
 labelled gate-blocker action; this is a gate failure, not a claim that the tagged test failed. Actions quote and bound repository-sourced diagnostics; the JSON warnings preserve their full detail. The row and `met` count still
 describe ledger evidence, not CI approval. Invalid tool arguments (including unknown keys and types that disagree with the
@@ -698,7 +685,7 @@ file, directory or bounded glob, not absolute/traversal/symlink paths. A bare `t
 `OKPROOF_LINT` does not silently enable MCP scans. When opted in, `strictRelevance` and `maxClaims` match
 `--strict-relevance` and `--max-claims`, but MCP callers cannot disable server-enforced strict relevance or relax a configured maximum; stricter limits remain allowed. Source-inferred assertions are static evidence,
 not observed runtime assertion counts; `OKPROOF_EXCLUDE_LINT_UPGRADED=1` still withholds them. Local status/explanation
-is not a substitute for a CI gate's base, holdout or other integration checks.
+does not replace CI base/holdout checks. `--require-complete-run` is CLI/Action only.
 
 Neither a results-based status call nor `okproof gate --results` needs to write a ledger. Use `okproof ingest <results>`
 only to persist evidence for a [local HTML report](github-action.md#ledger-artifact-and-report), the Claude Code
@@ -724,7 +711,7 @@ reads, or use this short form:
 A task is done only when `npx okproof gate --results <results file>` exits 0 after running the tests.
 - Read the criteria first: `npx okproof check`.
 - Tag each test with the criterion it proves: `[okproof:<id>]` in its title.
-- Exit 1: read the unmet criteria it lists, fix the code (never the criterion or the test's assertions), re-run.
+- Exit 1: address gate blockers; never weaken criteria or assertions. Re-run.
 - Never change proof criteria or policy without authorization.
 ```
 
@@ -1091,9 +1078,8 @@ Source file: docs/benchmarks.md
 
 # Repeatable ingestion and source-scan benchmarks
 
-Use the optional benchmark when investigating changes to proof parsing, result
-ingestion, mapping, or source lint. It runs locally, makes no network requests,
-does not change a proof verdict, and is not a pull-request timing gate.
+Optional local benchmark for proof parsing, ingestion, mapping and lint.
+No network, verdict changes or PR timing gate.
 
 From a Git checkout with Node 20 or newer:
 
@@ -1114,10 +1100,10 @@ cleans it up afterwards. There are two profiles:
 Workloads: proof parsing, JUnit/CTRF ingestion, mapping, and TypeScript/Python
 source discovery and lint. No browser, pipeline, or above-cap streaming.
 Reports record fixture sizes and fingerprint, Git revision/build-input
-cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in a
-separate Node process without `NODE_OPTIONS`; the first iteration warms up.
-Peak RSS (KiB) includes Node startup, warm-up and all samples. Build/fixture
-generation is excluded. Cache, host load and hardware affect timings.
+cleanliness, Node, OS, CPU, parallelism and memory. Each workload runs in
+Node workers without `NODE_OPTIONS`; each warms up before timing.
+Fresh process per sample; RSS includes startup, warm-up and both retained
+results, not validation. Validate both afterwards. Rerun older RSS contracts.
 
 ## Record a baseline and compare
 
@@ -1136,8 +1122,8 @@ node scripts/benchmark.mjs > /tmp/okproof-candidate.json
 node scripts/benchmark.mjs --compare /tmp/okproof-baseline.json /tmp/okproof-candidate.json
 ~~~
 
-Keep the baseline report. Mismatched environments, fixtures or sample counts
-are refused. The legacy comparison flags elapsed median or peak RSS increases
+Keep the baseline report. Mismatched environments, fixtures, sample counts
+or validation/measurement contracts are refused. The legacy comparison flags elapsed median or peak RSS increases
 of at least 50% **and** 5 ms or 16 MiB, respectively. Findings are advisory;
 invalid reports fail. Repeat on a quiet host before drawing conclusions.
 
@@ -1252,6 +1238,10 @@ npx okproof coverage-diff --base origin/main --lcov coverage/lcov.info --min-bra
 Missing, malformed, or incompatible branch records for changed files are listed explicitly. Every source record for a changed file must supply branch data: a valid repeated record cannot replace a line-only or unfinished record. If some changed files have usable data, their counts are marked partial; a branch minimum still fails. An explicit `BRF:0` is usable data, unlike a line-only record. If no source lines changed, or every changed file supplied usable branch data but no outcome was reported on a changed line, the branch check is not applicable, rather than 100% covered. A coverage threshold never changes an acceptance verdict.
 
 With `--json`, either branch option adds a separate `branches` object. Its `status` is `available`, `partial`, `unavailable` or `not-applicable`. The fields `changed` and `covered` count branch outcomes, `percent` is `null` if no outcomes were counted, and `min` and `ok` are `null` for advisory reporting. `unavailable` lists files with missing, invalid, or incompatible branch records and `files` lists the missed outcomes by line, block and branch. With a branch minimum, the top-level `ok` requires both line and branch checks; `--report-only` leaves these verdicts intact but exits 0 after a successful read. JSON and behavior without either branch option are unchanged.
+
+## Plan tests before running them
+
+`okproof test-plan --base origin/main --links links.json --json` suggests standalone top-level literal JS/TS title tags only. Links: `{"schemaVersion":1,"links":[{"path":"src/a.ts","criteria":["1.1"]},{"path":"src/shared.ts","shared":true}]}`. Exact tracked paths; manifest unchanged from base. Track ignored inputs or run the full suite. Conditional or uncertain titles, uncertain links/inventory, shared/structural changes or missing tests: full suite. Advisory: no execution, inference, evidence or gate changes.
 
 ---
 
@@ -1573,6 +1563,7 @@ Every `OKPROOF_*` variable okproof reads. Flags win over variables. Unless a row
 | `OKPROOF_CI_PROVIDER` | CLI, MCP, reporters | Explicit alternate provider identity metadata: `gitlab-ci`, `azure-pipelines`, `circleci`, or `bitbucket-pipelines`. Claims only, not validated test evidence ([trust](trust.md)). |
 | `OKPROOF_RECORDED_COMMIT` | gate | A commit the caller already verified (the split-trust workflow passes the PR head here). |
 | `OKPROOF_BASELINE` | CLI, Action | Baseline results used to detect a partial run (a result file that lost tests). |
+| `OKPROOF_REQUIRE_COMPLETE_RUN` | CLI, Action | `1`: opt in to [strict run completeness](proof-first.md#optional-run-level-gate); default off. |
 | `OKPROOF_LINT` | CLI | `off`, `auto`, or a path: whether and where static lint evidence is read. |
 | `OKPROOF_STRICT_RELEVANCE` | CLI, Action | `1`: a test that shares no words with the criterion it claims is an error, not a warning. |
 | `OKPROOF_MAX_CLAIMS` | CLI, Action | Positive integer (up to 6 digits): the most criteria one test may claim. |
@@ -1770,6 +1761,24 @@ Metadata export does not verify source trust or change verdicts. Counts and CI r
 review the JSON before sharing. The HTML report and original export formats are unchanged and still contain their
 usual details; keep them for reviewers authorized to see those details.
 
+## Bounded evidence packet (advisory)
+
+```sh
+npx okproof export --format evidence-packet --max-bytes 4096 --policy policy.json ledger-175.json > packet.json
+```
+
+Required policy keys:
+
+```json
+{"minLevel":2,"strictAssertions":true,"tagScope":"test","allowQuarantined":false,"requireRedFirst":false,"acceptManual":false,"requireIssues":[],"requireBase":false,"refuseCommittedLedgers":true}
+```
+
+Validated ledger; cap includes newline. Ledger SHA-256, identity (null if absent), policy/digest (`caller-supplied-not-ledger-verified`), verdicts/advice. Non-met first, ID order; count omissions, fail if envelope exceeds cap. No text, test details or paths/URLs. Ambiguous OTR: resolve mapping, not assertions. Aggregate: metadata.
+
+`--since packet.json`: complete v1 same-issue/policy baseline. Omit only matching digests and decisions; hidden edits reconsidered. Separate removed/unchanged counts. Prior unauthenticated; retain ledger. No regrading, tests, writes, attestation or gate changes.
+
+Windows device, verbatim-namespace and alternate-stream paths are refused.
+
 ---
 
 Source file: docs/fork-pull-requests.md
@@ -1883,6 +1892,7 @@ because without it the gate would trust ledger files anyone can commit), `dir` (
 `differential` (`off` default, or `on`, with `test-command` and one literal results file path; see Differential proof),
 `tests-list` (optional manifest path from the current job; with fresh results the gate fails any tagged result title absent from the manifest),
 `lint` (`auto` default scans your test files, marks assertion-less tests weak and counts a real assertion lint finds; a path or glob limits the scan; `off` disables it),
+`require-complete-run` (default `false`: requires gate/fresh results; see [run-level gate](proof-first.md#optional-run-level-gate)),
 `strict-assertions` (default `true`: an unknown assertion count is weak unless lint found a real assertion),
 `strict-relevance` (default `true`: a test that never mentions its criterion, or claims more than `max-claims`, fails),
 `max-claims` (default 3),
@@ -2877,6 +2887,10 @@ Limits: the summary check is `!=`, so a report that repeats testcases (reruns) m
 
 Opt in with `gate --results 'reports/*.json' --expected-shards 2` (one group, N=1..1000). Only native Playwright JSON `config.shard` identifies shards. Missing, duplicate, incompatible or unidentified reports warn without changing verdicts/exits. An empty shard can satisfy presence, not proof. Filenames/counts do not identify shards. Supply reports from one run: matching indices cannot verify run/build/attempt or expected tests. Without the flag, behavior is unchanged.
 
+### Optional run-level gate
+
+`okproof gate --results report.xml --baseline 100 --require-complete-run` (or `OKPROOF_REQUIRE_COMPLETE_RUN=1`, Action `require-complete-run: true`). Fresh results required. Block explicit abort/truncation or comparable baseline deficits, even with met criteria; retain criterion grades, default behavior and warnings. Text/JSON/check reports the reason; Action `proven=false`. Ambiguous/unknown legacy counts and shard warnings remain advisory; count equality does not establish expected identity, run binding or completeness.
+
 ## Wrong build
 
 A green run proves nothing about a pull request if it came from another commit. Give okproof the commit it should have seen:
@@ -3354,7 +3368,7 @@ Source file: docs/results-formats.md
 | Playwright JSON (`--reporter=json`) | an object with `suites` and `config` or `stats` | `playwright-json` |
 
 Notes: these adapters do not import assertion counts; JUnit's unknown-count rules apply.
-TestNG JUnit may lose case IDs, assertions and retry data. Experimental `--format testng-otr` reads one event OR hierarchy report with `https://testng.org/otr/experimental/0.1.0`, not general OTR. Complete producer IDs/history required; recovery stays flaky, assertions unknown. Map reported titles explicitly. No mixed reports; numeric or same-format baseline. Incomplete reports block; retain runner exit.
+Experimental `--format testng-otr`: one event or hierarchy report (TestNG draft 0.1.0 only), complete IDs/history required. Duplicate-title mapping is unproven even if all rows pass; retries stay flaky, assertions unknown. One visible row cannot prove completeness. [TestNG mapping limits](recipes/testng-otr-mapping.md). No mixed reports; numeric or same-format baseline; retain runner exit.
 Experimental `--format junit-otr` reads one JUnit Platform 1.14.5 Open Test Reporting 0.2.0 event or converted hierarchy report. Leaf display-name claims and direct JUnit `@Tag("okproof:7.1")` claims survive; inherited metadata tags are excluded by default (even if redundantly declared by the leaf), and container claims count only with explicit suite tag scope. Native unique IDs preserve distinct rows inside the report, not cross-run retry or assertion evidence. Ordinary pass/fail/skipped/aborted results are preserved; incomplete structures, contradictory terminal success details, unsupported descriptors, non-successful containers and excessive aggregate ancestry expansion are refused. Keep the runner exit status, use one report view per invocation, and use a numeric or same-format baseline. This is not generic OTR; TestNG retains its separate reader.
 Explicit `--format go-json`: one buffered `go test -json -count=1` stdout file, no globs or repeats. Package and exact test name identify results; assertion counts, source and retries are unknown. Map names explicitly; same names across packages may both match. Open lifecycles, build or unattributed package failures and malformed streams reject. Ignore attributes; mixed benchmark/profiling runs are unsupported. Keep the runner exit; missing whole packages are unknown.
 TAP reads leaf tests in indented subtest blocks (Node TAP13 headers, or bare TAP14 nesting). Tags on parent groups count only with `--tag-scope suite`; skipped/TODO or incomplete subtests never become passing evidence from a group summary. Ambiguous indented test-like output is not promoted to evidence. Empty Node suites remain nonpassing group outcomes.

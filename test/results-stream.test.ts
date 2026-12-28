@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile, stat, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, stat, readFile } from 'node:fs/promises';
 import { closeSync, openSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanEnv } from './helpers/clean-env.js';
 import { parseJUnit, MAX_RESULTS_BYTES } from '../src/junit.js';
 import { parseCTRF } from '../src/ctrf.js';
 import { inspectCtrf, inspectJUnit } from '../src/results-meta.js';
@@ -15,6 +16,8 @@ import { loadResults } from '../src/results-merge.js';
 import { CtrfScanner, JUnitReducer, streamKind, streamResultsFile, streamResultsIfLarge } from '../src/results-stream.js';
 
 const JUNIT_DOCS: string[] = [
+  `<testsuite tests="1"><testcase assertions="1" name="business metadata"><properties><property name="partial" value="true"/></properties></testcase></testsuite>`,
+  `<testsuite tests="1"><properties><property name="aborted" value="true"/></properties><testcase name="run marker"/></testsuite>`,
   `<?xml version="1.0" encoding="UTF-8"?><testsuites tests="3"><testsuite name="s" tests="3" file="a/b.spec.ts"><testcase name="a [okproof:1.1]" classname="C" time="1.5"/><testcase name="b [okproof:1.2]"><failure message="x > y">stack &lt;trace&gt;</failure><system-out><![CDATA[<failure/> <testcase name="fake"/> ]] ]]></system-out></testcase><testcase name="c" assertions="4"><skipped/></testcase></testsuite></testsuites>`,
   `<?xml version="1.0"?><!DOCTYPE testsuites [<!ENTITY x "<testcase name='bad'/>">]><?pi <testcase name="pi"/> ?><!-- <testcase name="ghost"/> --><ns:testsuites xmlns:ns="u"><ns:testsuite name='q "x"'><ns:testcase name="one > two / three" classname="x/y>z"><flakyFailure message="m"/></ns:testcase><testcase name="é ✓ 😀 [okproof:2.1]"><error/></testcase></ns:testsuite></ns:testsuites>`,
   `<testsuite name="outer"><properties><property name="okproof.commit" value="abc1234"/><property name="okproof.url" value="http://x"/></properties><testsuite name="inner" aborted="true"><testcase name="t1"><properties><property name="rerun" value="2"/></properties></testcase><testcase name="t1"><failure/></testcase><testcase name="t1"/><testcase name="open one"><system-out>text with a < b and c > d</system-out>`,
@@ -148,19 +151,26 @@ test('streamResultsFile reads a small file in tiny chunks with the right digest'
   try {
     const x = join(dir, 'r.xml');
     const j = join(dir, 'r.json');
-    await writeFile(x, JUNIT_DOCS[1]!);
+    // Exercise every real file, not a positional fixture that changes when examples are inserted.
+    for (const [index, xml] of JUNIT_DOCS.entries()) {
+      await writeFile(x, xml);
+      for (const chunk of [1, 5, 64, 1 << 20]) {
+        const a = await streamResultsFile(x, 'junit', chunk);
+        assert.deepEqual(a.outcomes, parseJUnit(xml), `JUnit file ${index}, chunk ${chunk}`);
+        assert.deepEqual(a.meta, inspectJUnit(xml), `JUnit metadata ${index}, chunk ${chunk}`);
+        assert.equal(a.sha256, createHash('sha256').update(await readFile(x)).digest('hex'));
+        assert.equal(a.bytes, Buffer.byteLength(xml));
+      }
+      // Preserve the automatic routing control for every fixture as well.
+      assert.equal(await streamResultsIfLarge(x), undefined);
+      assert.ok(await streamResultsIfLarge(x, undefined, 10));
+    }
     await writeFile(j, CTRF_DOCS[0]!);
     for (const chunk of [1, 5, 64, 1 << 20]) {
-      const a = await streamResultsFile(x, 'junit', chunk);
-      assert.deepEqual(a.outcomes, parseJUnit(JUNIT_DOCS[1]!));
-      assert.equal(a.sha256, createHash('sha256').update(await readFile(x)).digest('hex'));
       const b = await streamResultsFile(j, 'ctrf', chunk);
       assert.deepEqual(b.outcomes, parseCTRF(CTRF_DOCS[0]!));
       assert.equal(b.bytes, (await stat(j)).size);
     }
-    // A file within the cap is left to the whole-file reader.
-    assert.equal(await streamResultsIfLarge(x), undefined);
-    assert.ok(await streamResultsIfLarge(x, undefined, 10));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -242,6 +252,24 @@ console.log(JSON.stringify(out));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('strict run-completeness evaluates an entirely passing streamed report without changing criterion evidence', {timeout:120000}, async t => {
+  const cwd=await mkdtemp(join(tmpdir(),'okproof-complete-stream-'));
+  t.after(()=>rm(cwd,{recursive:true,force:true}));
+  await mkdir(join(cwd,'.okproof'));
+  await writeFile(join(cwd,'.okproof','7.md'),'## #7 Palette\n- [ ] Blue token accepted\n');
+  const xml=join(cwd,'all-pass.xml'), count=225, noise='N'.repeat(250_000);
+  writeBig(xml,`<testsuite tests="${count}">`,i=>`<testcase name="case ${i} [okproof:7.1]" assertions="1"><system-out><![CDATA[${noise}]]></system-out></testcase>`,count,'</testsuite>');
+  assert.ok((await stat(xml)).size > MAX_RESULTS_BYTES);
+  const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url));
+  const run=(baseline:number,strict:boolean)=>spawnSync(process.execPath,[cli,'gate','--results',xml,'--baseline',String(baseline),'--json',...(strict?['--require-complete-run']:[])],{cwd,encoding:'utf8',env:cleanEnv({}),timeout:30000});
+  const complete=run(count,true), ordinary=run(count+1,false), strict=run(count+1,true);
+  for(const [result,status] of [[complete,0],[ordinary,0],[strict,1]] as const){assert.equal(result.status,status,result.stdout+result.stderr);assert.match(result.stdout+result.stderr,/read as a stream/);}
+  const a=JSON.parse(complete.stdout), b=JSON.parse(ordinary.stdout), c=JSON.parse(strict.stdout);
+  assert.deepEqual(a.dirs,b.dirs);assert.deepEqual(b.dirs,c.dirs);
+  const rows=a.dirs[0].ledgers[0].criteria;assert.equal(rows.length,1);assert.equal(rows[0].verdict,'met');assert.equal(rows[0].tests,count);
+  assert.equal(a.ok,true);assert.equal(c.ok,false);assert.match(c.problems.join('\n'),/225 testcases is fewer than the baseline of 226/);
 });
 
 test('bounded reader routing agrees on nested CTRF metadata and buffered-only reports with early and late shape fields', async () => {

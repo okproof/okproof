@@ -31,6 +31,12 @@ test('site: real docs build, and every page has title, description and canonical
     assert.match(t, /<title>[^<]{5,}<\/title>/, `${p} title`);
     assert.match(t, /<meta name="description" content="[^"]{20,}"/, `${p} description`);
     assert.match(t, /<link rel="canonical" href="https:\/\/okproof\.github\.io\/okproof\/[^"]*">/, `${p} canonical`);
+    assert.deepEqual([...t.matchAll(/<meta name="robots" content="([^"]+)"/g)].map(m => m[1]),
+      [p === '404.html' ? 'noindex' : 'index, follow'], `${p} robots directive`);
+    // Inspect the exact emitted markup; the inactive placeholder is plain text,
+    // not a meta element. Do not rewrite the HTML before checking it.
+    assert.doesNotMatch(t, /<meta\b[^>]*\bname\s*=\s*["']?google-site-verification\b/i, `${p} verification must remain inactive`);
+    if (p === 'index.html') assert.match(t, /<!-- Google Search Console verification: inactive until an approved token is supplied\. -->/);
   }
   assert.match(read(out, 'index.html'), /"@type": "SoftwareApplication"/);
   const canonical = /<link rel="canonical" href="([^"]*)">/.exec(read(out, 'index.html'));
@@ -93,6 +99,7 @@ test('site: Pages rebuilds when an index, its generator, or the version changes'
   const filters = [...pushPaths.matchAll(/^      - '([^']+)'$/gm)].map(m => m[1]);
   assert.ok(filters.includes('examples/enterprise-rollout/**'), 'README-only and other walkthrough source changes trigger Pages');
   assert.ok(filters.includes('docs/assets/enterprise-rollout-*'), 'poster-only or video-only changes trigger Pages');
+  assert.ok(filters.includes('docs/assets/evidence-gate/logo-light.svg'), 'logo-only changes trigger Pages');
   assert.ok(workflow.includes('node scripts/make-llms.mjs --check'), 'Pages should reject a stale full index');
 });
 
