@@ -8,6 +8,11 @@ uses those same rules for a read-only review in a Codex checkout.
 
 ## Enable native review
 
+Native Codex review uses the repository's Code Review Rules in
+[AGENTS.md](../../AGENTS.md#code-review-rules), including the revision,
+assertion and severity guidance adapted from the combined review skill. The
+integration controls the available triggers, model and posting thresholds.
+
 1. Connect the repository to Codex and open
    [Codex code review settings](https://chatgpt.com/settings/code-review)
    with an account that has push or admin access to the repository.
@@ -144,6 +149,9 @@ queue, and do not change required checks or protection rules to clear it. See
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
 ## Custom automated review
+
+This optional GitHub Actions workflow requires a separately billed OpenAI API
+project. Use native Codex review for the ChatGPT-connected workflow.
 
 The Combined PR review workflow covers ready PRs targeting `main`. It checks
 the triggering user's current repository permission before making a paid API
