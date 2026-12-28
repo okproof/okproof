@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,5 +111,30 @@ test('required build receipt rejects same-name source and compiled content drift
     const before=readFileSync(target);writeFileSync(target,Buffer.concat([before,Buffer.from('// changed same name\n')]));
     const stale=p.run('--require-build-receipt');assert.notEqual(stale.status,0);assert.match(stale.stderr,/Build receipt mismatch/);assert.doesNotMatch(stale.stdout,/first control/);
     writeFileSync(target,before);
+  }
+});
+
+
+test('build receipt requires ordinary unlinked files for receipt, sources and emitted output', t => {
+  const p = fixture(t);
+  mkdirSync(join(p.cwd, 'src')); mkdirSync(join(p.cwd, 'dist', 'src'));
+  const source = join(p.cwd, 'src', 'hello.ts');
+  const output = join(p.cwd, 'dist', 'src', 'hello.js');
+  const recorded = join(p.cwd, 'dist', '.test-build-receipt.json');
+  writeFileSync(source, 'export const x=1;');
+  writeFileSync(output, 'export const x=1;');
+  for (const name of ['package.json', 'package-lock.json', 'tsconfig.json']) writeFileSync(join(p.cwd, name), '{}');
+  const receipt = fileURLToPath(new URL('../../scripts/test-build-receipt.mjs', import.meta.url));
+  const run = (mode: string) => spawnSync(process.execPath, [receipt, mode], { cwd: p.cwd, encoding: 'utf8', timeout: 30000 });
+  assert.equal(run('record').status, 0); assert.equal(run('verify').status, 0);
+  const alias = join(p.cwd, 'ordinary-file-alias');
+  for (const target of [recorded, source, output]) {
+    linkSync(target, alias);
+    const result = run('verify');
+    assert.equal(result.status, 1, `expected linked file rejection: ${target}`);
+    assert.match(result.stderr, /regular|linked|identity/i);
+    if (target !== recorded) assert.equal(run('record').status, 1);
+    rmSync(alias);
+    assert.equal(run('verify').status, 0);
   }
 });

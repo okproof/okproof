@@ -8,7 +8,11 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 ## [Unreleased]
 
-## [0.6.3] - 2026-12-27
+## [0.7.0] - 2026-12-28
+
+### Breaking
+
+- Tighten experimental TestNG OTR title mappings: when a title matches multiple distinct visible logical invocations, all-clean results remain unproven instead of met; failed or recovered/flaky outcomes still block. v0.6.2 could mark an all-clean same-title group met, and this change can make previously passing checks non-passing. Do not use duplicate display titles to claim individual rows; a single visible row cannot establish that filtered or omitted rows ran. Attempt histories and assertion counts are preserved; non-TestNG group mappings are unchanged.
 
 ### Added
 
@@ -32,7 +36,6 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 
 - Document an executable enterprise acceptance-evidence walkthrough, dated project activity, and consistent product positioning across the README and documentation site.
 - Extend the pinned experimental TestNG OTR conformance fixtures to cover both representations for all eight scenarios, including parameter identities and tolerated failures.
-- Tighten experimental TestNG OTR title mappings: when a title matches multiple distinct visible logical invocations, all-clean results remain unproven instead of met; failed or recovered/flaky outcomes still block. v0.6.2 could mark an all-clean same-title group met, and this change can make previously passing checks non-passing. Do not use duplicate display titles to claim individual rows; a single visible row cannot establish that filtered or omitted rows ran. Attempt histories and assertion counts are preserved; non-TestNG group mappings are unchanged.
 - Explain unmatched asserting source evidence in CLI and MCP without increasing an unknown assertion count or changing the proof verdict.
 - Clarify installed export capability prerequisites and stdout behavior for evidence-packet mode, and document independent gate blockers and CLI-only native reader/policy scope for agents.
 
@@ -54,6 +57,8 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 - Speed up issue-body checklist comparisons while preserving matching and drift output.
 - Restrict advisory test planning to credible literal test-title associations; fall back to the full suite for uncertain inventory or unsupported syntax. Avoid redundant unmatched-source diagnostic scans without changing evidence verdicts.
 - Provide explicit ambiguous-title packet guidance and a bounded diagnostic for closed stdout pipes.
+
+- Verify test-build receipt inputs using the same opened regular-file descriptor, rejecting linked or changing files before the suite.
 
 ## [0.6.2] - 2026-12-26
 

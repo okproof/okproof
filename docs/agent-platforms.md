@@ -18,7 +18,7 @@ multiple reports and `go-json` or `robot-json` use CLI `gate --results`; those f
 okproof 0.5.0 returns text from the status tool.
 When the installed schema advertises `json` (including published 0.6.2), pass
 `{"results": "results.xml", "json": true}` to get `{ done, met, total, todo: [{ issue, id, verdict, action, tag }], warnings }`,
-one todo per unmet criterion. In v0.6.3 this includes independent gate blockers. If a ledger row is met but the gate fails an
+one todo per unmet criterion. In v0.7.0 this includes independent gate blockers. If a ledger row is met but the gate fails an
 independent check (for example a stale criterion tag hash), its todo uses the existing `failed` verdict with an explicitly
 labelled gate-blocker action; this is a gate failure, not a claim that the tagged test failed. Actions quote and bound repository-sourced diagnostics; the JSON warnings preserve their full detail. The row and `met` count still
 describe ledger evidence, not CI approval. Invalid tool arguments (including unknown keys and types that disagree with the

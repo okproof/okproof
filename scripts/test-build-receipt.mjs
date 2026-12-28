@@ -2,17 +2,33 @@
 // Record immediately after the successful clean build, then verify before the
 // full suite and coverage. Detect same-name source or emitted-content changes.
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const receipt = join('dist', '.test-build-receipt.json');
-const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+// Validate and consume the same opened file; a separate path check cannot
+// authorize a later path-based read. Reject linked or changing members.
+const sameFile = (a, b) => a.isFile() && b.isFile() && a.nlink === 1n && b.nlink === 1n
+  && a.dev === b.dev && a.ino === b.ino && a.size === b.size
+  && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+function readRegular(path) {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const before = fstatSync(fd, {bigint: true});
+    if (!sameFile(before, lstatSync(path, {bigint: true}))) throw Error('Non-regular or linked build file: ' + path);
+    const bytes = readFileSync(fd);
+    const after = fstatSync(fd, {bigint: true});
+    if (BigInt(bytes.length) !== before.size || !sameFile(before, after)
+        || !sameFile(after, lstatSync(path, {bigint: true}))) throw Error('Build file identity or content changed: ' + path);
+    return bytes;
+  } finally { closeSync(fd); }
+}
+const hash = path => createHash('sha256').update(readRegular(path)).digest('hex');
 function snapshot() {
   const entries = [];
   function add(path) {
-    if (!lstatSync(path).isFile()) throw Error('Non-regular build input or output: ' + path);
     entries.push([path.split('\\').join('/'), hash(path)]);
   }
   function walk(root, accept) {
@@ -31,8 +47,7 @@ export function recordBuildReceipt() {
   writeFileSync(receipt, JSON.stringify(snapshot())+'\n');
 }
 export function verifyBuildReceipt() {
-  if (!lstatSync(receipt).isFile()) throw Error('Build receipt is not a regular file.');
-  const before = JSON.parse(readFileSync(receipt,'utf8'));
+  const before = JSON.parse(readRegular(receipt).toString('utf8'));
   const after = snapshot();
   if (JSON.stringify(before)!==JSON.stringify(after)) {
     throw Error('Build receipt mismatch: source/configuration or compiled output changed since the clean build.');
