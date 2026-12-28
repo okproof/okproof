@@ -145,15 +145,21 @@ queue, and do not change required checks or protection rules to clear it. See
 
 ## Custom automated review
 
-The Combined PR review workflow covers ready PRs targeting `main` and reruns
-when their head changes. To enable it, configure the repository Actions secret
+The Combined PR review workflow covers ready PRs targeting `main`. It checks
+the triggering user's current repository permission before making a paid API
+call. Only collaborators with write access or higher trigger paid reviews
+automatically. For other contributions, a collaborator with write access can
+open **Actions → Combined PR review → Run workflow** on `main` and supply the
+PR number and full base and head SHAs. If either SHA changes, the workflow
+skips the review. To enable it, configure the repository Actions secret
 `OPENAI_API_KEY` and variable `COMBINED_REVIEW_MODEL` with an API model ID
 that supports medium reasoning. The job sends the public patch to OpenAI for
 static review. It uses the checked-in combined review skill and posts a
 comment review tied to the pinned head. The workflow starts receiving PR events
 after it lands on `main`.
 
-Use a draft test PR to verify that becoming ready and pushing a new commit
-each produce one review. Check the commit ID in GitHub before enabling broad
+Use a draft test PR to verify that a collaborator with write access can trigger
+a review by marking it ready and pushing a new commit. Verify that a
+contributor without write access needs a collaborator to dispatch the review. Check the commit ID in GitHub before enabling broad
 use. Clear `COMBINED_REVIEW_MODEL` to pause future runs. The custom workflow
 and native automatic review have independent settings.

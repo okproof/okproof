@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const repository = 'okproof/okproof';
 const severities = ['Critical', 'High', 'Medium', 'Low'];
@@ -53,21 +53,19 @@ function plain(value) {
 }
 
 async function main(mode) {
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const pr = event.pull_request;
-  const number = pr?.number;
-  const base = pr?.base.sha;
-  const head = pr?.head.sha;
-  if (event.repository?.full_name !== repository || pr?.base.ref !== 'main' ||
-      !Number.isSafeInteger(number) || number < 1 || !sha.test(base) || !sha.test(head)) {
-    throw new Error('Unexpected event metadata');
+  const number = Number(process.env.REVIEW_PR);
+  const base = process.env.REVIEW_BASE_SHA;
+  const head = process.env.REVIEW_HEAD_SHA;
+  if (process.env.GITHUB_REPOSITORY !== repository || !/^[1-9][0-9]*$/.test(process.env.REVIEW_PR) ||
+      !Number.isSafeInteger(number) || !sha.test(base) || !sha.test(head)) {
+    throw new Error('Unexpected review metadata');
   }
   const marker = `<!-- combined-pr-review:${number}:${base}:${head} -->`;
   const endpoint = `https://api.github.com/repos/${repository}/pulls/${number}`;
   const github = (path = '', body) => request(endpoint + path, process.env.GH_TOKEN, body);
   async function current() {
     const live = await github();
-    return live.state === 'open' && live.draft === false && live.base.sha === base && live.head.sha === head;
+    return live.state === 'open' && live.draft === false && live.base.ref === 'main' && live.base.sha === base && live.head.sha === head;
   }
   async function posted() {
     for (let page = 1; ; page++) {
@@ -78,15 +76,26 @@ async function main(mode) {
     }
   }
 
-  if (!(await current()) || await posted()) return;
+  if (mode !== 'review' && mode !== 'publish') throw new Error('Unknown review mode');
 
   if (mode === 'review') {
+    const actor = process.env.GITHUB_ACTOR;
+    if (!actor || !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(actor)) return;
+    const access = await request(
+      `https://api.github.com/repos/${repository}/collaborators/${actor}/permission`, process.env.GH_TOKEN,
+    );
+    if (!['admin', 'maintain', 'write'].includes(access.permission)) {
+      console.error('Paid review skipped. A collaborator with write access can dispatch it for this revision.');
+      return;
+    }
+
+    if (!(await current()) || await posted()) return;
     if (!process.env.OPENAI_API_KEY || !process.env.REVIEW_MODEL) throw new Error('Configure OPENAI_API_KEY and COMBINED_REVIEW_MODEL');
     const remote = `https://github.com/${repository}.git`;
     git('fetch', '--no-tags', remote, base);
     git('fetch', '--no-tags', remote, `refs/pull/${number}/head`);
     if (git('rev-parse', 'FETCH_HEAD').trim() !== head) {
-      console.log('PR head changed while fetching');
+      console.error('PR head changed while fetching');
       return;
     }
     const mergeBase = git('merge-base', base, head).trim();
@@ -100,6 +109,7 @@ async function main(mode) {
     const skill = readFileSync('.agents/skills/combined-code-review/SKILL.md', 'utf8');
     const input = JSON.stringify({ number, base, head, mergeBase, paths, patch });
     if (Buffer.byteLength(input) > maxInputBytes) throw new Error('Patch exceeds automated review budget');
+    if (!(await current())) return;
     const response = await request('https://api.openai.com/v1/responses', process.env.OPENAI_API_KEY, {
       model: process.env.REVIEW_MODEL,
       reasoning: { effort: 'medium' },
@@ -128,11 +138,11 @@ async function main(mode) {
     const payload = parseFindings(JSON.parse(output.text));
     if (payload.findings.some(finding => !paths.includes(finding.path))) throw new Error('Finding is outside the patch');
     if (Buffer.byteLength(JSON.stringify(payload)) > 32_000) throw new Error('Review exceeds publication budget');
-    appendFileSync(process.env.GITHUB_OUTPUT, `review=${Buffer.from(JSON.stringify(payload)).toString('base64')}\n`);
+    console.log(`review=${Buffer.from(JSON.stringify(payload)).toString('base64')}`);
     return;
   }
 
-  if (mode !== 'publish') throw new Error('Unknown review mode');
+  if (!(await current()) || await posted()) return;
   const payload = parseFindings(JSON.parse(Buffer.from(process.env.REVIEW_PAYLOAD, 'base64').toString('utf8')));
   const lines = [marker, `Automated review for commit \`${head}\`.`, '',
     'Scope: static patch inspection. Tests and CI were not independently verified.'];
