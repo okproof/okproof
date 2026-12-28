@@ -1,0 +1,103 @@
+name: Combined PR review
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft, closed]
+
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      base:
+        description: Full current base SHA
+        required: true
+        type: string
+      head:
+        description: Full current head SHA
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  REVIEW_PR: ${{ github.event.pull_request.number || inputs.pr }}
+  REVIEW_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base }}
+  REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'okproof/okproof' &&
+      vars.COMBINED_REVIEW_MODEL != '' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event.pull_request.state == 'open' && !github.event.pull_request.draft))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      allowed: ${{ steps.permission.outputs.allowed }}
+    steps:
+      - name: Check current repository permission
+        id: permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$GITHUB_ACTOR" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$ ]]; then
+            exit 0
+          fi
+          permission=$(gh api "repos/okproof/okproof/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) printf '%s\n' 'allowed=true' >> "$GITHUB_OUTPUT" ;;
+            *) printf '%s\n' 'Paid review requires a collaborator with write access.' ;;
+          esac
+
+  review:
+    needs: admit
+    if: needs.admit.outputs.allowed == 'true'
+    concurrency:
+      group: combined-pr-review-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.review.outputs.review }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review pinned PR
+        id: review
+        run: node scripts/combined-pr-review.mjs review >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          REVIEW_MODEL: ${{ vars.COMBINED_REVIEW_MODEL }}
+
+  publish:
+    needs: review
+    if: needs.review.outputs.review != ''
+    concurrency:
+      group: combined-pr-publish-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Post pinned review
+        run: node scripts/combined-pr-review.mjs publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_PAYLOAD: ${{ needs.review.outputs.review }}
