@@ -142,3 +142,18 @@ remain unverified. More simultaneous runs may increase compute usage and runner
 backlogs. Observe exact run IDs, commits and job states before diagnosing the
 queue, and do not change required checks or protection rules to clear it. See
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+
+## Custom automated review
+
+The Combined PR review workflow covers ready PRs targeting `main` and reruns
+when their head changes. To enable it, configure the repository Actions secret
+`OPENAI_API_KEY` and variable `COMBINED_REVIEW_MODEL` with an API model ID
+that supports medium reasoning. The job sends the public patch to OpenAI for
+static review. It uses the checked-in combined review skill and posts a
+comment review tied to the pinned head. The workflow starts receiving PR events
+after it lands on `main`.
+
+Use a draft test PR to verify that becoming ready and pushing a new commit
+each produce one review. Check the commit ID in GitHub before enabling broad
+use. Clear `COMBINED_REVIEW_MODEL` to pause future runs. The custom workflow
+and native automatic review have independent settings.
