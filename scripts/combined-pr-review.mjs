@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 const repository = 'okproof/okproof';
 const severities = ['Critical', 'High', 'Medium', 'Low'];
 const sha = /^[a-f0-9]{40}$/;
-const maxInputBytes = 400_000;
+const maxInputBytes = 640_000;
+const inputBudgetError = `Patch exceeds the ${maxInputBytes.toLocaleString('en-US')}-byte automated review budget`;
 
 async function request(url, token, body) {
   const response = await fetch(url, {
@@ -25,12 +26,17 @@ async function request(url, token, body) {
 
 function git(...args) {
   // Never pass credentials to Git. The selected repository and PR refs are public.
-  return execFileSync('git', args, {
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
-    maxBuffer: maxInputBytes,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  try {
+    return execFileSync('git', args, {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+      maxBuffer: maxInputBytes,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    if (args[0] === 'diff' && error.code === 'ENOBUFS') throw new Error(inputBudgetError);
+    throw error;
+  }
 }
 
 function parseFindings(payload) {
@@ -116,7 +122,7 @@ async function main(mode) {
     // Read the checked-in Git blob. Never open a filesystem path for the prompt.
     const skill = git('show', `${workflowSha}:.agents/skills/combined-code-review/SKILL.md`);
     const input = JSON.stringify({ number, base, head, mergeBase, paths, patch });
-    if (Buffer.byteLength(input) > maxInputBytes) throw new Error('Patch exceeds automated review budget');
+    if (Buffer.byteLength(input) > maxInputBytes) throw new Error(inputBudgetError);
     if (!(await current())) return;
     const response = await request('https://api.openai.com/v1/responses', process.env.OPENAI_API_KEY, {
       model: process.env.REVIEW_MODEL,
