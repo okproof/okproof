@@ -13,6 +13,7 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 ### Breaking
 
 - Tighten experimental TestNG OTR title mappings: when a title matches multiple distinct visible logical invocations, all-clean results remain unproven instead of met; failed or recovered/flaky outcomes still block. v0.6.2 could mark an all-clean same-title group met, and this change can make previously passing checks non-passing. Do not use duplicate display titles to claim individual rows; a single visible row cannot establish that filtered or omitted rows ran. Attempt histories and assertion counts are preserved; non-TestNG group mappings are unchanged.
+- The public `okproof/playwright` reporter's `onEnd()` now returns `Promise<void | { status: 'failed' }>` so opt-in receipt-writing or signing errors can fail the run. Direct TypeScript wrappers that declared `Promise<void>` should infer or widen the return type and propagate a returned failed status. Standard reporter configuration is unchanged.
 
 ### Added
 
