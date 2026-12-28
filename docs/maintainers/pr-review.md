@@ -155,7 +155,8 @@ skips the review. To enable it, configure the repository Actions secret
 `OPENAI_API_KEY` and variable `COMBINED_REVIEW_MODEL` with an API model ID
 that supports medium reasoning. The job sends the public patch to OpenAI for
 static review. It uses the combined review skill from the trusted workflow commit and posts a
-comment review tied to the pinned head. The workflow starts receiving PR events
+comment review tied to the pinned head. Reviews allow up to 640,000 bytes for the serialized patch and changed-file
+inventory. Larger requests stop before the model call. The workflow starts receiving PR events
 after it lands on `main`.
 
 Use a draft test PR to verify that a collaborator with write access can trigger
