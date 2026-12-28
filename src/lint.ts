@@ -162,7 +162,7 @@ function regexText(body: string): string {
   return body.replace(/\\[a-zA-Z]/g, ' ');
 }
 
-interface PlannerLexicalScan { spans: { start: number; end: number; depth: number }[]; uncertain: boolean }
+interface PlannerLexicalScan { spans: { start: number; end: number; depth: number; statementStart: number }[]; uncertain: boolean }
 
 interface Scan {
   /** The scanned text with strings, comments and regex literals blanked. */
@@ -193,6 +193,10 @@ export function scanBraces(src: string, from: number, tagIdx: number, planner?: 
   let last = '';
   let lineStart = true;
   let i = from;
+  // Planner-only statement boundary tracking. Never infer a boundary just
+  // because a call is at brace depth one: an expression can be conditional.
+  let statementStart = -1;
+  let previousTopLevelEnd = from;
   const blank = (to: number): void => {
     parts.push(src.slice(codeStart, i), ' ');
     i = to;
@@ -202,6 +206,19 @@ export function scanBraces(src: string, from: number, tagIdx: number, planner?: 
     if (floor === undefined && i >= tagIdx) floor = depth;
     const c = src[i]!;
     const next = src[i + 1];
+    const token = planner !== undefined && !(c === '/' && (next === '/' || next === '*')) && !/\s/.test(c);
+    if (planner && depth === 0 && token) {
+      // A semicolonless simple declaration or call can end on a newline.
+      // Recover only recognizable completed forms; control headers and
+      // unfinished operators are intentionally not statement boundaries.
+      const previous = src[previousTopLevelEnd - 1];
+      const completed = previous === ')' || previous === '"' || previous === "'";
+      if (statementStart !== -1 && completed &&
+          /^(?:const|let|var|import|test|it)\b/.test(src.slice(statementStart, statementStart + 8)) &&
+          /^(?:test|it)\s*\(/.test(src.slice(i, i + PREFIX_WINDOW)) &&
+          src.slice(previousTopLevelEnd, i).includes('\n')) statementStart = -1;
+      if (statementStart === -1) statementStart = i;
+    }
     if (c === '/' && next === '/') {
       const nl = src.indexOf('\n', i);
       blank(nl === -1 ? n : nl);
@@ -244,7 +261,7 @@ export function scanBraces(src: string, from: number, tagIdx: number, planner?: 
       lit(i + 1, Math.min(j, n));
       if (planner) {
         if (src[j] !== c || planner.spans.length >= MAX_LITS) planner.uncertain = true;
-        else planner.spans.push({ start: i, end: j, depth });
+        else planner.spans.push({ start: i, end: j, depth, statementStart });
       }
       blank(Math.min(n, src[j] === '\n' ? j : j + 1));
       last = 'a';
@@ -275,6 +292,10 @@ export function scanBraces(src: string, from: number, tagIdx: number, planner?: 
       }
       i++;
     }
+    if (planner && depth === 0 && token) {
+      previousTopLevelEnd = i;
+      if (c === ';') statementStart = -1;
+    }
   }
   const end = Math.min(i, n);
   parts.push(src.slice(codeStart, end));
@@ -291,14 +312,14 @@ export function plannerTitleClaims(path: string, src: string): Map<string, Set<s
   if (lexical.uncertain || scan.end < src.length) return undefined;
   const result = new Map<string, Set<string>>();
   const cache = { pos: 0, line: 1, nl: -1 };
-  for (const { start, end, depth } of lexical.spans) {
+  for (const { start, end, depth, statementStart } of lexical.spans) {
     if (depth !== 1) continue; // Nested declarations may never run (skipped parent/dormant callback).
     const title = src.slice(start + 1, end);
     if (!title.includes('[okproof:') || title.includes('\n') || title.length > MAX_LIT_CHARS) continue;
     const prefixStart = Math.max(0, start - PREFIX_WINDOW);
     const prefix = src.slice(prefixStart, start);
     const call = /(?<![\w$.])(?:test|it)\s*\(\s*$/.exec(prefix);
-    if (!call || (call.index === 0 && prefixStart > 0 && (isIdentChar(src[prefixStart - 1]) || src[prefixStart - 1] === '.'))) continue;
+    if (!call || prefixStart + call.index !== statementStart || (call.index === 0 && prefixStart > 0 && (isIdentChar(src[prefixStart - 1]) || src[prefixStart - 1] === '.'))) continue;
     const suffix = src.slice(end + 1, end + 1 + PREFIX_WINDOW);
     if (!/^\s*,\s*(?:async\s*)?(?:function\b|(?:\([^()\r\n]*\)|[\w$]+)\s*=>)/.test(suffix)) continue;
     const ids = claimedCriteria(title);

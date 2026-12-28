@@ -63,6 +63,43 @@ test('advisory planner requires credible top-level title claims, not comments or
     else {assert.deepEqual(r.tests,[],label);assert.ok(r.reasons.some((x:{code:string;criterion:string})=>x.code==='no-tagged-test'&&x.criterion==='1.1'),label);}
   }
 });
+// Native runner registration and the planner are independent observations.
+for (const [label, statement, expected] of [
+  ['standalone', 'test("advances [okproof:1.1]", () => { assert.equal(1+1, 2); });', 'selected'],
+  ['standalone after semicolonless declaration', 'const seed = String(0)\ntest("advances [okproof:1.1]", () => { assert.equal(seed, "0"); });', 'selected'],
+  ['braced conditional', 'if (false) { test("advances [okproof:1.1]", () => {}); }', 'full'],
+  ['expression-bodied callback', 'const dormant = () => test("advances [okproof:1.1]", () => {});', 'full'],
+  ['unbraced conditional', 'if (false) test("advances [okproof:1.1]", () => {});', 'full'],
+  ['unbraced conditional on next line', 'if (false)\n  test("advances [okproof:1.1]", () => {});', 'full'],
+  ['dormant callback on next line', 'const dormant = () =>\n  test("advances [okproof:1.1]", () => {});', 'full'],
+  ['short circuit', 'false && test("advances [okproof:1.1]", () => {});', 'full'],
+  ['ternary', 'false ? test("advances [okproof:1.1]", () => {}) : undefined;', 'full'],
+] as const) {
+  test(`advisory registration: ${label} [okproof:174.1][okproof:174.2]`, async t => {
+    const cwd = await fixture(t);
+    await writeFile(join(cwd, 'test/counter.test.js'), 'const { test } = require("node:test");\nconst assert = require("node:assert/strict");\n' + statement + '\ntest("resets [okproof:1.2]", () => { assert.equal(0, 0); });\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'neutral registration control');
+    const native = spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(cwd, 'test/counter.test.js')], {cwd, encoding: 'utf8', env: {...process.env, NODE_TEST_CONTEXT: undefined}});
+    assert.equal(native.status, 0, native.stdout + native.stderr);
+    assert.match(native.stdout, /resets \[okproof:1\.2\]/);
+    if (expected === 'selected') {
+      assert.match(native.stdout, /advances \[okproof:1\.1\]/);
+      assert.match(native.stdout, /^# tests 2$/m);
+    } else {
+      assert.doesNotMatch(native.stdout, /advances/);
+      assert.match(native.stdout, /^# tests 1$/m);
+    }
+    await writeFile(join(cwd, 'src/advance.js'), 'export const advance = n => n+2;\n');
+    const r = plan(cwd);
+    assert.equal(r.advisory, true);
+    assert.equal(r.mode, expected, label);
+    if (expected === 'selected') assert.deepEqual(r.tests.map((x: {name:string;criteria:string[]}) => [x.name, x.criteria]), [['advances', ['1.1']]]);
+    else {
+      assert.deepEqual(r.tests, [], label);
+      assert.ok(r.reasons.some((x: {code:string;criterion:string}) => x.code === 'no-tagged-test' && x.criterion === '1.1'), label);
+    }
+  });
+}
 test('shared dependency change recommends the full suite [okproof:174.2]', async t => {
   const cwd = await fixture(t);
   await writeFile(join(cwd, 'src/shared.js'), 'export const seed = 1;\n');

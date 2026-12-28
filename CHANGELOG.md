@@ -59,6 +59,7 @@ Besides the usual Added, Changed, Fixed and Security sections, each release list
 - Provide explicit ambiguous-title packet guidance and a bounded diagnostic for closed stdout pipes.
 
 - Verify test-build receipt inputs using the same opened regular-file descriptor, rejecting linked or changing files before the suite.
+- Keep advisory test planning on the full suite when a tagged test appears in a dormant or conditional expression rather than a standalone registration.
 
 ## [0.6.2] - 2026-12-26
 
