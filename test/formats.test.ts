@@ -104,3 +104,26 @@ test('Jest JSON: statuses, suite and file; not mistaken for CTRF', () => {
 test('unknown --format is refused with the new list', () => {
   assert.throws(() => parseResults('x', 'f', 'nope'), /trx, tap, cucumber, jest, allure or playwright-json/);
 });
+
+test('TAP escaped hash tags in leaf titles retain the canonical criterion hash without changing suite labels', () => {
+  const tap = String.raw`TAP version 13
+# Subtest: parent [okproof:7.1\#12345678]
+    ok 1 - current [okproof:7.2\#12345678]
+    not ok 2 - failed [okproof:7.3\#abcd]
+    ok 3 - skipped [okproof:7.4\#abcd] # SKIP no environment
+    ok 4 - unrelated \# label
+    ok 5 - invalid [okproof:7.5\#abc]
+    1..5
+not ok 1 - parent [okproof:7.1\#12345678]
+1..1
+`;
+  const rows = parseResults(tap, 'native.tap');
+  assert.deepEqual(rows.map(({ title, status }) => [title, status]), [
+    ['current [okproof:7.2#12345678]', 'passed'],
+    ['failed [okproof:7.3#abcd]', 'failed'],
+    ['skipped [okproof:7.4#abcd]', 'skipped'],
+    [String.raw`unrelated \# label`, 'passed'],
+    [String.raw`invalid [okproof:7.5\#abc]`, 'passed'],
+  ]);
+  assert.ok(rows.every(row => row.suite === String.raw`parent [okproof:7.1\#12345678]`));
+});

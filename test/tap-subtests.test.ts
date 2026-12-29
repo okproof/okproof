@@ -91,3 +91,32 @@ test('TAP14 bare and unnamed commented subtests follow four-space nesting', () =
   const unnamed = 'TAP version 14\n# Subtest\n    ok 1 - no work [okproof:7.1] # SKIP\n    1..1\nok 1\n1..1\n';
   assert.deepEqual(parseResults(unnamed, 'x.tap').map(({title, suite, status}) => [title, suite, status]), [['no work [okproof:7.1]', 'test 1', 'skipped']]);
 });
+
+test('native Node TAP and JUnit carry the same hashed leaf criterion identity', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'okproof-tap-hashed-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, '.okproof'));
+  await mkdir(join(cwd, 'test'));
+  const { criterionTextHash } = await import('../src/taghash.js');
+  const phrase = 'Palette includes blue';
+  const hash = criterionTextHash(phrase);
+  const title = `${phrase} [okproof:142.blue#${hash}]`;
+  await writeFile(join(cwd, '.okproof', '142.md'), `## #142 Palette\n- [ ] {#blue} ${phrase}\n`);
+  await writeFile(join(cwd, 'test', 'palette.test.mjs'), `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+test(${JSON.stringify(title)}, () => assert.ok(['blue'].includes('blue')));\n`);
+  const run = (args: string[]) => {
+    const result = spawnSync(process.execPath, args, { cwd, env: cleanEnv({ NODE_TEST_CONTEXT: undefined }), encoding: 'utf8', timeout: 30_000 });
+    assert.ifError(result.error);
+    return result;
+  };
+  for (const [reporter, name] of [['tap', 'out.tap'], ['junit', 'out.xml']]) {
+    const native = run(['--test', '--test-reporter=' + reporter, 'test/palette.test.mjs']);
+    assert.equal(native.status, 0, native.stdout + native.stderr);
+    const rows = parseResults(native.stdout, name!);
+    assert.ok(rows.some(row => row.title === title && row.status === 'passed'), native.stdout);
+    await writeFile(join(cwd, name!), native.stdout);
+    const gate = run([cli, 'gate', '--results', name!, '--require-issues', '142', '--strict-assertions', '--lint', '--json']);
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  }
+});

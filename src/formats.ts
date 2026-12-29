@@ -286,7 +286,12 @@ export function tapToCtrf(text: string): CtrfLike {
           // explicit suite tag scope without presenting the summary as a leaf test.
           emit('TAP group reported no leaf tests', childSuite, status === 'failed' ? 'failed' : 'skipped');
         } else flatten(row.children, childSuite, childForced);
-      } else emit(row.name, suite, status);
+      } else {
+        // Node's TAP reporter escapes literal hashes in descriptions. Restore only
+        // well-formed criterion hashes on leaf titles, not directives or suite names.
+        const title = row.name.replace(/(\[okproof:[\w-]+\.[a-z0-9-]+)\\#([0-9a-f]{8}|[0-9a-f]{4})\]/g, '$1#$2]');
+        emit(title, suite, status);
+      }
     }
   };
   flatten(root, '');

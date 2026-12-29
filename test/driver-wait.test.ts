@@ -24,8 +24,9 @@ async function hangingImageServer(): Promise<{ url: string; close(): Promise<voi
 
 test('goto: a resource that never finishes times out with an actionable error on load', { skip, timeout: 60000 }, async () => {
   const app = await hangingImageServer();
-  const browser = await Browser.launch();
+  let browser: Browser | undefined;
   try {
+    browser = await Browser.launch();
     const page = await browser.newPage();
     await assert.rejects(
       () => page.goto(app.url, { timeoutMs: 1500 }),
@@ -36,15 +37,15 @@ test('goto: a resource that never finishes times out with an actionable error on
       },
     );
   } finally {
-    await browser.close();
-    await app.close();
+    try { await browser?.close(); } finally { await app.close(); }
   }
 });
 
 test('goto: domcontentloaded returns while the image is still pending', { skip, timeout: 60000 }, async () => {
   const app = await hangingImageServer();
-  const browser = await Browser.launch();
+  let browser: Browser | undefined;
   try {
+    browser = await Browser.launch();
     const page = await browser.newPage();
     const t0 = Date.now();
     await page.goto(app.url, { timeoutMs: 10000, waitUntil: 'domcontentloaded' });
@@ -52,23 +53,22 @@ test('goto: domcontentloaded returns while the image is still pending', { skip, 
     assert.equal(await page.title(), 'Slow image');
     assert.equal(await page.evaluate<string>("document.getElementById('s').textContent"), 'ready');
   } finally {
-    await browser.close();
-    await app.close();
+    try { await browser?.close(); } finally { await app.close(); }
   }
 });
 
 test('goto: networkidle never settles while a request hangs, and names what it waited for', { skip, timeout: 60000 }, async () => {
   const app = await hangingImageServer();
-  const browser = await Browser.launch();
+  let browser: Browser | undefined;
   try {
+    browser = await Browser.launch();
     const page = await browser.newPage();
     await assert.rejects(
       () => page.goto(app.url, { timeoutMs: 1500, waitUntil: 'networkidle' }),
       /Page did not finish loading within 1\.5s \(waited for (the load event|network idle)/,
     );
   } finally {
-    await browser.close();
-    await app.close();
+    try { await browser?.close(); } finally { await app.close(); }
   }
 });
 
@@ -81,8 +81,9 @@ test('goto: networkidle waits for quiet, load stays the default, and the browser
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  const browser = await Browser.launch({ waitUntil: 'networkidle' });
+  let browser: Browser | undefined;
   try {
+    browser = await Browser.launch({ waitUntil: 'networkidle' });
     const page = await browser.newPage();
     assert.equal(page.waitUntil, 'networkidle');
     await page.goto(url);
@@ -90,8 +91,9 @@ test('goto: networkidle waits for quiet, load stays the default, and the browser
     await page.goto(url, { waitUntil: 'load' });
     assert.equal(await page.evaluate<string>("document.getElementById('o').textContent"), 'waiting', 'an explicit load returns before the fetch');
   } finally {
-    await browser.close();
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    try { await browser?.close(); } finally {
+      server.closeAllConnections();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   }
 });
