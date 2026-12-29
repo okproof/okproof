@@ -184,6 +184,10 @@ This repo checks work against acceptance criteria in `.okproof/<issue>.md`.
 - [Proof files and the gate](https://github.com/okproof/okproof/blob/v0.6.2/docs/proof-files-and-gate.md) · [Evidence levels](https://github.com/okproof/okproof/blob/v0.6.2/docs/evidence-levels.md) · [Known limits](https://github.com/okproof/okproof/blob/v0.6.2/docs/known-limits.md)
 - [Docs index](https://github.com/okproof/okproof/blob/v0.6.2/docs/README.md) · [Web reference](https://okproof.github.io/okproof/) · [Roadmap](https://github.com/okproof/okproof/blob/v0.6.2/docs/ROADMAP.md)
 
+## npm downloads (not unique users)
+
+![Weekly reported downloads](https://www.npm.bet/svg?q=okproof&timeRange=last-month)
+
 <a name="what-we-are-building-toward"></a>
 <a name="project"></a>
 <a name="cite"></a>

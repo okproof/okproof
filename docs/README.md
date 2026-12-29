@@ -69,6 +69,8 @@ These are activity counts, not unique people, installs, customers or adoption. C
 
 <!-- activity:end -->
 
+[Explore live npm download history](https://npm-stat.com/charts.html?package=okproof). The README chart uses [npm.bet](https://www.npm.bet/) with a rolling monthly range and weekly grouping; image caching and incomplete reporting periods can delay updates. Download events are not unique users or adoption.
+
 Maintainers: if a newer aggregate cannot be verified, keep the last reviewed snapshot. Update only `site/activity-snapshot.json` with verified UTC totals, then run `node scripts/build-site.mjs --write-activity-doc` to synchronize this mirror. The site never fetches metrics at build time.
 
 ## Maintainers
