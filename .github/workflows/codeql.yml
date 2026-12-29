@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, staging, 'release/**']
   pull_request:
-    branches: [main, 'release/**']
+    branches: [main, staging, 'release/**']
   schedule:
     - cron: '23 4 * * 1'
 
