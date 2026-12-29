@@ -9,14 +9,14 @@ const events = (text: string) => text.match(/^on:\n((?:[ \t].*\n)*)/m)?.[1] ?? '
 const event = (text: string, name: string) => events(text)
   .match(new RegExp(`^  ${name}:\\n((?:    .*\\n)*)`, 'm'))?.[1];
 
-test('release preparation branch pushes run standard CI and CodeQL', () => {
+test('staging and release preparation branch pushes run standard CI and CodeQL', () => {
   for (const name of ['ci', 'codeql']) {
-    assert.match(event(workflow(name), 'push') ?? '', /^    branches: \[main, 'release\/\*\*'\]$/m, name);
+    assert.match(event(workflow(name), 'push') ?? '', /^    branches: \[main, staging, 'release\/\*\*'\]$/m, name);
   }
 });
 
-test('pull requests targeting maintenance branches can run CodeQL', () => {
-  assert.match(event(workflow('codeql'), 'pull_request') ?? '', /^    branches: \[main, 'release\/\*\*'\]$/m);
+test('pull requests targeting staging and maintenance branches can run CodeQL', () => {
+  assert.match(event(workflow('codeql'), 'pull_request') ?? '', /^    branches: \[main, staging, 'release\/\*\*'\]$/m);
   assert.equal(event(workflow('ci'), 'pull_request'), '');
 });
 
